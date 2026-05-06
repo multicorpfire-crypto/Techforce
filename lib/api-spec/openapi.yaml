@@ -3,20 +3,36 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: TechForce Pro API — Workforce management for Multicorp Fire Protection Services
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: employees
+    description: Employee management
+  - name: customers
+    description: Customer management
+  - name: jobs
+    description: Job management
+  - name: schedules
+    description: Scheduling operations
+  - name: invoices
+    description: Invoice management
+  - name: dashboard
+    description: Dashboard analytics
+  - name: time-off
+    description: Time off requests
+  - name: open-jobs
+    description: Open jobs queue
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +40,776 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── DASHBOARD ──────────────────────────────────────────────────────────────
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get manager dashboard summary metrics
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/profit-leaks:
+    get:
+      operationId: getProfitLeaks
+      tags: [dashboard]
+      summary: Get profit leak alerts for the current period
+      responses:
+        "200":
+          description: List of profit leak alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProfitLeakAlert"
+
+  /dashboard/team-calendar:
+    get:
+      operationId: getTeamCalendar
+      tags: [dashboard]
+      summary: Get team schedule for a given week
+      parameters:
+        - name: weekStart
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Team calendar entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamCalendarEntry"
+
+  /dashboard/revenue-by-service:
+    get:
+      operationId: getRevenueByService
+      tags: [dashboard]
+      summary: Revenue breakdown by service type
+      responses:
+        "200":
+          description: Revenue by service
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RevenueByService"
+
+  /dashboard/employee-roi:
+    get:
+      operationId: getEmployeeRoi
+      tags: [dashboard]
+      summary: Per-employee ROI report
+      responses:
+        "200":
+          description: Employee ROI rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EmployeeRoi"
+
+  # ── EMPLOYEES ───────────────────────────────────────────────────────────────
+  /employees:
+    get:
+      operationId: listEmployees
+      tags: [employees]
+      summary: List all employees
+      responses:
+        "200":
+          description: List of employees
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Employee"
+    post:
+      operationId: createEmployee
+      tags: [employees]
+      summary: Create a new employee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeeBody"
+      responses:
+        "201":
+          description: Created employee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+
+  /employees/{id}:
+    get:
+      operationId: getEmployee
+      tags: [employees]
+      summary: Get employee by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Employee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+    put:
+      operationId: updateEmployee
+      tags: [employees]
+      summary: Update employee
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeeBody"
+      responses:
+        "200":
+          description: Updated employee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+    delete:
+      operationId: deleteEmployee
+      tags: [employees]
+      summary: Delete employee
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /employees/{id}/schedule:
+    get:
+      operationId: getEmployeeSchedule
+      tags: [employees]
+      summary: Get an employee's scheduled jobs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: List of jobs for the employee
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+
+  # ── CUSTOMERS ───────────────────────────────────────────────────────────────
+  /customers:
+    get:
+      operationId: listCustomers
+      tags: [customers]
+      summary: List all customers
+      responses:
+        "200":
+          description: List of customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Customer"
+    post:
+      operationId: createCustomer
+      tags: [customers]
+      summary: Create a new customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerBody"
+      responses:
+        "201":
+          description: Created customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+
+  /customers/{id}:
+    get:
+      operationId: getCustomer
+      tags: [customers]
+      summary: Get customer by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+    put:
+      operationId: updateCustomer
+      tags: [customers]
+      summary: Update customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerBody"
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+    delete:
+      operationId: deleteCustomer
+      tags: [customers]
+      summary: Delete customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /customers/{id}/pricing:
+    get:
+      operationId: getCustomerPricing
+      tags: [customers]
+      summary: Get pricing for a customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of pricing entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerPricing"
+    post:
+      operationId: upsertCustomerPricing
+      tags: [customers]
+      summary: Set or update pricing for a customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertCustomerPricingBody"
+      responses:
+        "200":
+          description: Updated pricing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerPricing"
+
+  /customers/{id}/jobs:
+    get:
+      operationId: getCustomerJobs
+      tags: [customers]
+      summary: Get all jobs for a customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Jobs for this customer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+
+  /customers/{id}/invoices:
+    get:
+      operationId: getCustomerInvoices
+      tags: [customers]
+      summary: Get invoices for a customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invoices for this customer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invoice"
+
+  # ── JOBS ────────────────────────────────────────────────────────────────────
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List jobs with optional filters
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: employeeId
+          in: query
+          schema:
+            type: integer
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a new job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobBody"
+      responses:
+        "201":
+          description: Created job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get job by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+    put:
+      operationId: updateJob
+      tags: [jobs]
+      summary: Update job (status, assignment, etc.)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateJobBody"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+    delete:
+      operationId: deleteJob
+      tags: [jobs]
+      summary: Delete job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /jobs/returns:
+    get:
+      operationId: listReturnJobs
+      tags: [jobs]
+      summary: Get all jobs in the return queue
+      responses:
+        "200":
+          description: Jobs marked as return/will return
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+
+  /jobs/reschedules:
+    get:
+      operationId: listRescheduleJobs
+      tags: [jobs]
+      summary: Get all jobs in the reschedule queue
+      responses:
+        "200":
+          description: Jobs marked for reschedule
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+
+  /jobs/{id}/confirm-followup:
+    post:
+      operationId: confirmJobFollowup
+      tags: [jobs]
+      summary: Manager confirms follow-up is done for a rescheduled job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job with follow-up confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  # ── OPEN JOBS ───────────────────────────────────────────────────────────────
+  /open-jobs:
+    get:
+      operationId: listOpenJobs
+      tags: [open-jobs]
+      summary: List open/unassigned jobs sorted by priority
+      responses:
+        "200":
+          description: Open jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OpenJob"
+    post:
+      operationId: createOpenJob
+      tags: [open-jobs]
+      summary: Create a new open job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOpenJobBody"
+      responses:
+        "201":
+          description: Created open job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenJob"
+
+  /open-jobs/{id}:
+    put:
+      operationId: updateOpenJob
+      tags: [open-jobs]
+      summary: Update an open job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOpenJobBody"
+      responses:
+        "200":
+          description: Updated open job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenJob"
+    delete:
+      operationId: deleteOpenJob
+      tags: [open-jobs]
+      summary: Delete an open job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── SCHEDULES ───────────────────────────────────────────────────────────────
+  /schedules/auto-assign:
+    post:
+      operationId: autoAssignJobs
+      tags: [schedules]
+      summary: Run auto-assignment of open jobs to eligible employees
+      responses:
+        "200":
+          description: Assignment results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoAssignResult"
+
+  /schedules/emergency:
+    post:
+      operationId: emergencySchedule
+      tags: [schedules]
+      summary: Emergency schedule — assign open jobs to a specific employee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyScheduleBody"
+      responses:
+        "200":
+          description: Emergency assignment results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoAssignResult"
+
+  /schedules/fill-shop-days:
+    post:
+      operationId: fillShopDays
+      tags: [schedules]
+      summary: Fill excess shop days with open jobs for all employees
+      responses:
+        "200":
+          description: Fill result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoAssignResult"
+
+  # ── TIME OFF ────────────────────────────────────────────────────────────────
+  /time-off:
+    get:
+      operationId: listTimeOffRequests
+      tags: [time-off]
+      summary: List all time-off requests
+      responses:
+        "200":
+          description: Time-off requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TimeOffRequest"
+    post:
+      operationId: createTimeOffRequest
+      tags: [time-off]
+      summary: Submit a shop day / time-off request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTimeOffBody"
+      responses:
+        "201":
+          description: Time-off request with auto-approve/deny result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeOffRequest"
+
+  /time-off/{id}/review:
+    post:
+      operationId: reviewTimeOffRequest
+      tags: [time-off]
+      summary: Manager manually approves or denies a time-off request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewTimeOffBody"
+      responses:
+        "200":
+          description: Updated time-off request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeOffRequest"
+
+  # ── INVOICES ────────────────────────────────────────────────────────────────
+  /invoices:
+    get:
+      operationId: listInvoices
+      tags: [invoices]
+      summary: List all invoices
+      responses:
+        "200":
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invoice"
+    post:
+      operationId: createInvoice
+      tags: [invoices]
+      summary: Create an invoice (usually auto-triggered on job completion)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvoiceBody"
+      responses:
+        "201":
+          description: Created invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /invoices/{id}:
+    get:
+      operationId: getInvoice
+      tags: [invoices]
+      summary: Get invoice by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+    put:
+      operationId: updateInvoice
+      tags: [invoices]
+      summary: Update invoice status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInvoiceBody"
+      responses:
+        "200":
+          description: Updated invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +820,678 @@ components:
       required:
         - status
 
+    # ── DASHBOARD ──────────────────────────────────────────────────────────────
+    DashboardSummary:
+      type: object
+      properties:
+        shopDayCostYtd:
+          type: number
+        teamUtilizationPct:
+          type: number
+        revenueYtd:
+          type: number
+        activeTechCount:
+          type: integer
+        openJobCount:
+          type: integer
+        returnJobCount:
+          type: integer
+        rescheduleJobCount:
+          type: integer
+        projectedAnnualSavings:
+          type: number
+      required:
+        - shopDayCostYtd
+        - teamUtilizationPct
+        - revenueYtd
+        - activeTechCount
+        - openJobCount
+        - returnJobCount
+        - rescheduleJobCount
+        - projectedAnnualSavings
+
+    ProfitLeakAlert:
+      type: object
+      properties:
+        employeeId:
+          type: integer
+        employeeName:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+          enum: [high, medium, low]
+        dollarAmount:
+          type: number
+      required:
+        - employeeId
+        - employeeName
+        - message
+        - severity
+        - dollarAmount
+
+    TeamCalendarEntry:
+      type: object
+      properties:
+        employeeId:
+          type: integer
+        employeeName:
+          type: string
+        certification:
+          type: string
+        date:
+          type: string
+          format: date
+        type:
+          type: string
+          enum: [billable, shop, training]
+        revenue:
+          type: number
+        jobId:
+          type: integer
+          nullable: true
+        customerName:
+          type: string
+          nullable: true
+        status:
+          type: string
+          nullable: true
+      required:
+        - employeeId
+        - employeeName
+        - certification
+        - date
+        - type
+        - revenue
+
+    RevenueByService:
+      type: object
+      properties:
+        serviceType:
+          type: string
+        revenueYtd:
+          type: number
+        jobCount:
+          type: integer
+      required:
+        - serviceType
+        - revenueYtd
+        - jobCount
+
+    EmployeeRoi:
+      type: object
+      properties:
+        employeeId:
+          type: integer
+        employeeName:
+          type: string
+        role:
+          type: string
+        revenueYtd:
+          type: number
+        salaryCostYtd:
+          type: number
+        shopDayCost:
+          type: number
+        netProfit:
+          type: number
+        utilizationPct:
+          type: number
+        shopDaysUsed:
+          type: integer
+        shopDaysAllowed:
+          type: integer
+      required:
+        - employeeId
+        - employeeName
+        - role
+        - revenueYtd
+        - salaryCostYtd
+        - shopDayCost
+        - netProfit
+        - utilizationPct
+        - shopDaysUsed
+        - shopDaysAllowed
+
+    # ── EMPLOYEES ──────────────────────────────────────────────────────────────
+    Employee:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        role:
+          type: string
+          enum: [suppression_lead, sprinkler_tech, extinguisher_tech, helper, office_admin]
+        salary:
+          type: number
+        billableRate:
+          type: number
+        homeZip:
+          type: string
+        certifications:
+          type: array
+          items:
+            type: string
+            enum: [extinguisher, suppression, sprinkler, exit_light]
+        allowedShopDays:
+          type: integer
+        shopDaysUsedYtd:
+          type: integer
+        utilizationPct:
+          type: number
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - role
+        - salary
+        - billableRate
+        - homeZip
+        - certifications
+        - allowedShopDays
+        - shopDaysUsedYtd
+        - utilizationPct
+        - isActive
+        - createdAt
+
+    CreateEmployeeBody:
+      type: object
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+          enum: [suppression_lead, sprinkler_tech, extinguisher_tech, helper, office_admin]
+        salary:
+          type: number
+        billableRate:
+          type: number
+        homeZip:
+          type: string
+        certifications:
+          type: array
+          items:
+            type: string
+            enum: [extinguisher, suppression, sprinkler, exit_light]
+        isActive:
+          type: boolean
+      required:
+        - name
+        - role
+        - salary
+        - billableRate
+        - homeZip
+        - certifications
+
+    # ── CUSTOMERS ──────────────────────────────────────────────────────────────
+    Customer:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        facilityType:
+          type: string
+          enum: [restaurant, school, commercial, group_home, condo, fleet, other]
+        address:
+          type: string
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+        inspectionFrequency:
+          type: string
+          enum: [annual, semi_annual, quarterly, monthly]
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - facilityType
+        - address
+        - contactName
+        - contactPhone
+        - isActive
+        - createdAt
+
+    CreateCustomerBody:
+      type: object
+      properties:
+        name:
+          type: string
+        facilityType:
+          type: string
+          enum: [restaurant, school, commercial, group_home, condo, fleet, other]
+        address:
+          type: string
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+        inspectionFrequency:
+          type: string
+          enum: [annual, semi_annual, quarterly, monthly]
+        isActive:
+          type: boolean
+      required:
+        - name
+        - facilityType
+        - address
+        - contactName
+        - contactPhone
+
+    CustomerPricing:
+      type: object
+      properties:
+        id:
+          type: integer
+        customerId:
+          type: integer
+        serviceType:
+          type: string
+          enum: [extinguisher_inspection, hood_suppression, sprinkler_test, exit_light_check, emergency_service]
+        customerRate:
+          type: number
+        standardRate:
+          type: number
+        unit:
+          type: string
+      required:
+        - id
+        - customerId
+        - serviceType
+        - customerRate
+        - standardRate
+        - unit
+
+    UpsertCustomerPricingBody:
+      type: object
+      properties:
+        serviceType:
+          type: string
+          enum: [extinguisher_inspection, hood_suppression, sprinkler_test, exit_light_check, emergency_service]
+        customerRate:
+          type: number
+        standardRate:
+          type: number
+        unit:
+          type: string
+      required:
+        - serviceType
+        - customerRate
+        - standardRate
+        - unit
+
+    # ── JOBS ──────────────────────────────────────────────────────────────────
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        customerAddress:
+          type: string
+        employeeId:
+          type: integer
+          nullable: true
+        employeeName:
+          type: string
+          nullable: true
+        serviceType:
+          type: string
+          enum: [extinguisher_inspection, hood_suppression, sprinkler_test, exit_light_check, emergency_service]
+        status:
+          type: string
+          enum: [pending, in_progress, completed, drop_off, return, reschedule, emergency, private]
+        priority:
+          type: string
+          enum: [high, medium, low]
+        scheduledDate:
+          type: string
+          format: date
+          nullable: true
+        scheduledTime:
+          type: string
+          nullable: true
+        revenue:
+          type: number
+        quantity:
+          type: integer
+        notes:
+          type: string
+          nullable: true
+        requiresFollowUp:
+          type: boolean
+        followUpConfirmed:
+          type: boolean
+        certificationRequired:
+          type: string
+          enum: [extinguisher, suppression, sprinkler, exit_light, any]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - customerId
+        - customerName
+        - serviceType
+        - status
+        - priority
+        - revenue
+        - quantity
+        - requiresFollowUp
+        - followUpConfirmed
+        - certificationRequired
+        - createdAt
+
+    CreateJobBody:
+      type: object
+      properties:
+        customerId:
+          type: integer
+        employeeId:
+          type: integer
+          nullable: true
+        serviceType:
+          type: string
+          enum: [extinguisher_inspection, hood_suppression, sprinkler_test, exit_light_check, emergency_service]
+        status:
+          type: string
+          enum: [pending, in_progress, completed, drop_off, return, reschedule, emergency, private]
+        priority:
+          type: string
+          enum: [high, medium, low]
+        scheduledDate:
+          type: string
+          format: date
+          nullable: true
+        scheduledTime:
+          type: string
+          nullable: true
+        quantity:
+          type: integer
+        notes:
+          type: string
+          nullable: true
+        certificationRequired:
+          type: string
+          enum: [extinguisher, suppression, sprinkler, exit_light, any]
+      required:
+        - customerId
+        - serviceType
+        - priority
+        - quantity
+        - certificationRequired
+
+    UpdateJobBody:
+      type: object
+      properties:
+        employeeId:
+          type: integer
+          nullable: true
+        status:
+          type: string
+          enum: [pending, in_progress, completed, drop_off, return, reschedule, emergency, private]
+        scheduledDate:
+          type: string
+          format: date
+          nullable: true
+        scheduledTime:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        requiresFollowUp:
+          type: boolean
+
+    # ── OPEN JOBS ─────────────────────────────────────────────────────────────
+    OpenJob:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        clientName:
+          type: string
+        certRequired:
+          type: string
+          enum: [extinguisher, suppression, sprinkler, exit_light, any]
+        priority:
+          type: string
+          enum: [high, medium, low]
+        assignedEmployeeId:
+          type: integer
+          nullable: true
+        assignedEmployeeName:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - clientName
+        - certRequired
+        - priority
+        - createdAt
+
+    CreateOpenJobBody:
+      type: object
+      properties:
+        title:
+          type: string
+        clientName:
+          type: string
+        certRequired:
+          type: string
+          enum: [extinguisher, suppression, sprinkler, exit_light, any]
+        priority:
+          type: string
+          enum: [high, medium, low]
+        notes:
+          type: string
+          nullable: true
+      required:
+        - title
+        - clientName
+        - certRequired
+        - priority
+
+    # ── SCHEDULES ─────────────────────────────────────────────────────────────
+    AutoAssignResult:
+      type: object
+      properties:
+        assignedCount:
+          type: integer
+        skippedCount:
+          type: integer
+        flaggedCount:
+          type: integer
+        assignments:
+          type: array
+          items:
+            type: object
+            properties:
+              jobId:
+                type: integer
+              employeeId:
+                type: integer
+              employeeName:
+                type: string
+            required:
+              - jobId
+              - employeeId
+              - employeeName
+      required:
+        - assignedCount
+        - skippedCount
+        - flaggedCount
+        - assignments
+
+    EmergencyScheduleBody:
+      type: object
+      properties:
+        employeeId:
+          type: integer
+      required:
+        - employeeId
+
+    # ── TIME OFF ──────────────────────────────────────────────────────────────
+    TimeOffRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        employeeId:
+          type: integer
+        employeeName:
+          type: string
+        requestedDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [pending, approved, denied]
+        denialReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - employeeId
+        - employeeName
+        - requestedDate
+        - status
+        - createdAt
+
+    CreateTimeOffBody:
+      type: object
+      properties:
+        employeeId:
+          type: integer
+        requestedDate:
+          type: string
+          format: date
+      required:
+        - employeeId
+        - requestedDate
+
+    ReviewTimeOffBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [approved, denied]
+        denialReason:
+          type: string
+          nullable: true
+      required:
+        - status
+
+    # ── INVOICES ──────────────────────────────────────────────────────────────
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: integer
+        invoiceNumber:
+          type: string
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        jobId:
+          type: integer
+          nullable: true
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLineItem"
+        totalAmount:
+          type: number
+        status:
+          type: string
+          enum: [draft, sent, paid, overdue]
+        generatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - invoiceNumber
+        - customerId
+        - customerName
+        - lineItems
+        - totalAmount
+        - status
+        - generatedAt
+
+    InvoiceLineItem:
+      type: object
+      properties:
+        service:
+          type: string
+        quantity:
+          type: integer
+        rate:
+          type: number
+        total:
+          type: number
+      required:
+        - service
+        - quantity
+        - rate
+        - total
+
+    CreateInvoiceBody:
+      type: object
+      properties:
+        customerId:
+          type: integer
+        jobId:
+          type: integer
+          nullable: true
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLineItem"
+        status:
+          type: string
+          enum: [draft, sent, paid, overdue]
+      required:
+        - customerId
+        - lineItems
+
+    UpdateInvoiceBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [draft, sent, paid, overdue]
+      required:
+        - status
