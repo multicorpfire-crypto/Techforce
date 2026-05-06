@@ -42,6 +42,7 @@ import type {
   ReviewTimeOffBody,
   TeamCalendarEntry,
   TimeOffRequest,
+  UpdateEmployeeBody,
   UpdateInvoiceBody,
   UpdateJobBody,
   UpsertCustomerPricingBody,
@@ -782,14 +783,14 @@ export const getUpdateEmployeeUrl = (id: number) => {
 
 export const updateEmployee = async (
   id: number,
-  createEmployeeBody: CreateEmployeeBody,
+  updateEmployeeBody: UpdateEmployeeBody,
   options?: RequestInit,
 ): Promise<Employee> => {
   return customFetch<Employee>(getUpdateEmployeeUrl(id), {
     ...options,
     method: "PUT",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createEmployeeBody),
+    body: JSON.stringify(updateEmployeeBody),
   });
 };
 
@@ -800,14 +801,14 @@ export const getUpdateEmployeeMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateEmployee>>,
     TError,
-    { id: number; data: BodyType<CreateEmployeeBody> },
+    { id: number; data: BodyType<UpdateEmployeeBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof updateEmployee>>,
   TError,
-  { id: number; data: BodyType<CreateEmployeeBody> },
+  { id: number; data: BodyType<UpdateEmployeeBody> },
   TContext
 > => {
   const mutationKey = ["updateEmployee"];
@@ -821,7 +822,7 @@ export const getUpdateEmployeeMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof updateEmployee>>,
-    { id: number; data: BodyType<CreateEmployeeBody> }
+    { id: number; data: BodyType<UpdateEmployeeBody> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -834,7 +835,7 @@ export const getUpdateEmployeeMutationOptions = <
 export type UpdateEmployeeMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateEmployee>>
 >;
-export type UpdateEmployeeMutationBody = BodyType<CreateEmployeeBody>;
+export type UpdateEmployeeMutationBody = BodyType<UpdateEmployeeBody>;
 export type UpdateEmployeeMutationError = ErrorType<unknown>;
 
 /**
@@ -847,14 +848,14 @@ export const useUpdateEmployee = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateEmployee>>,
     TError,
-    { id: number; data: BodyType<CreateEmployeeBody> },
+    { id: number; data: BodyType<UpdateEmployeeBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof updateEmployee>>,
   TError,
-  { id: number; data: BodyType<CreateEmployeeBody> },
+  { id: number; data: BodyType<UpdateEmployeeBody> },
   TContext
 > => {
   return useMutation(getUpdateEmployeeMutationOptions(options));

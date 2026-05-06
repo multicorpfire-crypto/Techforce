@@ -51,16 +51,19 @@ router.put("/employees/:id", async (req, res) => {
   const { id } = GetEmployeeParams.parse({ id: Number(req.params.id) });
   const body = UpdateEmployeeBody.parse(req.body);
   const allowedShopDays = body.role && body.salary ? calcAllowedShopDays(body.role, body.salary as number) : undefined;
-  const [employee] = await db.update(employeesTable).set({
-    ...(body.name && { name: body.name }),
-    ...(body.role && { role: body.role }),
-    ...(body.salary !== undefined && { salary: String(body.salary) }),
-    ...(body.billableRate !== undefined && { billableRate: String(body.billableRate) }),
-    ...(body.homeZip && { homeZip: body.homeZip }),
-    ...(body.certifications && { certifications: body.certifications }),
-    ...(allowedShopDays !== undefined && { allowedShopDays }),
-    ...(body.isActive !== undefined && { isActive: body.isActive }),
-  }).where(eq(employeesTable.id, id)).returning();
+  const updates: Record<string, unknown> = {};
+  if (body.name) updates.name = body.name;
+  if (body.role) updates.role = body.role;
+  if (body.salary !== undefined) updates.salary = String(body.salary);
+  if (body.billableRate !== undefined) updates.billableRate = String(body.billableRate);
+  if (body.homeZip) updates.homeZip = body.homeZip;
+  if (body.certifications) updates.certifications = body.certifications;
+  if (allowedShopDays !== undefined) updates.allowedShopDays = allowedShopDays;
+  if (body.isActive !== undefined) updates.isActive = body.isActive;
+  if (body.shopDaysUsedYtd !== undefined) updates.shopDaysUsedYtd = body.shopDaysUsedYtd;
+  if (body.utilizationPct !== undefined) updates.utilizationPct = String(body.utilizationPct);
+  if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No fields to update" });
+  const [employee] = await db.update(employeesTable).set(updates).where(eq(employeesTable.id, id)).returning();
   if (!employee) return res.status(404).json({ error: "Employee not found" });
   res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
 });

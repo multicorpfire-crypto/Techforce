@@ -175,21 +175,25 @@ export const UpdateEmployeeParams = zod.object({
 });
 
 export const UpdateEmployeeBody = zod.object({
-  name: zod.string(),
-  role: zod.enum([
-    "suppression_lead",
-    "sprinkler_tech",
-    "extinguisher_tech",
-    "helper",
-    "office_admin",
-  ]),
-  salary: zod.number(),
-  billableRate: zod.number(),
-  homeZip: zod.string(),
-  certifications: zod.array(
-    zod.enum(["extinguisher", "suppression", "sprinkler", "exit_light"]),
-  ),
+  name: zod.string().optional(),
+  role: zod
+    .enum([
+      "suppression_lead",
+      "sprinkler_tech",
+      "extinguisher_tech",
+      "helper",
+      "office_admin",
+    ])
+    .optional(),
+  salary: zod.number().optional(),
+  billableRate: zod.number().optional(),
+  homeZip: zod.string().optional(),
+  certifications: zod
+    .array(zod.enum(["extinguisher", "suppression", "sprinkler", "exit_light"]))
+    .optional(),
   isActive: zod.boolean().optional(),
+  shopDaysUsedYtd: zod.number().optional(),
+  utilizationPct: zod.number().optional(),
 });
 
 export const UpdateEmployeeResponse = zod.object({

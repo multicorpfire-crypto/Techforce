@@ -143,6 +143,39 @@ export interface CreateEmployeeBody {
   isActive?: boolean;
 }
 
+export type UpdateEmployeeBodyRole =
+  (typeof UpdateEmployeeBodyRole)[keyof typeof UpdateEmployeeBodyRole];
+
+export const UpdateEmployeeBodyRole = {
+  suppression_lead: "suppression_lead",
+  sprinkler_tech: "sprinkler_tech",
+  extinguisher_tech: "extinguisher_tech",
+  helper: "helper",
+  office_admin: "office_admin",
+} as const;
+
+export type UpdateEmployeeBodyCertificationsItem =
+  (typeof UpdateEmployeeBodyCertificationsItem)[keyof typeof UpdateEmployeeBodyCertificationsItem];
+
+export const UpdateEmployeeBodyCertificationsItem = {
+  extinguisher: "extinguisher",
+  suppression: "suppression",
+  sprinkler: "sprinkler",
+  exit_light: "exit_light",
+} as const;
+
+export interface UpdateEmployeeBody {
+  name?: string;
+  role?: UpdateEmployeeBodyRole;
+  salary?: number;
+  billableRate?: number;
+  homeZip?: string;
+  certifications?: UpdateEmployeeBodyCertificationsItem[];
+  isActive?: boolean;
+  shopDaysUsedYtd?: number;
+  utilizationPct?: number;
+}
+
 export type CustomerFacilityType =
   (typeof CustomerFacilityType)[keyof typeof CustomerFacilityType];
 
