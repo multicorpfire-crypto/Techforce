@@ -403,8 +403,21 @@ export interface CreateJobBody {
   scheduledTime?: string | null;
   quantity: number;
   notes?: string | null;
+  /** @minimum 0 */
+  revenue?: number;
   certificationRequired: CreateJobBodyCertificationRequired;
 }
+
+export type UpdateJobBodyServiceType =
+  (typeof UpdateJobBodyServiceType)[keyof typeof UpdateJobBodyServiceType];
+
+export const UpdateJobBodyServiceType = {
+  extinguisher_inspection: "extinguisher_inspection",
+  hood_suppression: "hood_suppression",
+  sprinkler_test: "sprinkler_test",
+  exit_light_check: "exit_light_check",
+  emergency_service: "emergency_service",
+} as const;
 
 export type UpdateJobBodyStatus =
   (typeof UpdateJobBodyStatus)[keyof typeof UpdateJobBodyStatus];
@@ -415,18 +428,47 @@ export const UpdateJobBodyStatus = {
   completed: "completed",
   drop_off: "drop_off",
   return: "return",
+  will_return: "will_return",
   reschedule: "reschedule",
   emergency: "emergency",
   private: "private",
 } as const;
 
+export type UpdateJobBodyPriority =
+  (typeof UpdateJobBodyPriority)[keyof typeof UpdateJobBodyPriority];
+
+export const UpdateJobBodyPriority = {
+  high: "high",
+  medium: "medium",
+  low: "low",
+} as const;
+
+export type UpdateJobBodyCertificationRequired =
+  (typeof UpdateJobBodyCertificationRequired)[keyof typeof UpdateJobBodyCertificationRequired];
+
+export const UpdateJobBodyCertificationRequired = {
+  extinguisher: "extinguisher",
+  suppression: "suppression",
+  sprinkler: "sprinkler",
+  exit_light: "exit_light",
+  any: "any",
+} as const;
+
 export interface UpdateJobBody {
+  customerId?: number;
   employeeId?: number | null;
+  serviceType?: UpdateJobBodyServiceType;
   status?: UpdateJobBodyStatus;
+  priority?: UpdateJobBodyPriority;
   scheduledDate?: string | null;
   scheduledTime?: string | null;
+  /** @minimum 1 */
+  quantity?: number;
+  /** @minimum 0 */
+  revenue?: number;
   notes?: string | null;
   requiresFollowUp?: boolean;
+  certificationRequired?: UpdateJobBodyCertificationRequired;
 }
 
 export type OpenJobCertRequired =

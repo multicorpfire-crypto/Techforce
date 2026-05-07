@@ -12,7 +12,7 @@ router.get("/dashboard/summary", async (req, res) => {
   const invoices = await db.select().from(invoicesTable);
 
   const activeTechCount = employees.length;
-  const revenueYtd = invoices.filter(i => i.status === "paid" || i.status === "sent").reduce((sum, i) => sum + Number(i.totalAmount), 0);
+  const revenueYtd = jobs.filter(j => j.status === "completed").reduce((sum, j) => sum + Number(j.revenue), 0);
 
   // Shop day cost: daily cost per tech × shop days used
   let shopDayCostYtd = 0;

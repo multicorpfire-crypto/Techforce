@@ -42,7 +42,7 @@ router.put("/open-jobs/:id", async (req, res) => {
     ...(body.notes !== undefined && { notes: body.notes ?? null }),
   }).where(eq(openJobsTable.id, id)).returning();
   if (!job) return res.status(404).json({ error: "Open job not found" });
-  res.json({ ...job, assignedEmployeeName: null });
+  return res.json({ ...job, assignedEmployeeName: null });
 });
 
 router.delete("/open-jobs/:id", async (req, res) => {

@@ -34,7 +34,7 @@ router.get("/invoices/:id", async (req, res) => {
   const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
-  res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
+  return res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
 });
 
 router.put("/invoices/:id", async (req, res) => {
@@ -43,7 +43,7 @@ router.put("/invoices/:id", async (req, res) => {
   const [invoice] = await db.update(invoicesTable).set({ status: body.status }).where(eq(invoicesTable.id, id)).returning();
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
-  res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
+  return res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
 });
 
 // Invoice template
@@ -57,7 +57,7 @@ router.get("/invoice-template", async (req, res) => {
     }).returning();
     return res.json(created);
   }
-  res.json(template);
+  return res.json(template);
 });
 
 router.put("/invoice-template", async (req, res) => {
@@ -78,7 +78,7 @@ router.put("/invoice-template", async (req, res) => {
     phone: req.body.phone ?? "(410) 876-5000",
     logoUrl: req.body.logoUrl ?? null,
   }).returning();
-  res.json(created);
+  return res.json(created);
 });
 
 export default router;

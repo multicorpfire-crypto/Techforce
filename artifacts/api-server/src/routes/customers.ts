@@ -34,7 +34,7 @@ router.get("/customers/:id", async (req, res) => {
   const { id } = GetCustomerParams.parse({ id: Number(req.params.id) });
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, id));
   if (!customer) return res.status(404).json({ error: "Customer not found" });
-  res.json(customer);
+  return res.json(customer);
 });
 
 router.put("/customers/:id", async (req, res) => {
@@ -51,7 +51,7 @@ router.put("/customers/:id", async (req, res) => {
     ...(body.isActive !== undefined && { isActive: body.isActive }),
   }).where(eq(customersTable.id, id)).returning();
   if (!customer) return res.status(404).json({ error: "Customer not found" });
-  res.json(customer);
+  return res.json(customer);
 });
 
 router.delete("/customers/:id", async (req, res) => {

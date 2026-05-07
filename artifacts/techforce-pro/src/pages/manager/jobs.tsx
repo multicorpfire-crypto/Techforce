@@ -13,7 +13,7 @@ interface Customer { id: number; name: string; }
 interface Employee { id: number; name: string; certifications: string[]; }
 
 const STATUSES = ["pending", "in_progress", "completed", "return", "will_return", "reschedule", "emergency", "private", "drop_off"];
-const BLANK = { customerId: 0, employeeId: null as number | null, serviceType: "extinguisher_inspection", status: "pending", priority: "medium", scheduledDate: "", scheduledTime: "", quantity: 1, notes: "", certificationRequired: "any" };
+const BLANK = { customerId: 0, employeeId: null as number | null, serviceType: "extinguisher_inspection", status: "pending", priority: "medium", scheduledDate: "", scheduledTime: "", quantity: 1, revenue: 0, notes: "", certificationRequired: "any" };
 
 export default function Jobs() {
   const qc = useQueryClient();
@@ -29,17 +29,29 @@ export default function Jobs() {
 
   const save = useMutation({
     mutationFn: async () => {
-      const payload = { ...form, customerId: Number(form.customerId), employeeId: form.employeeId ? Number(form.employeeId) : undefined, scheduledDate: form.scheduledDate || undefined, scheduledTime: form.scheduledTime || undefined, notes: form.notes || undefined };
+      const payload = {
+        customerId: Number(form.customerId),
+        employeeId: form.employeeId ? Number(form.employeeId) : undefined,
+        serviceType: form.serviceType,
+        status: form.status,
+        priority: form.priority,
+        quantity: form.quantity,
+        revenue: form.revenue,
+        certificationRequired: form.certificationRequired,
+        scheduledDate: form.scheduledDate || undefined,
+        scheduledTime: form.scheduledTime || undefined,
+        notes: form.notes || undefined,
+      };
       if (editId) return apiFetch(`/jobs/${editId}`, { method: "PUT", body: JSON.stringify(payload) });
       return apiFetch("/jobs", { method: "POST", body: JSON.stringify(payload) });
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["jobs"] }); setOpen(false); toast({ title: "Job saved" }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["dashboard-summary"] }); setOpen(false); toast({ title: "Job saved" }); },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) => apiFetch(`/jobs/${id}`, { method: "PUT", body: JSON.stringify({ status }) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["jobs"] }); toast({ title: "Status updated" }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["dashboard-summary"] }); toast({ title: "Status updated" }); },
   });
 
   const confirmFollowup = useMutation({
@@ -53,24 +65,44 @@ export default function Jobs() {
   });
 
   function openCreate() { setForm(BLANK); setEditId(null); setOpen(true); }
-  function openEdit(j: Job) { setForm({ customerId: j.customerId, employeeId: j.employeeId, serviceType: j.serviceType, status: j.status, priority: j.priority, scheduledDate: j.scheduledDate ?? "", scheduledTime: j.scheduledTime ?? "", quantity: j.quantity, notes: j.notes ?? "", certificationRequired: j.certificationRequired }); setEditId(j.id); setOpen(true); }
+  function openEdit(j: Job) {
+    setForm({
+      customerId: j.customerId, employeeId: j.employeeId,
+      serviceType: j.serviceType, status: j.status, priority: j.priority,
+      scheduledDate: j.scheduledDate ?? "", scheduledTime: j.scheduledTime ?? "",
+      quantity: j.quantity, revenue: j.revenue, notes: j.notes ?? "",
+      certificationRequired: j.certificationRequired,
+    });
+    setEditId(j.id);
+    setOpen(true);
+  }
 
   const filtered = statusFilter === "all" ? jobs : jobs.filter(j => j.status === statusFilter);
+  const totalRevenue = filtered.reduce((s, j) => s + j.revenue, 0);
 
   return (
     <div className="p-6 space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center justify-between">
-        <div><h1 className="text-2xl font-bold text-foreground">Jobs</h1><p className="text-sm text-muted-foreground">All scheduled and pending work orders</p></div>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Jobs</h1>
+          <p className="text-sm text-muted-foreground">All scheduled and pending work orders</p>
+        </div>
         <Button onClick={openCreate}>+ Add Job</Button>
       </div>
 
       <div className="flex gap-2 flex-wrap">
         {["all", ...STATUSES].map(s => (
           <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-1 rounded-full text-xs border transition-colors ${statusFilter === s ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary"}`}>
-            {s === "all" ? "All" : `${STATUS_ICONS[s] ?? ""} ${s.replace(/_/g, " ")}`}
+            {s === "all" ? `All (${jobs.length})` : `${STATUS_ICONS[s] ?? ""} ${s.replace(/_/g, " ")}`}
           </button>
         ))}
       </div>
+
+      {statusFilter !== "all" && filtered.length > 0 && (
+        <div className="text-sm text-muted-foreground">
+          {filtered.length} job{filtered.length !== 1 ? "s" : ""} · <span className="text-green-400 font-medium">{formatCurrency(totalRevenue)}</span> total revenue
+        </div>
+      )}
 
       {isLoading ? <div className="text-muted-foreground">Loading...</div> : (
         <div className="rounded-xl border border-border bg-card overflow-hidden">
@@ -99,7 +131,7 @@ export default function Jobs() {
                       <button onClick={() => confirmFollowup.mutate(job.id)} className="mt-1 text-xs text-amber-400 hover:text-amber-300 block">⚠️ Confirm follow-up</button>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-green-400">{formatCurrency(job.revenue)}</td>
+                  <td className="px-4 py-3 text-green-400 font-medium">{job.revenue > 0 ? formatCurrency(job.revenue) : <span className="text-muted-foreground text-xs">—</span>}</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
                       <button onClick={() => openEdit(job)} className="text-xs text-muted-foreground hover:text-foreground">Edit</button>
@@ -139,14 +171,15 @@ export default function Jobs() {
               <div><label className="text-xs text-muted-foreground uppercase">Date</label><Input type="date" value={form.scheduledDate} onChange={e => setForm(f => ({ ...f, scheduledDate: e.target.value }))} /></div>
               <div><label className="text-xs text-muted-foreground uppercase">Time</label><Input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))} /></div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div><label className="text-xs text-muted-foreground uppercase">Priority</label>
                 <Select value={form.priority} onValueChange={v => setForm(f => ({ ...f, priority: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="high">🔴 High</SelectItem><SelectItem value="medium">🟡 Medium</SelectItem><SelectItem value="low">🟢 Low</SelectItem></SelectContent>
                 </Select>
               </div>
-              <div><label className="text-xs text-muted-foreground uppercase">Quantity</label><Input type="number" value={form.quantity} min={1} onChange={e => setForm(f => ({ ...f, quantity: Number(e.target.value) }))} /></div>
+              <div><label className="text-xs text-muted-foreground uppercase">Qty</label><Input type="number" value={form.quantity} min={1} onChange={e => setForm(f => ({ ...f, quantity: Number(e.target.value) }))} /></div>
+              <div><label className="text-xs text-muted-foreground uppercase">Revenue ($)</label><Input type="number" value={form.revenue} min={0} placeholder="0" onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))} /></div>
             </div>
             <div><label className="text-xs text-muted-foreground uppercase">Cert Required</label>
               <Select value={form.certificationRequired} onValueChange={v => setForm(f => ({ ...f, certificationRequired: v }))}>

@@ -1,4 +1,5 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -51,6 +52,18 @@ const queryClient = new QueryClient({
 
 function AppRoutes() {
   const { role } = useAuth();
+  const [location, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!role) return;
+    if (role === "supervisor" && !location.startsWith("/supervisor")) {
+      navigate("/supervisor");
+    } else if (role === "technician" && !location.startsWith("/tech")) {
+      navigate("/tech");
+    } else if (role === "customer" && location !== "/portal") {
+      navigate("/portal");
+    }
+  }, [role, location]);
 
   if (!role) {
     return <Login />;
@@ -80,7 +93,7 @@ function AppRoutes() {
               <Route path="/job-statuses" component={JobStatuses} />
             </>
           )}
-          
+
           {role === "supervisor" && (
             <>
               <Route path="/supervisor" component={SupervisorDashboard} />

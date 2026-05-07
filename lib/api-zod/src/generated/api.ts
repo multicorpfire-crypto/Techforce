@@ -615,6 +615,8 @@ export const ListJobsResponse = zod.array(ListJobsResponseItem);
 /**
  * @summary Create a new job
  */
+export const createJobBodyRevenueMin = 0;
+
 export const CreateJobBody = zod.object({
   customerId: zod.number(),
   employeeId: zod.number().nullish(),
@@ -642,6 +644,7 @@ export const CreateJobBody = zod.object({
   scheduledTime: zod.string().nullish(),
   quantity: zod.number(),
   notes: zod.string().nullish(),
+  revenue: zod.number().min(createJobBodyRevenueMin).optional(),
   certificationRequired: zod.enum([
     "extinguisher",
     "suppression",
@@ -707,8 +710,20 @@ export const UpdateJobParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const updateJobBodyRevenueMin = 0;
+
 export const UpdateJobBody = zod.object({
+  customerId: zod.number().optional(),
   employeeId: zod.number().nullish(),
+  serviceType: zod
+    .enum([
+      "extinguisher_inspection",
+      "hood_suppression",
+      "sprinkler_test",
+      "exit_light_check",
+      "emergency_service",
+    ])
+    .optional(),
   status: zod
     .enum([
       "pending",
@@ -716,15 +731,22 @@ export const UpdateJobBody = zod.object({
       "completed",
       "drop_off",
       "return",
+      "will_return",
       "reschedule",
       "emergency",
       "private",
     ])
     .optional(),
+  priority: zod.enum(["high", "medium", "low"]).optional(),
   scheduledDate: zod.coerce.date().nullish(),
   scheduledTime: zod.string().nullish(),
+  quantity: zod.number().min(1).optional(),
+  revenue: zod.number().min(updateJobBodyRevenueMin).optional(),
   notes: zod.string().nullish(),
   requiresFollowUp: zod.boolean().optional(),
+  certificationRequired: zod
+    .enum(["extinguisher", "suppression", "sprinkler", "exit_light", "any"])
+    .optional(),
 });
 
 export const UpdateJobResponse = zod.object({

@@ -1,5 +1,7 @@
 import { type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
@@ -41,8 +43,20 @@ const CUSTOMER_NAV: NavItem[] = [
 ];
 
 export default function MainLayout({ children }: { children: ReactNode }) {
-  const { role, setRole } = useAuth();
+  const { role, setRole, selectedEmployeeId, selectedCustomerId } = useAuth();
   const [location, setLocation] = useLocation();
+
+  const { data: employeeData } = useQuery<{ name: string }>({
+    queryKey: ["employee", selectedEmployeeId],
+    queryFn: () => apiFetch(`/employees/${selectedEmployeeId}`),
+    enabled: role === "technician" && !!selectedEmployeeId,
+  });
+
+  const { data: customerData } = useQuery<{ name: string }>({
+    queryKey: ["customer-portal", selectedCustomerId],
+    queryFn: () => apiFetch(`/customers/${selectedCustomerId}`),
+    enabled: role === "customer" && !!selectedCustomerId,
+  });
 
   const navItems = role === "manager" ? MANAGER_NAV
     : role === "supervisor" ? SUPERVISOR_NAV
@@ -51,8 +65,12 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   const roleLabel = role === "manager" ? "Manager / Admin"
     : role === "supervisor" ? "Supervisor"
-    : role === "technician" ? "Technician"
-    : "Customer";
+    : role === "technician" ? (employeeData?.name ?? "Technician")
+    : (customerData?.name ?? "Customer");
+
+  const roleSubLabel = role === "technician" ? "Technician Portal"
+    : role === "customer" ? "Customer Portal"
+    : null;
 
   const roleIcon = role === "manager" ? "🧑‍💼"
     : role === "supervisor" ? "🦺"
@@ -105,6 +123,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
             <span className="text-lg">{roleIcon}</span>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-medium text-sidebar-foreground truncate">{roleLabel}</div>
+              {roleSubLabel && <div className="text-xs text-muted-foreground">{roleSubLabel}</div>}
             </div>
             <button onClick={logout} className="text-xs text-muted-foreground hover:text-destructive transition-colors">Exit</button>
           </div>

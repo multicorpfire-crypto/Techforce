@@ -57,7 +57,7 @@ router.post("/schedules/emergency", async (req, res) => {
     assignments.push({ jobId: job.id, employeeId, employeeName: employee.name });
   }
 
-  res.json({ assignedCount: assignments.length, skippedCount: 0, flaggedCount: 0, assignments });
+  return res.json({ assignedCount: assignments.length, skippedCount: 0, flaggedCount: 0, assignments });
 });
 
 router.post("/schedules/fill-shop-days", async (req, res) => {

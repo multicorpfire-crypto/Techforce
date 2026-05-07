@@ -68,8 +68,8 @@ async function seed() {
   console.log("✅ 6 open jobs");
 
   // Auto-generate invoices for completed jobs
-  for (const job of jobs.filter(j => j.status === "completed")) {
-    const customer = customers.find(c => c.id === job.customerId)!;
+  for (const job of jobs.filter((j: typeof jobs[0]) => j.status === "completed")) {
+    const customer = customers.find((c: typeof customers[0]) => c.id === job.customerId)!;
     const lineItems = [{
       service: job.serviceType.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()),
       quantity: job.quantity,

@@ -35,10 +35,14 @@ router.post("/time-off", async (req, res) => {
     denialReason = `Utilization at ${employee.utilizationPct}% — below 85% threshold. Must be billable.`;
   }
 
+  const requestedDateStr = body.requestedDate instanceof Date
+    ? body.requestedDate.toISOString().split("T")[0]
+    : String(body.requestedDate);
+
   // Rule 3: Check if scheduled for a billable job on that date
   if (status === "approved") {
     const conflictJobs = await db.select().from(jobsTable).where(
-      and(eq(jobsTable.employeeId, body.employeeId), eq(jobsTable.scheduledDate, body.requestedDate))
+      and(eq(jobsTable.employeeId, body.employeeId), eq(jobsTable.scheduledDate, requestedDateStr))
     );
     const billableConflicts = conflictJobs.filter(j => j.status !== "completed");
     if (billableConflicts.length > 0) {
@@ -55,12 +59,12 @@ router.post("/time-off", async (req, res) => {
 
   const [request] = await db.insert(timeOffRequestsTable).values({
     employeeId: body.employeeId,
-    requestedDate: body.requestedDate,
+    requestedDate: requestedDateStr,
     status,
     denialReason,
   }).returning();
 
-  res.status(201).json({ ...request, employeeName: employee.name });
+  return res.status(201).json({ ...request, employeeName: employee.name });
 });
 
 router.post("/time-off/:id/review", async (req, res) => {
@@ -72,7 +76,7 @@ router.post("/time-off/:id/review", async (req, res) => {
   }).where(eq(timeOffRequestsTable.id, id)).returning();
   if (!request) return res.status(404).json({ error: "Request not found" });
   const [employee] = await db.select().from(employeesTable).where(eq(employeesTable.id, request.employeeId));
-  res.json({ ...request, employeeName: employee?.name ?? "Unknown" });
+  return res.json({ ...request, employeeName: employee?.name ?? "Unknown" });
 });
 
 export default router;

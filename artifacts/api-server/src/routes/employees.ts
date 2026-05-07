@@ -44,7 +44,7 @@ router.get("/employees/:id", async (req, res) => {
   const { id } = GetEmployeeParams.parse({ id: Number(req.params.id) });
   const [employee] = await db.select().from(employeesTable).where(eq(employeesTable.id, id));
   if (!employee) return res.status(404).json({ error: "Employee not found" });
-  res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
+  return res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
 });
 
 router.put("/employees/:id", async (req, res) => {
@@ -65,7 +65,7 @@ router.put("/employees/:id", async (req, res) => {
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No fields to update" });
   const [employee] = await db.update(employeesTable).set(updates).where(eq(employeesTable.id, id)).returning();
   if (!employee) return res.status(404).json({ error: "Employee not found" });
-  res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
+  return res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
 });
 
 router.delete("/employees/:id", async (req, res) => {
@@ -77,9 +77,8 @@ router.delete("/employees/:id", async (req, res) => {
 router.get("/employees/:id/schedule", async (req, res) => {
   const { id } = GetEmployeeScheduleParams.parse({ id: Number(req.params.id) });
   const { date } = GetEmployeeScheduleQueryParams.parse(req.query);
-  let query = db.select().from(jobsTable).where(eq(jobsTable.employeeId, id));
   const jobs = await db.select().from(jobsTable).where(
-    date ? and(eq(jobsTable.employeeId, id), eq(jobsTable.scheduledDate, date as string)) : eq(jobsTable.employeeId, id)
+    date ? and(eq(jobsTable.employeeId, id), eq(jobsTable.scheduledDate, date instanceof Date ? date.toISOString().split("T")[0] : String(date))) : eq(jobsTable.employeeId, id)
   );
   // Fetch customer names
   const { customersTable } = await import("@workspace/db");
