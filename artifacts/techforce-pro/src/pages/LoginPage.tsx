@@ -1,0 +1,191 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Flame, ChevronRight, Shield, Wrench, UserCircle, Users } from "lucide-react";
+import { useAuth, type Role } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { employees, customers } from "@/lib/mockData";
+
+interface RoleOption {
+  role: Role;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  requiresPicker: "employee" | "customer" | null;
+  defaultId?: string;
+  defaultName?: string;
+}
+
+const ROLE_OPTIONS: RoleOption[] = [
+  {
+    role: "manager",
+    label: "Manager / Admin",
+    description: "Full access — dashboard, employees, jobs, P&L engine, scheduling",
+    icon: Users,
+    color: "bg-primary",
+    requiresPicker: null,
+    defaultId: "admin",
+    defaultName: "Admin",
+  },
+  {
+    role: "supervisor",
+    label: "Supervisor",
+    description: "Team oversight — live schedule, GPS, returns & reschedules",
+    icon: Shield,
+    color: "bg-blue-600",
+    requiresPicker: "employee",
+  },
+  {
+    role: "technician",
+    label: "Technician",
+    description: "Personal schedule, job status updates, time-off requests",
+    icon: Wrench,
+    color: "bg-emerald-600",
+    requiresPicker: "employee",
+  },
+  {
+    role: "customer",
+    label: "Customer",
+    description: "Upcoming visits, inspection history, open invoices",
+    icon: UserCircle,
+    color: "bg-amber-600",
+    requiresPicker: "customer",
+  },
+];
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [selected, setSelected] = useState<RoleOption | null>(null);
+  const [pickedId, setPickedId] = useState<string>("");
+
+  function handleEnter(option: RoleOption) {
+    if (option.requiresPicker === null) {
+      login({ role: option.role, name: option.defaultName!, id: option.defaultId! });
+      navigate("/dashboard");
+      return;
+    }
+    setSelected(option);
+    setPickedId("");
+  }
+
+  function handleConfirm() {
+    if (!selected || !pickedId) return;
+    if (selected.requiresPicker === "employee") {
+      const emp = employees.find(e => e.id === pickedId);
+      if (!emp) return;
+      login({ role: selected.role, name: emp.name, id: emp.id });
+    } else {
+      const cust = customers.find(c => c.id === pickedId);
+      if (!cust) return;
+      login({ role: selected.role, name: cust.name, id: cust.id });
+    }
+    navigate("/dashboard");
+  }
+
+  return (
+    <div className="flex-1 flex items-center justify-center p-4 relative min-h-screen">
+      <div className="absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute top-0 left-1/4 size-96 rounded-full bg-primary/10 blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 size-96 rounded-full bg-primary/5 blur-3xl" />
+      </div>
+
+      <div className="w-full max-w-xl space-y-6">
+        {/* Logo */}
+        <div className="text-center space-y-2">
+          <div className="mx-auto size-14 rounded-xl bg-primary flex items-center justify-center mb-4">
+            <Flame className="size-7 text-primary-foreground" />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight">TechForce Pro</h1>
+          <p className="text-muted-foreground text-sm">Multicorp Fire Protection Services — Select your portal to continue</p>
+        </div>
+
+        {!selected ? (
+          <div className="grid gap-3">
+            {ROLE_OPTIONS.map(opt => {
+              const Icon = opt.icon;
+              return (
+                <button
+                  key={opt.role}
+                  onClick={() => handleEnter(opt)}
+                  className="w-full text-left rounded-xl border border-border bg-card hover:bg-accent/50 p-4 transition-all group flex items-center gap-4"
+                >
+                  <div className={`size-11 rounded-lg ${opt.color} flex items-center justify-center shrink-0`}>
+                    <Icon className="size-5 text-white" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-sm text-foreground">{opt.label}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5">{opt.description}</div>
+                  </div>
+                  <ChevronRight className="size-4 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                {(() => { const Icon = selected.icon; return <Icon className="size-5" />; })()}
+                {selected.label}
+              </CardTitle>
+              <CardDescription>
+                {selected.requiresPicker === "employee"
+                  ? "Select your employee profile to continue"
+                  : "Select your customer account to continue"}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid gap-2">
+                {selected.requiresPicker === "employee"
+                  ? employees.map(emp => (
+                    <button
+                      key={emp.id}
+                      onClick={() => setPickedId(emp.id)}
+                      className={`w-full text-left rounded-lg border p-3 transition-all flex items-center gap-3 ${pickedId === emp.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                    >
+                      <div className="size-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm">
+                        {emp.avatar}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-sm">{emp.name}</div>
+                        <div className="text-xs text-muted-foreground">{emp.role}</div>
+                      </div>
+                      <Badge variant="outline" className="text-[10px]">{emp.certs.join(", ")}</Badge>
+                    </button>
+                  ))
+                  : customers.map(cust => (
+                    <button
+                      key={cust.id}
+                      onClick={() => setPickedId(cust.id)}
+                      className={`w-full text-left rounded-lg border p-3 transition-all flex items-center gap-3 ${pickedId === cust.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                    >
+                      <div className="size-9 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center font-bold text-amber-700 dark:text-amber-300 text-sm">
+                        {cust.name.charAt(0)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-sm">{cust.name}</div>
+                        <div className="text-xs text-muted-foreground">{cust.type} · {cust.locations.length} location{cust.locations.length !== 1 ? "s" : ""}</div>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button variant="outline" className="flex-1" onClick={() => setSelected(null)}>Back</Button>
+                <Button className="flex-1" disabled={!pickedId} onClick={handleConfirm}>
+                  Enter Portal <ChevronRight className="size-4 ml-1" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <p className="text-center text-xs text-muted-foreground">
+          Multicorp Fire Protection Services · 9693 Gerwig Lane, Columbia MD 21046 · (410) 876-5000
+        </p>
+      </div>
+    </div>
+  );
+}
