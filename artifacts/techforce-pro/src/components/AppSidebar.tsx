@@ -4,8 +4,10 @@ import {
   Building2,
   Calculator,
   CalendarDays,
+  CalendarOff,
   ClipboardList,
   DollarSign,
+  FileText,
   Flame,
   LayoutDashboard,
   Link as LinkIcon,
@@ -55,8 +57,10 @@ const managerMainNav = [
 const managerManageNav = [
   { href: "/employees", label: "Employees", icon: Users },
   { href: "/customers", label: "Customers", icon: Building2 },
+  { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/shop-calculator", label: "Shop Calculator", icon: Calculator },
   { href: "/profitability", label: "P&L Engine", icon: TrendingUp },
+  { href: "/time-off", label: "Time-Off & Shop Days", icon: CalendarOff },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/pricing", label: "Pricing & Contracts", icon: DollarSign },
   { href: "/catalogs", label: "Catalogs", icon: Box },
@@ -79,6 +83,7 @@ const supervisorNav = [
 
 const technicianNav = [
   { href: "/tech-portal", label: "My Schedule", icon: ClipboardList },
+  { href: "/time-off", label: "Time-Off & Shop Days", icon: CalendarOff },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 

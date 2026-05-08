@@ -64,11 +64,18 @@ export function LoginPage() {
   function handleEnter(option: RoleOption) {
     if (option.requiresPicker === null) {
       login({ role: option.role, name: option.defaultName!, id: option.defaultId! });
-      navigate("/dashboard");
+      navigate(getRedirectPath(option.role));
       return;
     }
     setSelected(option);
     setPickedId("");
+  }
+
+  function getRedirectPath(role: string) {
+    if (role === "technician") return "/tech-portal";
+    if (role === "customer") return "/customer-portal";
+    if (role === "supervisor") return "/supervisor";
+    return "/dashboard";
   }
 
   function handleConfirm() {
@@ -77,12 +84,13 @@ export function LoginPage() {
       const emp = employees.find(e => e.id === pickedId);
       if (!emp) return;
       login({ role: selected.role, name: emp.name, id: emp.id });
+      navigate(getRedirectPath(selected.role));
     } else {
       const cust = customers.find(c => c.id === pickedId);
       if (!cust) return;
       login({ role: selected.role, name: cust.name, id: cust.id });
+      navigate(getRedirectPath(selected.role));
     }
-    navigate("/dashboard");
   }
 
   return (

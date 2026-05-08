@@ -38,19 +38,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-
-// Simulated customer portal data
-const customerInfo = {
-  name: "Howard County Public Schools",
-  type: "School",
-  contactName: "Karen Mitchell",
-  phone: "(410) 555-3300",
-  email: "kmitchell@hcpss.org",
-  locationCount: 8,
-  contractExpiry: "Dec 31, 2026",
-  contractStatus: "active" as const,
-  annualValue: "$42,500",
-};
+import { customers } from "@/lib/mockData";
+import { useAuth } from "@/contexts/AuthContext";
 
 const customerLocations = [
   { id: "L-001", name: "Wilde Lake High School", address: "5460 Trumpeter Rd, Columbia, MD", lastService: "Apr 15, 2026", nextService: "Oct 15, 2026", status: "current" },
@@ -76,6 +65,18 @@ const pastInspections = [
 ];
 
 export function CustomerPortalPage() {
+  const { user } = useAuth();
+  const currentCustomer = customers.find(c => c.id === user?.id) ?? customers[0];
+  const customerInfo = {
+    name: currentCustomer.name,
+    type: currentCustomer.type,
+    contactName: currentCustomer.contact,
+    phone: currentCustomer.phone,
+    locationCount: currentCustomer.locations.length,
+    contractExpiry: "Dec 31, 2026",
+    contractStatus: currentCustomer.contractStatus,
+    annualValue: `$${currentCustomer.revenueYTD.toLocaleString()}`,
+  };
   const [requestOpen, setRequestOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [searchLoc, setSearchLoc] = useState("");

@@ -43,14 +43,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { todayJobs, employees } from "@/lib/mockData";
-
-// Simulated current tech
-const currentTech = employees[0]; // Marcus Johnson
-
-// Today's jobs for this tech
-const myJobs = todayJobs.filter(j => j.techId === currentTech.id || j.techName === currentTech.name).length > 0
-  ? todayJobs.filter(j => j.techId === currentTech.id || j.techName === currentTech.name)
-  : todayJobs.slice(0, 4); // fallback
+import { useAuth } from "@/contexts/AuthContext";
 
 type JobStatus = "pending" | "en-route" | "on-site" | "in-progress" | "completed";
 
@@ -96,6 +89,8 @@ function getStatusIcon(status: JobStatus) {
 
 export function TechPortalPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const currentTech = employees.find(e => e.id === user?.id) ?? employees[0];
   const [jobs, setJobs] = useState(techJobs);
   const [clockedIn, setClockedIn] = useState(true);
   const [clockTime] = useState("7:45 AM");
@@ -237,7 +232,7 @@ export function TechPortalPage() {
                     <div>
                       <h3
                         className="text-sm font-bold text-primary cursor-pointer hover:underline"
-                        onClick={() => navigate(`/jobs/${myJobs[idx]?.id || job.id}`)}
+                        onClick={() => navigate(`/jobs/${job.id}`)}
                       >
                         {job.client}
                       </h3>

@@ -21,3 +21,5 @@ export { InvitePage } from "./InvitePage";
 export { InvitesPage } from "./InvitesPage";
 export { EnquiriesPage } from "./EnquiriesPage";
 export { ProfitabilityPage } from "./ProfitabilityPage";
+export { InvoicesPage } from "./InvoicesPage";
+export { TimeOffPage } from "./TimeOffPage";
