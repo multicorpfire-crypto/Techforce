@@ -250,8 +250,8 @@ function SidebarNav() {
     return (
       <SidebarContent className="gap-0 overflow-y-auto">
         <NavGroup label="Operations"    items={managerMainNav}                          pathname={location.pathname} />
-        <NavGroup label="People"        items={withLicenseBadge(managerManageNav)}      pathname={location.pathname} />
-        <NavGroup label="Finance"       items={managerFinanceNav}                       pathname={location.pathname} />
+        <NavGroup label="People"        items={withLicenseBadge(managerManageNav)}      pathname={location.pathname} separator />
+        <NavGroup label="Finance"       items={managerFinanceNav}                       pathname={location.pathname} separator />
         <NavGroup label="Admin"         items={managerAdminNav}                         pathname={location.pathname} separator />
         <NavGroup label="Communication" items={commsWithBadge(managerCommsNav)}         pathname={location.pathname} separator />
       </SidebarContent>

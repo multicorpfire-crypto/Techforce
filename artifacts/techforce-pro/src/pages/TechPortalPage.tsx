@@ -273,14 +273,14 @@ export function TechPortalPage() {
 
         {myJobs.map((job, idx) => {
           const status = statuses[job.id] ?? "pending";
-          const nextLabel = getNextLabel(status);
           return (
             <Card
               key={job.id}
-              className={`overflow-hidden transition-all ${status === "completed" ? "opacity-70" : "hover:shadow-md"}`}
+              className={`overflow-hidden transition-all cursor-pointer ${status === "completed" ? "opacity-70" : "hover:shadow-md"}`}
+              onClick={() => navigate(`/jobs/${job.id}`)}
             >
               {/* Status stripe */}
-              <div className={`h-1 ${getStatusStripColor(status)}`} />
+              <div className={`h-1.5 ${getStatusStripColor(status)}`} />
               <CardContent className="p-4">
                 <div className="flex items-start gap-4">
                   {/* Timeline number + icon */}
@@ -292,15 +292,10 @@ export function TechPortalPage() {
                   {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3
-                          className="text-sm font-bold text-primary cursor-pointer hover:underline"
-                          onClick={() => navigate(`/jobs/${job.id}`)}
-                        >
-                          {job.client}
-                        </h3>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-primary truncate">{job.client}</h3>
                         <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <MapPin className="size-3" /> {job.address}
+                          <MapPin className="size-3 shrink-0" /> {job.address}
                         </p>
                       </div>
                       <div className="text-right shrink-0">
@@ -315,7 +310,7 @@ export function TechPortalPage() {
                         className={`text-[10px] ${getStatusBg(status)}`}
                         variant="secondary"
                       >
-                        {status.replace("-", " ")}
+                        {status.replace(/-/g, " ")}
                       </Badge>
                     </div>
 
@@ -325,34 +320,20 @@ export function TechPortalPage() {
                       </p>
                     )}
 
-                    {/* Action Buttons */}
-                    <div className="flex items-center gap-2 mt-3 flex-wrap">
-                      {status !== "completed" && nextLabel && (
-                        <Button
-                          size="sm"
-                          className="gap-1.5 text-xs"
-                          onClick={() => advanceStatus(job)}
-                        >
-                          {status === "in-progress"
-                            ? <Check className="size-3" />
-                            : <ChevronRight className="size-3" />}
-                          {nextLabel}
-                        </Button>
-                      )}
+                    {/* Action row */}
+                    <div className="flex items-center gap-2 mt-3" onClick={e => e.stopPropagation()}>
+                      <Button
+                        size="sm"
+                        className="gap-1.5 text-xs"
+                        onClick={() => navigate(`/jobs/${job.id}`)}
+                      >
+                        <ChevronRight className="size-3" /> Open Job
+                      </Button>
                       {status === "completed" && (
-                        <Button size="sm" variant="outline" className="gap-1.5 text-xs text-emerald-600" disabled>
-                          <CheckCircle2 className="size-3" /> Completed
-                        </Button>
+                        <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
+                          <CheckCircle2 className="size-3" /> Done
+                        </span>
                       )}
-                      <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                        <Camera className="size-3" /> Photo
-                      </Button>
-                      <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                        <FileText className="size-3" /> Notes
-                      </Button>
-                      <Button variant="ghost" size="sm" className="gap-1.5 text-xs">
-                        <Phone className="size-3" /> Call
-                      </Button>
                     </div>
                   </div>
                 </div>
