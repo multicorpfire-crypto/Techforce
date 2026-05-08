@@ -74,10 +74,10 @@ export function CustomersPage() {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
             <Building2 className="size-6 text-primary shrink-0" />
-            Customer Pricing
+            Customers
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            {customers.length} clients · Click a customer to see all locations & jobs
+            {customers.length} clients · Click a customer to view locations, pricing & job history
           </p>
         </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>

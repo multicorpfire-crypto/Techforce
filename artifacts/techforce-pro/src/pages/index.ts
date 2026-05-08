@@ -28,3 +28,4 @@ export { TimeOffPage } from "./TimeOffPage";
 export { OpenJobsPage } from "./OpenJobsPage";
 export { LicensesPage } from "./LicensesPage";
 export { ClockHistoryPage } from "./ClockHistoryPage";
+export { EstimatesPage } from "./EstimatesPage";

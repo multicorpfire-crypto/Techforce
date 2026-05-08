@@ -1,0 +1,695 @@
+import { useState } from "react";
+import {
+  FileCheck, Plus, Search, Send, CheckCircle2, XCircle,
+  ArrowRight, FileText, DollarSign, TrendingUp, Clock,
+  Trash2, Eye, RefreshCw, Edit3,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { customers, employees } from "@/lib/mockData";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type EstimateStatus = "draft" | "sent" | "accepted" | "declined" | "converted";
+
+interface LineItem {
+  id: string;
+  service: string;
+  description: string;
+  qty: number;
+  unitPrice: number;
+}
+
+interface Estimate {
+  id: string;
+  customerId: string;
+  customerName: string;
+  contact: string;
+  techName: string;
+  status: EstimateStatus;
+  created: string;
+  validUntil: string;
+  lineItems: LineItem[];
+  notes: string;
+  taxPct: number;
+  sentDate?: string;
+  acceptedDate?: string;
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const SERVICE_TYPES = [
+  "Hood Suppression Inspection",
+  "Hood Suppression Service",
+  "Extinguisher Annual",
+  "Sprinkler Annual Test",
+  "Exit Light Inspection",
+  "Full Fire Safety Inspection",
+  "Standpipe Test",
+  "Fire Alarm Inspection",
+  "Kitchen Hood Cleaning",
+  "Emergency Service",
+];
+
+const STATUS_CONFIG: Record<EstimateStatus, { label: string; color: string }> = {
+  draft:     { label: "Draft",     color: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300" },
+  sent:      { label: "Sent",      color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" },
+  accepted:  { label: "Accepted",  color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" },
+  declined:  { label: "Declined",  color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" },
+  converted: { label: "Converted", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300" },
+};
+
+const INIT_ESTIMATES: Estimate[] = [
+  {
+    id: "EST-1024", customerId: "1", customerName: "ABC Restaurant", contact: "Mike Chen",
+    techName: "Sarah Johnson", status: "accepted",
+    created: "2026-05-28", validUntil: "2026-06-28", sentDate: "2026-05-28", acceptedDate: "2026-06-02",
+    notes: "Multi-location suppression contract renewal", taxPct: 6,
+    lineItems: [
+      { id: "li1", service: "Hood Suppression Inspection", description: "3 locations — Columbia, Towson, Ellicott City", qty: 3, unitPrice: 450 },
+      { id: "li2", service: "Extinguisher Annual", description: "6 units per location (18 total)", qty: 18, unitPrice: 35 },
+    ],
+  },
+  {
+    id: "EST-1023", customerId: "2", customerName: "Lincoln Elementary", contact: "Paula Wright",
+    techName: "Derek Williams", status: "sent",
+    created: "2026-06-01", validUntil: "2026-07-01", sentDate: "2026-06-01",
+    notes: "Annual sprinkler + extinguisher package", taxPct: 0,
+    lineItems: [
+      { id: "li3", service: "Sprinkler Annual Test", description: "Main building + gymnasium", qty: 2, unitPrice: 850 },
+      { id: "li4", service: "Extinguisher Annual", description: "32 units across campus", qty: 32, unitPrice: 30 },
+    ],
+  },
+  {
+    id: "EST-1022", customerId: "3", customerName: "Metro Office Park", contact: "Lisa Park",
+    techName: "Angela Davis", status: "draft",
+    created: "2026-06-08", validUntil: "2026-07-08",
+    notes: "Building A, B, C full inspection package", taxPct: 6,
+    lineItems: [
+      { id: "li5", service: "Sprinkler Annual Test", description: "Buildings A, B, C", qty: 3, unitPrice: 1200 },
+      { id: "li6", service: "Exit Light Inspection", description: "All floors, 3 buildings", qty: 48, unitPrice: 8 },
+      { id: "li7", service: "Extinguisher Annual", description: "Office extinguishers", qty: 24, unitPrice: 35 },
+    ],
+  },
+  {
+    id: "EST-1021", customerId: "4", customerName: "Sunrise Group Home", contact: "James Carter",
+    techName: "Marcus Taylor", status: "declined",
+    created: "2026-05-15", validUntil: "2026-06-15", sentDate: "2026-05-15",
+    notes: "Client requested revised pricing — follow up", taxPct: 0,
+    lineItems: [
+      { id: "li8", service: "Full Fire Safety Inspection", description: "Main building + west wing", qty: 2, unitPrice: 650 },
+    ],
+  },
+  {
+    id: "EST-1020", customerId: "5", customerName: "Harbor Condos", contact: "Rachel Lee",
+    techName: "Kevin Park", status: "converted",
+    created: "2026-04-20", validUntil: "2026-05-20", sentDate: "2026-04-20", acceptedDate: "2026-04-28",
+    notes: "Converted to Job J-1007", taxPct: 6,
+    lineItems: [
+      { id: "li9", service: "Extinguisher Annual", description: "Tower A & B combined", qty: 40, unitPrice: 30 },
+      { id: "li10", service: "Exit Light Inspection", description: "All common areas", qty: 20, unitPrice: 8 },
+    ],
+  },
+  {
+    id: "EST-1019", customerId: "6", customerName: "Olive Garden", contact: "Tony Russo",
+    techName: "Sarah Johnson", status: "converted",
+    created: "2026-04-10", validUntil: "2026-05-10", sentDate: "2026-04-10", acceptedDate: "2026-04-15",
+    notes: "Converted to Job J-1001", taxPct: 6,
+    lineItems: [
+      { id: "li11", service: "Hood Suppression Inspection", description: "Columbia & Towson kitchens", qty: 2, unitPrice: 450 },
+      { id: "li12", service: "Extinguisher Annual", description: "10 units per location", qty: 20, unitPrice: 35 },
+    ],
+  },
+];
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function fmt(v: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(v);
+}
+
+function estimateSubtotal(est: Estimate) {
+  return est.lineItems.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+}
+
+function estimateTotal(est: Estimate) {
+  const sub = estimateSubtotal(est);
+  return sub + sub * (est.taxPct / 100);
+}
+
+// ─── Line Item Row (in form) ──────────────────────────────────────────────────
+
+function LineItemRow({
+  item, onChange, onRemove,
+}: {
+  item: LineItem;
+  onChange: (id: string, key: keyof LineItem, val: string | number) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <tr className="border-b border-border/50 last:border-0">
+      <td className="py-1.5 pr-2 min-w-[160px]">
+        <Select value={item.service} onValueChange={v => onChange(item.id, "service", v)}>
+          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {SERVICE_TYPES.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </td>
+      <td className="py-1.5 pr-2">
+        <Input className="h-8 text-xs" value={item.description}
+          onChange={e => onChange(item.id, "description", e.target.value)} placeholder="Description…" />
+      </td>
+      <td className="py-1.5 pr-2 w-16">
+        <Input className="h-8 text-xs text-center" type="number" value={item.qty} min={1}
+          onChange={e => onChange(item.id, "qty", Math.max(1, Number(e.target.value)))} />
+      </td>
+      <td className="py-1.5 pr-2 w-24">
+        <Input className="h-8 text-xs text-right" type="number" value={item.unitPrice} min={0}
+          onChange={e => onChange(item.id, "unitPrice", Number(e.target.value))} />
+      </td>
+      <td className="py-1.5 text-right text-xs font-semibold text-foreground w-20 pr-2">
+        {fmt(item.qty * item.unitPrice)}
+      </td>
+      <td className="py-1.5 w-8 text-center">
+        <button onClick={() => onRemove(item.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+          <Trash2 className="size-3.5" />
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+// ─── Create / Edit Dialog ─────────────────────────────────────────────────────
+
+function EstimateFormDialog({
+  open, onClose, onSave, edit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSave: (est: Estimate) => void;
+  edit?: Estimate;
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  const in30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const blankEst: Estimate = {
+    id: `EST-${1010 + Math.floor(Math.random() * 100)}`,
+    customerId: "", customerName: "", contact: "", techName: "",
+    status: "draft", created: today, validUntil: in30,
+    lineItems: [{ id: "li-new", service: SERVICE_TYPES[2], description: "", qty: 1, unitPrice: 0 }],
+    notes: "", taxPct: 6,
+  };
+
+  const [form, setForm] = useState<Estimate>(edit ?? blankEst);
+
+  function upd<K extends keyof Estimate>(key: K, val: Estimate[K]) {
+    setForm(prev => ({ ...prev, [key]: val }));
+  }
+
+  function selectCustomer(id: string) {
+    const c = customers.find(x => x.id === id);
+    if (c) setForm(prev => ({ ...prev, customerId: id, customerName: c.name, contact: c.contact }));
+  }
+
+  function addLine() {
+    setForm(prev => ({
+      ...prev,
+      lineItems: [...prev.lineItems, { id: `li-${Date.now()}`, service: SERVICE_TYPES[0], description: "", qty: 1, unitPrice: 0 }],
+    }));
+  }
+
+  function changeLine(id: string, key: keyof LineItem, val: string | number) {
+    setForm(prev => ({ ...prev, lineItems: prev.lineItems.map(l => l.id === id ? { ...l, [key]: val } : l) }));
+  }
+
+  function removeLine(id: string) {
+    setForm(prev => ({ ...prev, lineItems: prev.lineItems.filter(l => l.id !== id) }));
+  }
+
+  const sub = form.lineItems.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+  const tax = sub * (form.taxPct / 100);
+  const total = sub + tax;
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-w-3xl w-full">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileCheck className="size-5 text-primary" />
+            {edit ? `Edit ${edit.id}` : "New Estimate"}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+          {/* Header fields */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            <div className="col-span-2 md:col-span-1">
+              <Label className="text-xs font-semibold">Customer *</Label>
+              <Select value={form.customerId} onValueChange={selectCustomer}>
+                <SelectTrigger className="text-xs mt-1"><SelectValue placeholder="Select customer…" /></SelectTrigger>
+                <SelectContent>
+                  {customers.map(c => <SelectItem key={c.id} value={c.id} className="text-xs">{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold">Contact</Label>
+              <Input className="text-xs mt-1" value={form.contact}
+                onChange={e => upd("contact", e.target.value)} placeholder="Contact name" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold">Assigned Tech</Label>
+              <Select value={form.techName} onValueChange={v => upd("techName", v)}>
+                <SelectTrigger className="text-xs mt-1"><SelectValue placeholder="Select tech…" /></SelectTrigger>
+                <SelectContent>
+                  {employees.map(e => <SelectItem key={e.id} value={e.name} className="text-xs">{e.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold">Valid Until</Label>
+              <Input type="date" className="text-xs h-9 mt-1" value={form.validUntil}
+                onChange={e => upd("validUntil", e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold">Tax Rate %</Label>
+              <Input type="number" className="text-xs h-9 mt-1" value={form.taxPct} min={0} max={20}
+                onChange={e => upd("taxPct", Number(e.target.value))} />
+            </div>
+          </div>
+
+          {/* Line Items */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <Label className="text-xs font-semibold">Line Items</Label>
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addLine}>
+                <Plus className="size-3" /> Add Line
+              </Button>
+            </div>
+            <div className="rounded-lg border border-border overflow-hidden">
+              <table className="w-full text-xs">
+                <thead className="bg-muted/40 border-b border-border">
+                  <tr>
+                    <th className="text-left px-3 py-2 font-medium text-muted-foreground">Service</th>
+                    <th className="text-left px-2 py-2 font-medium text-muted-foreground">Description</th>
+                    <th className="text-center px-2 py-2 font-medium text-muted-foreground w-16">Qty</th>
+                    <th className="text-right px-2 py-2 font-medium text-muted-foreground w-24">Unit $</th>
+                    <th className="text-right px-2 py-2 font-medium text-muted-foreground w-20">Total</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody className="px-3">
+                  {form.lineItems.map(item => (
+                    <LineItemRow key={item.id} item={item} onChange={changeLine} onRemove={removeLine} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 space-y-1 text-xs text-right border-t pt-3">
+              <div className="text-muted-foreground">Subtotal: <span className="font-medium text-foreground ml-2">{fmt(sub)}</span></div>
+              {form.taxPct > 0 && (
+                <div className="text-muted-foreground">Tax ({form.taxPct}%): <span className="font-medium text-foreground ml-2">{fmt(tax)}</span></div>
+              )}
+              <div className="text-lg font-bold text-primary">Total: {fmt(total)}</div>
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <Label className="text-xs font-semibold">Notes / Terms</Label>
+            <Textarea rows={2} className="text-xs resize-none mt-1" value={form.notes}
+              onChange={e => upd("notes", e.target.value)}
+              placeholder="Payment terms, scope notes, special conditions, validity period…" />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-3 border-t">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            disabled={!form.customerId || form.lineItems.length === 0}
+            onClick={() => { onSave(form); onClose(); }}
+          >
+            {edit ? "Save Changes" : "Save as Draft"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Detail Dialog ────────────────────────────────────────────────────────────
+
+function EstimateDetailDialog({
+  est, open, onClose, onAction,
+}: {
+  est: Estimate | null;
+  open: boolean;
+  onClose: () => void;
+  onAction: (id: string, action: "send" | "accept" | "decline" | "convert") => void;
+}) {
+  if (!est) return null;
+  const sub  = estimateSubtotal(est);
+  const tax  = sub * (est.taxPct / 100);
+  const total = sub + tax;
+  const cfg  = STATUS_CONFIG[est.status];
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-w-2xl w-full">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-3">
+            <FileCheck className="size-5 text-primary" />
+            {est.id}
+            <Badge variant="secondary" className={`text-xs ${cfg.color}`}>{cfg.label}</Badge>
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* Meta grid */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            {([
+              ["Customer",   est.customerName],
+              ["Contact",    est.contact],
+              ["Tech",       est.techName],
+              ["Valid Until",est.validUntil],
+              ...(est.sentDate     ? [["Sent",     est.sentDate]]     : []),
+              ...(est.acceptedDate ? [["Accepted", est.acceptedDate]] : []),
+            ] as [string, string][]).map(([k, v]) => (
+              <div key={k} className="bg-muted/40 rounded-lg p-2.5">
+                <div className="text-muted-foreground mb-0.5">{k}</div>
+                <div className="font-semibold">{v}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Line items */}
+          <div className="rounded-lg border border-border overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/30 border-b border-border">
+                <tr>
+                  <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Service</th>
+                  <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground hidden sm:table-cell">Description</th>
+                  <th className="text-center px-3 py-2 text-xs font-medium text-muted-foreground">Qty</th>
+                  <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Unit</th>
+                  <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {est.lineItems.map(l => (
+                  <tr key={l.id} className="hover:bg-muted/20">
+                    <td className="px-3 py-2.5 font-medium text-sm">{l.service}</td>
+                    <td className="px-3 py-2.5 text-xs text-muted-foreground hidden sm:table-cell">{l.description}</td>
+                    <td className="px-3 py-2.5 text-center text-sm">{l.qty}</td>
+                    <td className="px-3 py-2.5 text-right text-sm">{fmt(l.unitPrice)}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-sm">{fmt(l.qty * l.unitPrice)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t border-border bg-muted/20">
+                <tr>
+                  <td colSpan={3} />
+                  <td className="px-3 py-2 text-xs text-muted-foreground text-right">Subtotal</td>
+                  <td className="px-3 py-2 text-sm font-medium text-right">{fmt(sub)}</td>
+                </tr>
+                {est.taxPct > 0 && (
+                  <tr>
+                    <td colSpan={3} />
+                    <td className="px-3 py-1.5 text-xs text-muted-foreground text-right">Tax ({est.taxPct}%)</td>
+                    <td className="px-3 py-1.5 text-sm font-medium text-right">{fmt(tax)}</td>
+                  </tr>
+                )}
+                <tr className="border-t border-border">
+                  <td colSpan={3} />
+                  <td className="px-3 py-3 text-sm font-bold text-right">Total</td>
+                  <td className="px-3 py-3 text-base font-bold text-primary text-right">{fmt(total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {est.notes && (
+            <div className="text-xs bg-muted/30 rounded-lg p-3">
+              <span className="font-semibold">Notes: </span>{est.notes}
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1 border-t">
+            {est.status === "draft" && (
+              <Button className="gap-1.5" onClick={() => { onAction(est.id, "send"); onClose(); }}>
+                <Send className="size-4" /> Send to Customer
+              </Button>
+            )}
+            {est.status === "sent" && (
+              <>
+                <Button variant="outline" className="gap-1.5 text-red-600 border-red-300 hover:bg-red-50 dark:hover:bg-red-950/20"
+                  onClick={() => { onAction(est.id, "decline"); onClose(); }}>
+                  <XCircle className="size-4" /> Mark Declined
+                </Button>
+                <Button className="gap-1.5 bg-emerald-600 hover:bg-emerald-700"
+                  onClick={() => { onAction(est.id, "accept"); onClose(); }}>
+                  <CheckCircle2 className="size-4" /> Mark Accepted
+                </Button>
+              </>
+            )}
+            {est.status === "accepted" && (
+              <Button className="gap-1.5 bg-purple-600 hover:bg-purple-700"
+                onClick={() => { onAction(est.id, "convert"); onClose(); }}>
+                <ArrowRight className="size-4" /> Convert to Job
+              </Button>
+            )}
+            <Button variant="outline" onClick={onClose}>Close</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export function EstimatesPage() {
+  const [estimates, setEstimates] = useState<Estimate[]>(INIT_ESTIMATES);
+  const [statusFilter, setStatusFilter] = useState<EstimateStatus | "all">("all");
+  const [search, setSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [detailEst, setDetailEst] = useState<Estimate | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [editEst, setEditEst] = useState<Estimate | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+
+  const filtered = estimates.filter(e => {
+    if (statusFilter !== "all" && e.status !== statusFilter) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      if (!e.customerName.toLowerCase().includes(q) && !e.id.toLowerCase().includes(q) && !e.techName.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  function handleAction(id: string, action: "send" | "accept" | "decline" | "convert") {
+    const today = new Date().toISOString().slice(0, 10);
+    setEstimates(prev => prev.map(e => {
+      if (e.id !== id) return e;
+      if (action === "send")    return { ...e, status: "sent"      as EstimateStatus, sentDate: today };
+      if (action === "accept")  return { ...e, status: "accepted"  as EstimateStatus, acceptedDate: today };
+      if (action === "decline") return { ...e, status: "declined"  as EstimateStatus };
+      if (action === "convert") return { ...e, status: "converted" as EstimateStatus, notes: `${e.notes ? e.notes + " — " : ""}Converted to Job` };
+      return e;
+    }));
+  }
+
+  function handleSave(est: Estimate) {
+    setEstimates(prev => {
+      const exists = prev.find(e => e.id === est.id);
+      return exists ? prev.map(e => e.id === est.id ? est : e) : [est, ...prev];
+    });
+  }
+
+  const counts = {
+    all:       estimates.length,
+    draft:     estimates.filter(e => e.status === "draft").length,
+    sent:      estimates.filter(e => e.status === "sent").length,
+    accepted:  estimates.filter(e => e.status === "accepted").length,
+    declined:  estimates.filter(e => e.status === "declined").length,
+    converted: estimates.filter(e => e.status === "converted").length,
+  };
+
+  const totalValue      = estimates.reduce((s, e) => s + estimateTotal(e), 0);
+  const pendingValue    = estimates.filter(e => e.status === "sent").reduce((s, e) => s + estimateTotal(e), 0);
+  const wonCount        = estimates.filter(e => e.status === "accepted" || e.status === "converted").length;
+  const decidedCount    = estimates.filter(e => e.status !== "draft").length;
+  const acceptanceRate  = decidedCount > 0 ? Math.round((wonCount / decidedCount) * 100) : 0;
+
+  return (
+    <div className="space-y-6 max-w-7xl">
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
+            <FileCheck className="size-6 text-primary shrink-0" />
+            Estimates & Quotes
+          </h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Create itemized estimates, send to customers, track acceptance, and convert to jobs
+          </p>
+        </div>
+        <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setCreateOpen(true)}>
+          <Plus className="size-3.5" /> New Estimate
+        </Button>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: "Total Est. Value",    val: fmt(totalValue),        icon: DollarSign,  color: "text-foreground",      bg: "bg-muted/50" },
+          { label: "Awaiting Decision",   val: fmt(pendingValue),       icon: Clock,       color: "text-blue-600",        bg: "bg-blue-50 dark:bg-blue-900/20" },
+          { label: "Acceptance Rate",     val: `${acceptanceRate}%`,    icon: TrendingUp,  color: "text-emerald-600",     bg: "bg-emerald-50 dark:bg-emerald-900/20" },
+          { label: "Won This Period",     val: String(wonCount),        icon: CheckCircle2,color: "text-purple-600",      bg: "bg-purple-50 dark:bg-purple-900/20" },
+        ].map(kpi => {
+          const Icon = kpi.icon;
+          return (
+            <Card key={kpi.label}>
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className={`size-10 rounded-lg ${kpi.bg} flex items-center justify-center shrink-0`}>
+                    <Icon className={`size-5 ${kpi.color}`} />
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground">{kpi.label}</div>
+                    <div className={`text-xl font-bold ${kpi.color}`}>{kpi.val}</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1 max-w-xs">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input placeholder="Search customer, tech, or estimate #…" className="pl-9"
+            value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
+        <div className="overflow-x-auto">
+          <Tabs value={statusFilter} onValueChange={v => setStatusFilter(v as EstimateStatus | "all")}>
+            <TabsList className="h-9">
+              <TabsTrigger value="all"       className="text-xs">All ({counts.all})</TabsTrigger>
+              <TabsTrigger value="draft"     className="text-xs">Draft ({counts.draft})</TabsTrigger>
+              <TabsTrigger value="sent"      className="text-xs">Sent ({counts.sent})</TabsTrigger>
+              <TabsTrigger value="accepted"  className="text-xs">Accepted ({counts.accepted})</TabsTrigger>
+              <TabsTrigger value="declined"  className="text-xs">Declined ({counts.declined})</TabsTrigger>
+              <TabsTrigger value="converted" className="text-xs">Converted ({counts.converted})</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/30">
+                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Estimate</th>
+                <th className="text-left px-3 py-3 text-xs font-medium text-muted-foreground">Customer</th>
+                <th className="text-left px-3 py-3 text-xs font-medium text-muted-foreground hidden sm:table-cell">Tech</th>
+                <th className="text-center px-3 py-3 text-xs font-medium text-muted-foreground">Items</th>
+                <th className="text-right px-3 py-3 text-xs font-medium text-muted-foreground">Total</th>
+                <th className="text-left px-3 py-3 text-xs font-medium text-muted-foreground hidden md:table-cell">Valid Until</th>
+                <th className="text-left px-3 py-3 text-xs font-medium text-muted-foreground">Status</th>
+                <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {filtered.map(est => {
+                const cfg   = STATUS_CONFIG[est.status];
+                const total = estimateTotal(est);
+                return (
+                  <tr key={est.id} className="hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="font-mono font-semibold text-sm text-foreground">{est.id}</div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5">{est.created}</div>
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="font-medium text-sm">{est.customerName}</div>
+                      <div className="text-[10px] text-muted-foreground">{est.contact}</div>
+                    </td>
+                    <td className="px-3 py-3 hidden sm:table-cell text-xs text-muted-foreground">{est.techName}</td>
+                    <td className="px-3 py-3 text-center text-xs text-muted-foreground">{est.lineItems.length}</td>
+                    <td className="px-3 py-3 text-right font-semibold">{fmt(total)}</td>
+                    <td className="px-3 py-3 hidden md:table-cell text-xs text-muted-foreground">{est.validUntil}</td>
+                    <td className="px-3 py-3">
+                      <Badge variant="secondary" className={`text-[10px] ${cfg.color}`}>{cfg.label}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="ghost" className="h-7 px-2" title="View"
+                          onClick={() => { setDetailEst(est); setDetailOpen(true); }}>
+                          <Eye className="size-3.5" />
+                        </Button>
+                        {est.status === "draft" && (
+                          <Button size="sm" variant="ghost" className="h-7 px-2" title="Edit"
+                            onClick={() => { setEditEst(est); setEditOpen(true); }}>
+                            <Edit3 className="size-3.5" />
+                          </Button>
+                        )}
+                        {est.status === "draft" && (
+                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs gap-1"
+                            onClick={() => handleAction(est.id, "send")}>
+                            <Send className="size-3" /> Send
+                          </Button>
+                        )}
+                        {est.status === "sent" && (
+                          <Button size="sm" className="h-7 px-2 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700"
+                            onClick={() => handleAction(est.id, "accept")}>
+                            <CheckCircle2 className="size-3" /> Accept
+                          </Button>
+                        )}
+                        {est.status === "accepted" && (
+                          <Button size="sm" className="h-7 px-2 text-xs gap-1 bg-purple-600 hover:bg-purple-700"
+                            onClick={() => handleAction(est.id, "convert")}>
+                            <RefreshCw className="size-3" /> Convert
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground text-sm">
+                    No estimates match your filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Workflow info banner */}
+      <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 p-4 flex gap-3 items-start">
+        <FileText className="size-4 text-blue-500 shrink-0 mt-0.5" />
+        <p className="text-sm text-blue-700 dark:text-blue-300">
+          <span className="font-semibold">Estimate Workflow: </span>
+          Draft → Send to Customer → Customer Accepts → Convert to Job → Job Completed → Invoice Auto-Generated
+        </p>
+      </div>
+
+      <EstimateFormDialog open={createOpen} onClose={() => setCreateOpen(false)} onSave={handleSave} />
+      <EstimateFormDialog open={editOpen}   onClose={() => { setEditOpen(false); setEditEst(null); }} onSave={handleSave} edit={editEst ?? undefined} />
+      <EstimateDetailDialog est={detailEst} open={detailOpen} onClose={() => { setDetailOpen(false); setDetailEst(null); }} onAction={handleAction} />
+    </div>
+  );
+}
