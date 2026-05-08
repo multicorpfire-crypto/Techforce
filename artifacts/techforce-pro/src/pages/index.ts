@@ -26,3 +26,5 @@ export { ProfitabilityPage } from "./ProfitabilityPage";
 export { InvoicesPage } from "./InvoicesPage";
 export { TimeOffPage } from "./TimeOffPage";
 export { OpenJobsPage } from "./OpenJobsPage";
+export { LicensesPage } from "./LicensesPage";
+export { ClockHistoryPage } from "./ClockHistoryPage";

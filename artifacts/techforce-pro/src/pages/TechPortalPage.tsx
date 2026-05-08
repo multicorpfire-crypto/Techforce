@@ -44,6 +44,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { todayJobs, employees, type Job } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
+import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
+import {
+  seedClockHistoryIfNeeded,
+  addClockEntry,
+  getLastClockEntry,
+} from "@/lib/clockHistory";
 
 // ─── Status types & persistence ─────────────────────────────────────────
 
@@ -133,9 +139,19 @@ export function TechPortalPage() {
     return init;
   });
 
-  const [clockedIn, setClockedIn] = useState(true);
-  const [clockTime] = useState("7:45 AM");
   const [clockLocation] = useState("39.2156° N, 76.8585° W — Shop, Columbia MD");
+  const [clockedIn, setClockedIn] = useState(() => {
+    seedClockHistoryIfNeeded();
+    const last = getLastClockEntry(currentTech.id);
+    return last?.type === "in";
+  });
+  const [clockTime, setClockTime] = useState(() => {
+    const last = getLastClockEntry(currentTech.id);
+    if (last?.type === "in") {
+      return new Date(last.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    }
+    return "—";
+  });
   const [completingJob, setCompletingJob] = useState<Job | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [shopRequestOpen, setShopRequestOpen] = useState(false);
@@ -202,13 +218,28 @@ export function TechPortalPage() {
             variant={clockedIn ? "destructive" : "default"}
             size="sm"
             className="gap-1.5"
-            onClick={() => setClockedIn(v => !v)}
+            onClick={() => {
+              const newState = !clockedIn;
+              setClockedIn(newState);
+              const entry = addClockEntry({
+                empId: currentTech.id,
+                empName: currentTech.name,
+                type: newState ? "in" : "out",
+                location: clockLocation,
+              });
+              if (newState) {
+                setClockTime(new Date(entry.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+              }
+            }}
           >
             {clockedIn ? <LogOut className="size-3.5" /> : <LogIn className="size-3.5" />}
             {clockedIn ? "Clock Out" : "Clock In"}
           </Button>
         </div>
       </div>
+
+      {/* License expiry alerts */}
+      <LicenseAlertBanner />
 
       {/* Status Bar */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">

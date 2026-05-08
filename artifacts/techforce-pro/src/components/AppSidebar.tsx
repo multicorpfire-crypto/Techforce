@@ -6,7 +6,9 @@ import {
   CalendarDays,
   CalendarOff,
   ClipboardList,
+  Clock,
   DollarSign,
+  FileBadge,
   FileText,
   Flame,
   LayoutDashboard,
@@ -30,6 +32,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { countUnread } from "@/lib/messaging";
+import { seedLicensesIfNeeded, getExpiringLicenses } from "@/lib/licenses";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
   DropdownMenu,
@@ -64,6 +67,7 @@ const managerMainNav = [
 const managerManageNav = [
   { href: "/employees",       label: "Employees",          icon: Users },
   { href: "/customers",       label: "Customers",          icon: Building2 },
+  { href: "/licenses",        label: "Licenses",           icon: FileBadge },
   { href: "/invoices",        label: "Invoices",           icon: FileText },
   { href: "/shop-calculator", label: "Shop Calculator",    icon: Calculator },
   { href: "/profitability",   label: "P&L Engine",         icon: TrendingUp },
@@ -86,11 +90,13 @@ const managerCommsNav = [
 ];
 
 const supervisorNav = [
-  { href: "/dashboard",  label: "Dashboard",        icon: LayoutDashboard },
-  { href: "/schedule",   label: "Schedule",         icon: CalendarDays },
-  { href: "/supervisor", label: "Supervisor Portal",icon: Shield },
-  { href: "/jobs",       label: "Jobs",             icon: Briefcase },
-  { href: "/gps-tracking",label:"GPS Tracking",     icon: Navigation },
+  { href: "/dashboard",     label: "Dashboard",        icon: LayoutDashboard },
+  { href: "/schedule",      label: "Schedule",         icon: CalendarDays },
+  { href: "/supervisor",    label: "Supervisor Portal",icon: Shield },
+  { href: "/jobs",          label: "Jobs",             icon: Briefcase },
+  { href: "/licenses",      label: "Licenses",         icon: FileBadge },
+  { href: "/clock-history", label: "Clock History",    icon: Clock },
+  { href: "/gps-tracking",  label: "GPS Tracking",     icon: Navigation },
 ];
 
 const supervisorCommsNav = [
@@ -99,9 +105,11 @@ const supervisorCommsNav = [
 ];
 
 const technicianNav = [
-  { href: "/tech-portal",label: "My Schedule",      icon: ClipboardList },
-  { href: "/time-off",   label: "Time-Off & Shop",  icon: CalendarOff },
-  { href: "/settings",   label: "Settings",         icon: Settings },
+  { href: "/tech-portal",   label: "My Schedule",    icon: ClipboardList },
+  { href: "/licenses",      label: "My Licenses",    icon: FileBadge },
+  { href: "/clock-history", label: "Clock History",  icon: Clock },
+  { href: "/time-off",      label: "Time-Off & Shop",icon: CalendarOff },
+  { href: "/settings",      label: "Settings",       icon: Settings },
 ];
 
 const technicianCommsNav = [
@@ -211,16 +219,27 @@ function SidebarNav() {
   const userId = user?.id ?? "";
   const unread = countUnread(userId);
 
+  seedLicensesIfNeeded();
+  let expiring = 0;
+  try {
+    expiring = (role === "manager" || role === "supervisor")
+      ? getExpiringLicenses().length
+      : getExpiringLicenses(userId).length;
+  } catch { /* ignore */ }
+
   const commsWithBadge = (items: NavItem[]) =>
     items.map(i => i.href === "/messages" ? { ...i, badge: unread } : i);
+
+  const withLicenseBadge = (items: NavItem[]) =>
+    items.map(i => i.href === "/licenses" && expiring > 0 ? { ...i, badge: expiring } : i);
 
   if (role === "manager") {
     return (
       <SidebarContent className="gap-0 overflow-y-auto">
-        <NavGroup label="Operations"  items={managerMainNav}               pathname={location.pathname} />
-        <NavGroup label="Management"  items={managerManageNav}             pathname={location.pathname} />
-        <NavGroup label="Admin"       items={managerAdminNav}              pathname={location.pathname} />
-        <NavGroup label="Communication" items={commsWithBadge(managerCommsNav)} pathname={location.pathname} />
+        <NavGroup label="Operations"  items={managerMainNav}                          pathname={location.pathname} />
+        <NavGroup label="Management"  items={withLicenseBadge(managerManageNav)}      pathname={location.pathname} />
+        <NavGroup label="Admin"       items={managerAdminNav}                          pathname={location.pathname} />
+        <NavGroup label="Communication" items={commsWithBadge(managerCommsNav)}       pathname={location.pathname} />
       </SidebarContent>
     );
   }
@@ -228,8 +247,8 @@ function SidebarNav() {
   if (role === "supervisor") {
     return (
       <SidebarContent className="gap-0 overflow-y-auto">
-        <NavGroup label="Supervisor"    items={supervisorNav}                      pathname={location.pathname} />
-        <NavGroup label="Communication" items={commsWithBadge(supervisorCommsNav)} pathname={location.pathname} />
+        <NavGroup label="Supervisor"    items={withLicenseBadge(supervisorNav)}            pathname={location.pathname} />
+        <NavGroup label="Communication" items={commsWithBadge(supervisorCommsNav)}         pathname={location.pathname} />
       </SidebarContent>
     );
   }
@@ -237,8 +256,8 @@ function SidebarNav() {
   if (role === "technician") {
     return (
       <SidebarContent className="gap-0 overflow-y-auto">
-        <NavGroup label="Technician"    items={technicianNav}                      pathname={location.pathname} />
-        <NavGroup label="Communication" items={commsWithBadge(technicianCommsNav)} pathname={location.pathname} />
+        <NavGroup label="Technician"    items={withLicenseBadge(technicianNav)}            pathname={location.pathname} />
+        <NavGroup label="Communication" items={commsWithBadge(technicianCommsNav)}         pathname={location.pathname} />
       </SidebarContent>
     );
   }

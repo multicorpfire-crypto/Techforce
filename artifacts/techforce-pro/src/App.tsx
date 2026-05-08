@@ -36,6 +36,8 @@ import {
   InvoicesPage,
   TimeOffPage,
   OpenJobsPage,
+  LicensesPage,
+  ClockHistoryPage,
 } from "./pages";
 
 // Guard: supervisors cannot access financial/accounting pages
@@ -98,6 +100,10 @@ function App() {
               {/* Admin */}
               <Route path="/invites"    element={<InvitesPage />} />
               <Route path="/enquiries"  element={<EnquiriesPage />} />
+
+              {/* Licenses & Clock History */}
+              <Route path="/licenses"       element={<LicensesPage />} />
+              <Route path="/clock-history"  element={<ClockHistoryPage />} />
 
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />

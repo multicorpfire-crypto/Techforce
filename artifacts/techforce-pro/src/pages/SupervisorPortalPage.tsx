@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  LogIn,
+  LogOut,
   MapPin,
   Navigation,
   Phone,
@@ -42,6 +44,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { employees, todayJobs } from "@/lib/mockData";
+import { useAuth } from "@/contexts/AuthContext";
+import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
+import { seedClockHistoryIfNeeded, addClockEntry, getLastClockEntry } from "@/lib/clockHistory";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
@@ -169,6 +174,16 @@ export function SupervisorPortalPage() {
   const [reassignOpen, setReassignOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
 
+  // Supervisor's own clock in/out
+  const { user } = useAuth();
+  const supervisorEmpId = user?.id ?? "2";
+  const supervisorEmpName = user?.name ?? "Supervisor";
+  const [supClockedIn, setSupClockedIn] = useState(() => {
+    seedClockHistoryIfNeeded();
+    const last = getLastClockEntry(supervisorEmpId);
+    return last?.type === "in";
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -182,7 +197,25 @@ export function SupervisorPortalPage() {
             Real-time team operations — {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
           </p>
         </div>
-        <div className="flex gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          <Button
+            variant={supClockedIn ? "destructive" : "default"}
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              const newState = !supClockedIn;
+              setSupClockedIn(newState);
+              addClockEntry({
+                empId: supervisorEmpId,
+                empName: supervisorEmpName,
+                type: newState ? "in" : "out",
+                location: "39.2156° N, 76.8585° W — Shop, Columbia MD",
+              });
+            }}
+          >
+            {supClockedIn ? <LogOut className="size-3.5" /> : <LogIn className="size-3.5" />}
+            {supClockedIn ? "Clock Out" : "Clock In"}
+          </Button>
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => navigate("/gps-tracking")}>
             <Navigation className="size-3.5" /> Live Map
           </Button>
@@ -194,6 +227,9 @@ export function SupervisorPortalPage() {
           </Button>
         </div>
       </div>
+
+      {/* License expiry alerts */}
+      <LicenseAlertBanner />
 
       {/* KPI Strip */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
