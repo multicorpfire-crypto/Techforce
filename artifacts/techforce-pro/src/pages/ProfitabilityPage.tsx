@@ -90,15 +90,43 @@ function WeeklyTable({
   hourly: boolean;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+  // Per-tech bill rate editing
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState("");
 
-  function startEdit(id: string, currentRate: number) {
+  // Per-day revenue overrides: { techId: { dayIndex: amount } }
+  const [dayRevOverrides, setDayRevOverrides] = useState<Record<string, Record<number, number>>>({});
+  const [editingCell, setEditingCell] = useState<{ techId: string; dayIdx: number } | null>(null);
+  const [cellEditVal, setCellEditVal] = useState("");
+
+  function getDayRev(techId: string, dayIdx: number) {
+    return dayRevOverrides[techId]?.[dayIdx] ?? (techRates[techId] ?? 0);
+  }
+
+  function startCellEdit(techId: string, dayIdx: number) {
+    setEditingCell({ techId, dayIdx });
+    setCellEditVal(String(Math.round(getDayRev(techId, dayIdx))));
+  }
+
+  function commitCellEdit() {
+    if (!editingCell) return;
+    const v = Number(cellEditVal);
+    if (!isNaN(v) && v >= 0) {
+      setDayRevOverrides(prev => ({
+        ...prev,
+        [editingCell.techId]: { ...(prev[editingCell.techId] ?? {}), [editingCell.dayIdx]: v },
+      }));
+    }
+    setEditingCell(null);
+  }
+
+  function startRateEdit(id: string, currentRate: number) {
     setEditingId(id);
     setEditVal(String(hourly ? Math.round(currentRate / params.hoursPerDay) : currentRate));
   }
 
-  function commitEdit(id: string) {
+  function commitRateEdit(id: string) {
     const v = Number(editVal);
     if (!isNaN(v) && v > 0) {
       onRateChange(id, hourly ? v * params.hoursPerDay : v);
@@ -106,13 +134,20 @@ function WeeklyTable({
     setEditingId(null);
   }
 
+  // Total week revenue using per-day values (with overrides)
+  function getTechWeekTotal(emp: (typeof employeeWeekSchedules)[0]) {
+    return emp.days.reduce((s, d, i) => d.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
+  }
+
+  const totalWeekRev = employeeWeekSchedules.reduce((s, emp) => s + getTechWeekTotal(emp), 0);
+
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
       <div className="px-4 py-3 border-b flex items-center justify-between">
         <div>
           <h3 className="font-semibold text-foreground">Daily Billable Table — Current Week</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Schedule overview · Click the rate badge to edit a technician's bill rate
+            Click any billable cell to correct that day's revenue · Click the rate badge to edit the default bill rate
           </p>
         </div>
       </div>
@@ -132,8 +167,7 @@ function WeeklyTable({
             {employeeWeekSchedules.map(emp => {
               const rate = techRates[emp.techId] ?? 0;
               const displayRate = hourly ? rate / params.hoursPerDay : rate;
-              const billableDaysCount = emp.days.filter(d => d.type === "billable").length;
-              const weekTotal = rate * billableDaysCount;
+              const weekTotal = getTechWeekTotal(emp);
 
               return (
                 <tr key={emp.techId} className="hover:bg-muted/20 transition-colors">
@@ -141,7 +175,50 @@ function WeeklyTable({
                     <div className="font-medium text-foreground text-xs">{emp.techName}</div>
                     <div className="text-[10px] text-muted-foreground">{emp.cert}</div>
                   </td>
+
                   {emp.days.map((d, i) => {
+                    if (d.type === "billable") {
+                      const dayRev = getDayRev(emp.techId, i);
+                      const isOverridden = dayRevOverrides[emp.techId]?.[i] !== undefined;
+                      const isEditingThisCell = editingCell?.techId === emp.techId && editingCell?.dayIdx === i;
+                      return (
+                        <td key={i} className="px-1 py-2 text-center">
+                          {isEditingThisCell ? (
+                            <div className="flex items-center gap-0.5 justify-center">
+                              <span className="text-[10px] text-muted-foreground">$</span>
+                              <Input
+                                className="h-7 w-16 text-xs px-1 text-center"
+                                value={cellEditVal}
+                                onChange={e => setCellEditVal(e.target.value)}
+                                onKeyDown={e => { if (e.key === "Enter") commitCellEdit(); if (e.key === "Escape") setEditingCell(null); }}
+                                autoFocus
+                              />
+                              <button onClick={commitCellEdit} className="text-emerald-600 hover:text-emerald-700">
+                                <Check className="size-3" />
+                              </button>
+                              <button onClick={() => setEditingCell(null)} className="text-muted-foreground hover:text-red-500">
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => startCellEdit(emp.techId, i)}
+                              className={`group inline-flex flex-col items-center rounded-md px-2 py-1 transition-colors
+                                ${isOverridden
+                                  ? "bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300"
+                                  : "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
+                                }`}
+                            >
+                              <span className="text-[11px] font-bold leading-tight">{fmt(dayRev, true)}</span>
+                              <span className="text-[9px] opacity-60 flex items-center gap-0.5 leading-tight">
+                                {isOverridden ? "edited" : "billable"}
+                                <Edit3 className="size-2 opacity-0 group-hover:opacity-100" />
+                              </span>
+                            </button>
+                          )}
+                        </td>
+                      );
+                    }
                     const cell = getDayCell(d.type);
                     return (
                       <td key={i} className="px-2 py-2.5 text-center">
@@ -151,6 +228,7 @@ function WeeklyTable({
                       </td>
                     );
                   })}
+
                   {/* Editable Bill Rate */}
                   <td className="px-3 py-2.5 text-center">
                     {editingId === emp.techId ? (
@@ -160,26 +238,27 @@ function WeeklyTable({
                           className="h-6 w-16 text-xs px-1 text-center"
                           value={editVal}
                           onChange={e => setEditVal(e.target.value)}
-                          onKeyDown={e => { if (e.key === "Enter") commitEdit(emp.techId); if (e.key === "Escape") setEditingId(null); }}
+                          onKeyDown={e => { if (e.key === "Enter") commitRateEdit(emp.techId); if (e.key === "Escape") setEditingId(null); }}
                           autoFocus
                         />
-                        <button onClick={() => commitEdit(emp.techId)} className="text-emerald-600 hover:text-emerald-700">
-                          <Check className="size-3"/>
+                        <button onClick={() => commitRateEdit(emp.techId)} className="text-emerald-600 hover:text-emerald-700">
+                          <Check className="size-3" />
                         </button>
                         <button onClick={() => setEditingId(null)} className="text-muted-foreground hover:text-red-500">
-                          <X className="size-3"/>
+                          <X className="size-3" />
                         </button>
                       </div>
                     ) : (
                       <button
-                        onClick={() => startEdit(emp.techId, rate)}
+                        onClick={() => startRateEdit(emp.techId, rate)}
                         className="inline-flex items-center gap-1 rounded-md bg-muted/50 hover:bg-primary/10 hover:text-primary px-2 py-1 text-[11px] font-medium transition-colors group"
                       >
                         {fmt(displayRate)}<span className="text-muted-foreground text-[9px]">{hourly ? "/hr" : "/day"}</span>
-                        <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100"/>
+                        <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
                       </button>
                     )}
                   </td>
+
                   <td className="px-4 py-2.5 text-right">
                     <span className="font-semibold text-sm text-foreground">{fmt(weekTotal)}</span>
                     {emp.shopDaysThisWeek > 0 && (
@@ -189,38 +268,41 @@ function WeeklyTable({
                 </tr>
               );
             })}
+
             {/* Totals row */}
             <tr className="bg-muted/40 font-semibold">
               <td className="px-4 py-2.5 text-xs text-foreground">TOTAL</td>
-              {["Mon","Tue","Wed","Thu","Fri"].map((_, i) => {
-                const shopCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "shop").length;
+              {[0, 1, 2, 3, 4].map(i => {
+                const dayTotal = employeeWeekSchedules.reduce((s, emp) =>
+                  emp.days[i]?.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
+                const shopCount  = employeeWeekSchedules.filter(e => e.days[i]?.type === "shop").length;
                 const trainCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "training").length;
-                const billCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "billable").length;
+                const billCount  = employeeWeekSchedules.filter(e => e.days[i]?.type === "billable").length;
                 return (
-                  <td key={i} className="px-2 py-2.5 text-center text-xs">
-                    {shopCount > 0 && <span className="text-red-600">{shopCount}S </span>}
-                    {trainCount > 0 && <span className="text-amber-600">{trainCount}T </span>}
-                    {billCount > 0 && <span className="text-emerald-600">{billCount}B</span>}
+                  <td key={i} className="px-1 py-2.5 text-center">
+                    {billCount > 0 && (
+                      <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">{fmt(dayTotal, true)}</div>
+                    )}
+                    <div className="text-[9px] text-muted-foreground mt-0.5 space-x-1">
+                      {shopCount  > 0 && <span className="text-red-500">{shopCount}S</span>}
+                      {trainCount > 0 && <span className="text-amber-500">{trainCount}T</span>}
+                      {billCount  > 0 && <span className="text-emerald-600">{billCount}B</span>}
+                    </div>
                   </td>
                 );
               })}
-              <td className="px-3 py-2.5"/>
-              <td className="px-4 py-2.5 text-right text-foreground">
-                {fmt(employeeWeekSchedules.reduce((s, emp) => {
-                  const rate = techRates[emp.techId] ?? 0;
-                  const bd = emp.days.filter(d => d.type === "billable").length;
-                  return s + rate * bd;
-                }, 0))}
-              </td>
+              <td className="px-3 py-2.5" />
+              <td className="px-4 py-2.5 text-right text-foreground">{fmt(totalWeekRev)}</td>
             </tr>
           </tbody>
         </table>
       </div>
+
       {/* Expense summary rows */}
       <div className="border-t border-border divide-y divide-border/50">
         {[
           { label: "💼 Salary Cost (pro-rated)", value: employees.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
-          { label: `📊 Payroll Burden (${params.burdenPct}%)`, value: employees.reduce((s, e) => s + (e.salary * (params.burdenPct/100) / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
+          { label: `📊 Payroll Burden (${params.burdenPct}%)`, value: employees.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
           { label: `⛽ Fuel (${fmt(params.fuelPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0), cls: "text-amber-600 dark:text-amber-400" },
           { label: `🔧 Tools (${fmt(params.toolsPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0), cls: "text-blue-600 dark:text-blue-400" },
         ].map(row => (
@@ -230,16 +312,11 @@ function WeeklyTable({
           </div>
         ))}
         {(() => {
-          const rev = employeeWeekSchedules.reduce((s, emp) => {
-            const rate = techRates[emp.techId] ?? 0;
-            const bd = emp.days.filter(d => d.type === "billable").length;
-            return s + rate * bd;
-          }, 0);
           const salary = employees.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0);
-          const burden = employees.reduce((s, e) => s + (e.salary * (params.burdenPct/100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
-          const fuel = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0);
-          const tools = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
-          const net = rev - salary - burden - fuel - tools;
+          const burden = employees.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
+          const fuel   = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0);
+          const tools  = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
+          const net = totalWeekRev - salary - burden - fuel - tools;
           return (
             <div className="px-4 py-3 flex items-center justify-between bg-muted/30">
               <span className="font-semibold text-sm text-foreground">Net Weekly P&L</span>

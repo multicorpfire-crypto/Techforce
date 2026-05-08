@@ -58,8 +58,11 @@ type Recipient = { id: string; name: string; role: MessageRole; subtitle: string
 // ─── Recipient list ───────────────────────────────────────────────────────
 
 function buildRecipients(userId: string, userRole: string): Recipient[] {
-  const toEmpRole = (emp: (typeof employees)[0]): MessageRole =>
-    emp.id === "4" ? "manager" : "technician";
+  const toEmpRole = (emp: (typeof employees)[0]): MessageRole => {
+    if (emp.id === "4") return "manager";
+    if (emp.role.toLowerCase().includes("lead")) return "supervisor";
+    return "technician";
+  };
 
   const empList: Recipient[] = employees
     .filter(e => e.id !== userId)
@@ -69,7 +72,9 @@ function buildRecipients(userId: string, userRole: string): Recipient[] {
     .filter(c => c.id !== userId)
     .map(c => ({ id: c.id, name: c.name, role: "customer" as MessageRole, subtitle: `${c.type} · ${c.contact}` }));
 
-  if (userRole === "customer") return empList;
+  if (userRole === "customer") {
+    return empList.filter(r => r.role === "manager" || r.role === "supervisor");
+  }
   return [...empList, ...custList];
 }
 
