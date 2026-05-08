@@ -32,6 +32,7 @@ import {
   ProfitabilityPage,
   InvoicesPage,
   TimeOffPage,
+  OpenJobsPage,
 } from "./pages";
 
 function App() {
@@ -71,6 +72,7 @@ function App() {
               <Route path="/enquiries" element={<EnquiriesPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/time-off" element={<TimeOffPage />} />
+              <Route path="/open-jobs" element={<OpenJobsPage />} />
               <Route path="/tech-portal" element={<TechPortalPage />} />
               <Route path="/supervisor" element={<SupervisorPortalPage />} />
               <Route path="/customer-portal" element={<CustomerPortalPage />} />

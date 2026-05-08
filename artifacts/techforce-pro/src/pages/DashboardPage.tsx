@@ -80,10 +80,10 @@ function getStatusLabel(status: string) {
 // ─── Stats ──────────────────────────────────────────────────────────────
 
 const todayRevenue = todayJobs.reduce((s, j) => s + j.revenue, 0);
-const completedJobs = todayJobs.filter(j => j.status === "completed").length;
-const activeJobs = todayJobs.filter(j => j.status === "in-progress").length;
-const pendingJobs = todayJobs.filter(j => j.status === "pending").length;
-const issueJobs = todayJobs.filter(j => j.status === "return" || j.status === "reschedule").length;
+
+function readLiveStatuses(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem("tfpro_job_statuses") ?? "{}"); } catch { return {}; }
+}
 
 const stats = [
   {
@@ -129,6 +129,19 @@ const stats = [
 export function DashboardPage() {
   const navigate = useNavigate();
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+
+  // Live job statuses from technician updates
+  const liveStatuses = readLiveStatuses();
+  const completedJobs = todayJobs.filter(j => (liveStatuses[j.id] ?? j.status) === "completed").length;
+  const activeJobs = todayJobs.filter(j => {
+    const s = liveStatuses[j.id] ?? j.status;
+    return s === "in-progress" || s === "on-site" || s === "en-route";
+  }).length;
+  const pendingJobs = todayJobs.filter(j => (liveStatuses[j.id] ?? j.status) === "pending").length;
+  const issueJobs = todayJobs.filter(j => {
+    const s = liveStatuses[j.id] ?? j.status;
+    return s === "return" || s === "reschedule";
+  }).length;
 
   return (
     <div className="space-y-6">

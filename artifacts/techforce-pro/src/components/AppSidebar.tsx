@@ -22,6 +22,7 @@ import {
   UserCircle,
   Users,
   Box,
+  Zap,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -52,6 +53,7 @@ const managerMainNav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/jobs", label: "Jobs", icon: Briefcase },
+  { href: "/open-jobs", label: "Open Jobs & AI Scheduling", icon: Zap },
 ];
 
 const managerManageNav = [

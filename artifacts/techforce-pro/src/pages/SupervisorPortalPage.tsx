@@ -31,7 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -42,60 +41,133 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
-import {
-  employees,
-  todayJobs,
-} from "@/lib/mockData";
+import { employees, todayJobs } from "@/lib/mockData";
 
-// Shop day requests (simulated)
-interface ShopRequest {
+// ─── Helpers ─────────────────────────────────────────────────────────────
+
+type TechStatus = "pending" | "en-route" | "on-site" | "in-progress" | "completed";
+
+function readLiveStatuses(): Record<string, TechStatus> {
+  try { return JSON.parse(localStorage.getItem("tfpro_job_statuses") ?? "{}"); } catch { return {}; }
+}
+
+interface TimeOffRequest {
   id: string;
-  techId: string;
-  techName: string;
-  date: string;
+  empId: string;
+  empName: string;
+  type: "time-off" | "shop";
+  startDate: string;
+  endDate: string;
   reason: string;
   notes: string;
   status: "pending" | "approved" | "denied";
+  submittedAt: string;
 }
 
-const initialRequests: ShopRequest[] = [
-  { id: "SR-001", techId: "E-003", techName: "Derek Williams", date: "Jun 12, 2026", reason: "Recharging Extinguishers", notes: "Need to recharge 40 units for next week's route", status: "pending" },
-  { id: "SR-002", techId: "E-005", techName: "Chris Taylor", date: "Jun 13, 2026", reason: "Truck Maintenance", notes: "Brake service overdue", status: "pending" },
-  { id: "SR-003", techId: "E-001", techName: "Marcus Johnson", date: "Jun 11, 2026", reason: "Inventory & Stocking", notes: "Running low on O-rings and pull pins", status: "pending" },
+function readTimeOffRequests(): TimeOffRequest[] {
+  try { return JSON.parse(localStorage.getItem("tfpro_timeoff_requests") ?? "[]"); } catch { return []; }
+}
+
+// Simulated GPS coordinates per employee index
+const GPS_COORDS = [
+  "39.2048° N, 76.8611° W",
+  "39.1812° N, 76.6685° W",
+  "39.2679° N, 76.7984° W",
+  "39.1367° N, 76.8234° W",
+  "39.2123° N, 76.8456° W",
+  "39.2534° N, 76.8123° W",
 ];
 
-// Live GPS tracker data (simulated) — NO revenue/financial info
-const techLocations = [
-  { id: "E-001", name: "Marcus J.", status: "on-job", location: "Applebee's — Columbia", address: "6181 Old Dobbin Ln", progress: 75, eta: "30 min left", gps: "39.2048° N, 76.8611° W", vehicle: "Truck #101", speed: "0 mph (parked)" },
-  { id: "E-002", name: "Sarah C.", status: "en-route", location: "→ Howard County Schools", address: "Ellicott City, MD", progress: 40, eta: "15 min away", gps: "39.2679° N, 76.7984° W", vehicle: "Truck #102", speed: "42 mph" },
-  { id: "E-003", name: "Derek W.", status: "on-job", location: "Hilton BWI", address: "1739 W Nursery Rd", progress: 90, eta: "10 min left", gps: "39.1812° N, 76.6685° W", vehicle: "Truck #103", speed: "0 mph (parked)" },
-  { id: "E-004", name: "Mike R.", status: "shop", location: "Shop — Recharging", address: "8750 Bollman Pl, Savage", progress: 100, eta: "All day", gps: "39.1367° N, 76.8234° W", vehicle: "Truck #104", speed: "0 mph (parked)" },
-  { id: "E-005", name: "Chris T.", status: "on-job", location: "Wells Fargo — Columbia", address: "6060 Majors Ln", progress: 50, eta: "45 min left", gps: "39.2123° N, 76.8456° W", vehicle: "Truck #105", speed: "0 mph (parked)" },
-  { id: "E-006", name: "James B.", status: "en-route", location: "→ Chipotle — Rt 1", address: "8661 Baltimore National Pike", progress: 60, eta: "12 min away", gps: "39.2534° N, 76.8123° W", vehicle: "Truck #106", speed: "35 mph" },
-];
-
-// Operational alerts — no financial info
+// Operational cert alerts (static)
 const operationalAlerts = [
-  { tech: "Derek Williams", message: "Sprinkler certification expires in 60 days — schedule training", severity: "medium" as const },
-  { tech: "James Rodriguez", message: "Extinguisher cert expires in 10 days — CRITICAL", severity: "high" as const },
-  { tech: "Chris Taylor", message: "3 jobs rescheduled this month — needs supervisor review", severity: "medium" as const },
+  { tech: "Derek Williams", message: "Sprinkler certification expires in 60 days — schedule renewal training", severity: "medium" as const },
+  { tech: "James Rodriguez", message: "Extinguisher cert expires in 10 days — CRITICAL action required", severity: "high" as const },
+  { tech: "Kevin Park", message: "3 jobs rescheduled this month — review route planning", severity: "medium" as const },
 ];
+
+// ─── Component ────────────────────────────────────────────────────────────
 
 export function SupervisorPortalPage() {
   const navigate = useNavigate();
-  const [requests, setRequests] = useState(initialRequests);
-  const [reassignOpen, setReassignOpen] = useState(false);
-  const [emergencyOpen, setEmergencyOpen] = useState(false);
-  const [selectedTech, setSelectedTech] = useState<string>("");
 
-  const onJobCount = techLocations.filter(t => t.status === "on-job").length;
-  const enRouteCount = techLocations.filter(t => t.status === "en-route").length;
-  const shopCount = techLocations.filter(t => t.status === "shop").length;
-  const pendingRequests = requests.filter(r => r.status === "pending").length;
+  // Read live data on render
+  const liveStatuses = readLiveStatuses();
+  const allTimeOffRequests = readTimeOffRequests();
+
+  // Derive live tech tracker from real employees + todayJobs + localStorage
+  const liveTechData = employees.map((emp, idx) => {
+    const myJobs = todayJobs.filter(j => j.techId === emp.id);
+    const completedJobs = myJobs.filter(j => (liveStatuses[j.id] ?? j.status) === "completed");
+
+    // Find the most-progressed active job
+    const activeJob = myJobs.find(j => {
+      const s = liveStatuses[j.id] ?? j.status;
+      return s === "in-progress" || s === "on-site" || s === "en-route";
+    });
+
+    const allDone = myJobs.length > 0 && completedJobs.length === myJobs.length;
+    const techStatus = activeJob
+      ? ((liveStatuses[activeJob.id] === "en-route") ? "en-route" : "on-job")
+      : allDone
+        ? "done"
+        : myJobs.length > 0 ? "standby" : "shop";
+
+    const activeStatus = activeJob ? (liveStatuses[activeJob.id] ?? activeJob.status) as TechStatus : null;
+    const location = activeJob
+      ? (activeStatus === "en-route" ? `→ ${activeJob.client}` : activeJob.client)
+      : allDone ? "All jobs complete" : "Shop / Standby";
+
+    const progress = myJobs.length > 0
+      ? Math.round((completedJobs.length / myJobs.length) * 100)
+      : 0;
+
+    const eta = activeJob
+      ? (activeStatus === "en-route" ? "En route" : activeStatus === "on-site" ? "On site" : "Active")
+      : allDone ? "Done for day" : "Standby";
+
+    return {
+      id: emp.id,
+      name: emp.name.split(" ").map((n, i) => i === 0 ? n : n[0] + ".").join(" "),
+      fullName: emp.name,
+      avatar: emp.avatar,
+      status: techStatus,
+      location,
+      address: activeJob?.address ?? "9693 Gerwig Lane, Columbia MD 21046",
+      progress,
+      eta,
+      gps: GPS_COORDS[idx] ?? "39.2156° N, 76.8585° W",
+      vehicle: `Truck #${101 + idx}`,
+      speed: techStatus === "en-route" ? `${32 + idx * 3} mph` : "0 mph (parked)",
+      jobsDone: completedJobs.length,
+      totalJobs: myJobs.length,
+    };
+  });
+
+  const onJobCount = liveTechData.filter(t => t.status === "on-job").length;
+  const enRouteCount = liveTechData.filter(t => t.status === "en-route").length;
+  const shopCount = liveTechData.filter(t => t.status === "shop").length;
+  const doneCount = liveTechData.filter(t => t.status === "done").length;
+
+  const completedJobsCount = Object.values(liveStatuses).filter(s => s === "completed").length;
+  const totalTodayJobs = todayJobs.length;
+
+  // Time-off / shop-day requests from localStorage (pending only shown)
+  const [pendingOverrides, setPendingOverrides] = useState<Partial<Record<string, "approved" | "denied">>>({});
+  const pendingRequests = allTimeOffRequests.filter(r => r.status === "pending");
+  const pendingCount = pendingRequests.length;
 
   function handleRequest(id: string, action: "approved" | "denied") {
-    setRequests(prev => prev.map(r => r.id === id ? { ...r, status: action } : r));
+    setPendingOverrides(prev => ({ ...prev, [id]: action }));
+    // Persist back to localStorage
+    try {
+      const all = readTimeOffRequests();
+      const updated = all.map(r => r.id === id ? { ...r, status: action } : r);
+      localStorage.setItem("tfpro_timeoff_requests", JSON.stringify(updated));
+    } catch { /* ignore */ }
   }
+
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -111,42 +183,29 @@ export function SupervisorPortalPage() {
           </p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => navigate("/gps-tracking")}
-          >
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => navigate("/gps-tracking")}>
             <Navigation className="size-3.5" /> Live Map
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setReassignOpen(true)}
-          >
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setReassignOpen(true)}>
             <ArrowUpDown className="size-3.5" /> Reassign Job
           </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setEmergencyOpen(true)}
-          >
+          <Button variant="destructive" size="sm" className="gap-1.5" onClick={() => setEmergencyOpen(true)}>
             <Zap className="size-3.5" /> Emergency Dispatch
           </Button>
         </div>
       </div>
 
-      {/* KPI Strip — Operational only, NO financial data */}
+      {/* KPI Strip */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <Card className="cursor-pointer hover:shadow-sm transition-shadow" onClick={() => navigate("/jobs")}>
+        <Card className="cursor-pointer hover:shadow-sm" onClick={() => navigate("/jobs")}>
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
               <span className="text-[10px] font-semibold text-muted-foreground uppercase">Jobs Today</span>
               <Wrench className="size-3.5 text-blue-600" />
             </div>
-            <div className="text-xl font-extrabold">{todayJobs.length}</div>
+            <div className="text-xl font-extrabold">{totalTodayJobs}</div>
+            <Progress value={(completedJobsCount / totalTodayJobs) * 100} className="h-1 mt-2" />
+            <div className="text-[10px] text-muted-foreground mt-1">{completedJobsCount} completed</div>
           </CardContent>
         </Card>
         <Card>
@@ -156,6 +215,7 @@ export function SupervisorPortalPage() {
               <UserCheck className="size-3.5 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold text-emerald-600">{onJobCount}</div>
+            <div className="text-[10px] text-muted-foreground">{doneCount} wrapped up</div>
           </CardContent>
         </Card>
         <Card>
@@ -165,6 +225,7 @@ export function SupervisorPortalPage() {
               <Navigation className="size-3.5 text-blue-600" />
             </div>
             <div className="text-xl font-extrabold text-blue-600">{enRouteCount}</div>
+            <div className="text-[10px] text-muted-foreground">in transit now</div>
           </CardContent>
         </Card>
         <Card>
@@ -174,22 +235,24 @@ export function SupervisorPortalPage() {
               <Wrench className="size-3.5 text-red-600" />
             </div>
             <div className="text-xl font-extrabold text-red-600">{shopCount}</div>
+            <div className="text-[10px] text-muted-foreground">standby</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Pending Approvals</span>
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Requests</span>
               <Clock className="size-3.5 text-amber-600" />
             </div>
-            <div className="text-xl font-extrabold text-amber-600">{pendingRequests}</div>
+            <div className="text-xl font-extrabold text-amber-600">{pendingCount}</div>
+            <div className="text-[10px] text-muted-foreground">pending approval</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Main grid */}
       <div className="grid gap-6 lg:grid-cols-5">
-        {/* Live Team Tracker — GPS focused, NO revenue */}
+        {/* Live Team Tracker */}
         <Card className="lg:col-span-3">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
@@ -198,7 +261,7 @@ export function SupervisorPortalPage() {
                   <MapPin className="size-4 text-primary" />
                   Live Team Tracker
                 </CardTitle>
-                <CardDescription>Real-time technician GPS locations & status</CardDescription>
+                <CardDescription>Real-time technician status based on job updates</CardDescription>
               </div>
               <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => navigate("/gps-tracking")}>
                 <Navigation className="size-3" /> Full Map
@@ -207,9 +270,23 @@ export function SupervisorPortalPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {techLocations.map(tech => {
-                const statusColor = tech.status === "on-job" ? "text-emerald-600" : tech.status === "en-route" ? "text-blue-600" : tech.status === "shop" ? "text-red-600" : "text-gray-500";
-                const statusBg = tech.status === "on-job" ? "bg-emerald-600" : tech.status === "en-route" ? "bg-blue-600" : tech.status === "shop" ? "bg-red-600" : "bg-emerald-500";
+              {liveTechData.map(tech => {
+                const statusColor =
+                  tech.status === "on-job"  ? "text-emerald-600" :
+                  tech.status === "en-route"? "text-blue-600"    :
+                  tech.status === "done"    ? "text-emerald-400" :
+                  tech.status === "shop"    ? "text-red-600"     : "text-gray-500";
+                const statusDot =
+                  tech.status === "on-job"  ? "bg-emerald-600"   :
+                  tech.status === "en-route"? "bg-blue-500"      :
+                  tech.status === "done"    ? "bg-emerald-300"   :
+                  tech.status === "shop"    ? "bg-red-500"       : "bg-gray-300";
+                const statusLabel =
+                  tech.status === "on-job"   ? "On Job"   :
+                  tech.status === "en-route" ? "En Route" :
+                  tech.status === "done"     ? "Done"     :
+                  tech.status === "shop"     ? "Shop"     : "Standby";
+
                 return (
                   <div
                     key={tech.id}
@@ -218,25 +295,28 @@ export function SupervisorPortalPage() {
                   >
                     <div className="relative shrink-0">
                       <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
-                        {tech.name.split(" ").map(n => n[0]).join("")}
+                        {tech.avatar}
                       </div>
-                      <div className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-white ${statusBg}`} />
+                      <div className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-background ${statusDot}`} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">{tech.name}</span>
+                        <span className="text-sm font-semibold">{tech.fullName}</span>
                         <Badge variant="secondary" className={`text-[9px] ${statusColor}`}>
-                          {tech.status.replace("-", " ")}
+                          {statusLabel}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground truncate">{tech.location}</p>
                       <div className="flex items-center gap-3 mt-1.5">
                         <Progress value={tech.progress} className="h-1.5 flex-1" />
-                        <span className="text-[10px] text-muted-foreground shrink-0">{tech.eta}</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">
+                          {tech.jobsDone}/{tech.totalJobs} jobs
+                        </span>
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-[10px] text-muted-foreground">
                         <span className="flex items-center gap-0.5"><Navigation className="size-2.5" /> {tech.vehicle}</span>
-                        <span>{tech.speed}</span>
+                        <span>{tech.eta}</span>
+                        <span>{tech.gps}</span>
                       </div>
                     </div>
                     <Phone className="size-4 text-muted-foreground hover:text-primary shrink-0" />
@@ -247,60 +327,100 @@ export function SupervisorPortalPage() {
           </CardContent>
         </Card>
 
-        {/* Shop Day Requests */}
+        {/* Time-Off / Shop Day Requests */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
               <Wrench className="size-4 text-primary" />
-              Shop Day Requests
+              Pending Requests
             </CardTitle>
-            <CardDescription>{pendingRequests} pending approval</CardDescription>
+            <CardDescription>
+              {pendingCount > 0 ? `${pendingCount} awaiting approval` : "No pending requests"}
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {requests.map(req => (
-                <div key={req.id} className={`rounded-lg border p-3 ${req.status === "pending" ? "border-amber-200 bg-amber-50/30 dark:border-amber-800 dark:bg-amber-950/10" : req.status === "approved" ? "border-emerald-200 bg-emerald-50/30 dark:border-emerald-800" : "border-red-200 bg-red-50/30 dark:border-red-800 opacity-60"}`}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-semibold">{req.techName}</span>
-                    <span className="text-[10px] text-muted-foreground">{req.date}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{req.reason}</p>
-                  <p className="text-[11px] text-muted-foreground mt-1 italic">"{req.notes}"</p>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-2 mt-2">
-                    {req.status === "pending" ? (
-                      <>
-                        <Button
-                          size="sm"
-                          className="gap-1 text-xs bg-emerald-600 hover:bg-emerald-700"
-                          onClick={() => handleRequest(req.id, "approved")}
-                        >
-                          <Check className="size-3" /> Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="gap-1 text-xs"
-                          onClick={() => handleRequest(req.id, "denied")}
-                        >
-                          <X className="size-3" /> Deny
-                        </Button>
-                      </>
-                    ) : (
-                      <Badge variant={req.status === "approved" ? "default" : "destructive"} className="text-[10px]">
-                        {req.status === "approved" ? <><CheckCircle2 className="size-3 mr-1" />Approved</> : <><X className="size-3 mr-1" />Denied</>}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+            {pendingRequests.length === 0 ? (
+              <div className="text-center py-8">
+                <CheckCircle2 className="size-8 text-emerald-500 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">All requests reviewed</p>
+                <Button variant="link" size="sm" className="text-xs mt-1" onClick={() => navigate("/time-off")}>
+                  View time-off page →
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {pendingRequests.slice(0, 5).map(req => {
+                  const override = pendingOverrides[req.id];
+                  const displayStatus = override ?? req.status;
+                  return (
+                    <div
+                      key={req.id}
+                      className={`rounded-lg border p-3 ${
+                        displayStatus === "pending"
+                          ? "border-amber-200 bg-amber-50/30 dark:border-amber-800 dark:bg-amber-950/10"
+                          : displayStatus === "approved"
+                            ? "border-emerald-200 bg-emerald-50/30 dark:border-emerald-800"
+                            : "border-red-200 bg-red-50/30 dark:border-red-800 opacity-60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-semibold">{req.empName}</span>
+                        <Badge variant="outline" className="text-[9px]">
+                          {req.type === "shop" ? "Shop Day" : "Time Off"}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{req.reason}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {req.startDate}{req.endDate !== req.startDate ? ` – ${req.endDate}` : ""}
+                      </p>
+                      {req.notes && (
+                        <p className="text-[11px] italic text-muted-foreground mt-1">"{req.notes}"</p>
+                      )}
+                      <div className="flex items-center gap-2 mt-2">
+                        {displayStatus === "pending" ? (
+                          <>
+                            <Button
+                              size="sm"
+                              className="gap-1 text-xs bg-emerald-600 hover:bg-emerald-700"
+                              onClick={() => handleRequest(req.id, "approved")}
+                            >
+                              <Check className="size-3" /> Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="gap-1 text-xs"
+                              onClick={() => handleRequest(req.id, "denied")}
+                            >
+                              <X className="size-3" /> Deny
+                            </Button>
+                          </>
+                        ) : (
+                          <Badge
+                            variant={displayStatus === "approved" ? "default" : "destructive"}
+                            className="text-[10px]"
+                          >
+                            {displayStatus === "approved"
+                              ? <><CheckCircle2 className="size-3 mr-1" />Approved</>
+                              : <><X className="size-3 mr-1" />Denied</>}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {pendingRequests.length > 5 && (
+                  <Button variant="link" size="sm" className="text-xs w-full" onClick={() => navigate("/time-off")}>
+                    View all {pendingRequests.length} requests →
+                  </Button>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Daily Team Activity — Operational focus, NO financial data */}
+      {/* Daily Team Activity */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
@@ -309,7 +429,7 @@ export function SupervisorPortalPage() {
                 <ClipboardList className="size-4 text-primary" />
                 Today's Team Activity
               </CardTitle>
-              <CardDescription>Jobs completed, current status, and certifications</CardDescription>
+              <CardDescription>Live job completion status per technician</CardDescription>
             </div>
             <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => navigate("/employees")}>
               All Techs
@@ -321,46 +441,58 @@ export function SupervisorPortalPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b">
-                  <th className="text-left py-2 px-2 font-medium text-xs text-muted-foreground">Tech</th>
+                  <th className="text-left py-2 px-2 font-medium text-xs text-muted-foreground">Technician</th>
                   <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Jobs Done</th>
                   <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Total Jobs</th>
-                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Units Serviced</th>
-                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Current Location</th>
+                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Progress</th>
+                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Current Activity</th>
                   <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Status</th>
                 </tr>
               </thead>
               <tbody>
-                {employees.map(emp => {
-                  const jobsDone = Math.floor(Math.random() * 3) + 1;
-                  const totalJobs = jobsDone + Math.floor(Math.random() * 2) + 1;
-                  const units = jobsDone * (8 + Math.floor(Math.random() * 10));
-                  const loc = techLocations.find(t => t.id === emp.id);
+                {liveTechData.map(tech => {
+                  const statusColor =
+                    tech.status === "on-job"   ? "text-emerald-600" :
+                    tech.status === "en-route" ? "text-blue-600"    :
+                    tech.status === "done"     ? "text-emerald-400" :
+                    tech.status === "shop"     ? "text-red-600"     : "text-gray-500";
+                  const statusLabel =
+                    tech.status === "on-job"   ? "On Job"   :
+                    tech.status === "en-route" ? "En Route" :
+                    tech.status === "done"     ? "Done"     :
+                    tech.status === "shop"     ? "Shop"     : "Standby";
+
                   return (
                     <tr
-                      key={emp.id}
+                      key={tech.id}
                       className="border-b border-muted/50 hover:bg-muted/20 cursor-pointer transition-colors"
                       onClick={() => navigate("/employees")}
                     >
                       <td className="py-2.5 px-2">
                         <div className="flex items-center gap-2">
                           <div className="size-7 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                            {emp.avatar}
+                            {tech.avatar}
                           </div>
                           <div>
-                            <span className="font-semibold text-xs text-primary">{emp.name.split(" ")[0]}</span>
-                            <div className="text-[10px] text-muted-foreground">{loc?.vehicle || "—"}</div>
+                            <span className="font-semibold text-xs">{tech.fullName}</span>
+                            <div className="text-[10px] text-muted-foreground">{tech.vehicle}</div>
                           </div>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 text-center text-xs font-bold">{jobsDone}</td>
-                      <td className="py-2.5 px-2 text-center text-xs text-muted-foreground">{totalJobs}</td>
-                      <td className="py-2.5 px-2 text-center text-xs">{units}</td>
-                      <td className="py-2.5 px-2 text-center text-xs text-muted-foreground truncate max-w-[140px]">
-                        {loc?.location || "Unknown"}
+                      <td className="py-2.5 px-2 text-center text-xs font-bold text-emerald-600">{tech.jobsDone}</td>
+                      <td className="py-2.5 px-2 text-center text-xs text-muted-foreground">{tech.totalJobs}</td>
+                      <td className="py-2.5 px-2">
+                        <div className="flex items-center gap-2 min-w-[80px]">
+                          <Progress value={tech.progress} className="h-1.5 flex-1" />
+                          <span className="text-[10px] text-muted-foreground shrink-0">{tech.progress}%</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2 text-center text-xs text-muted-foreground max-w-[150px]">
+                        <span className="truncate block">{tech.location}</span>
                       </td>
                       <td className="py-2.5 px-2 text-center">
-                        <Badge variant="secondary" className={`text-[9px] ${loc?.status === "shop" ? "text-red-600" : loc?.status === "en-route" ? "text-blue-600" : "text-emerald-600"}`}>
-                          {loc?.status?.replace("-", " ") || "active"}
+                        <Badge variant="secondary" className={`text-[9px] ${statusColor}`}>
+                          {statusLabel}
                         </Badge>
                       </td>
                     </tr>
@@ -372,7 +504,7 @@ export function SupervisorPortalPage() {
         </CardContent>
       </Card>
 
-      {/* Operational Alerts — no financial data */}
+      {/* Operational Alerts */}
       {operationalAlerts.length > 0 && (
         <Card className="border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20">
           <CardContent className="p-4">
@@ -388,10 +520,13 @@ export function SupervisorPortalPage() {
                   onClick={() => navigate("/employees")}
                 >
                   <span className="text-sm">
-                    <strong className="text-amber-700">{alert.tech}:</strong>{" "}
+                    <strong className="text-amber-700 dark:text-amber-400">{alert.tech}:</strong>{" "}
                     <span className="text-muted-foreground">{alert.message}</span>
                   </span>
-                  <Badge variant={alert.severity === "high" ? "destructive" : "secondary"} className="text-[10px] shrink-0 ml-2">
+                  <Badge
+                    variant={alert.severity === "high" ? "destructive" : "secondary"}
+                    className="text-[10px] shrink-0 ml-2"
+                  >
                     {alert.severity}
                   </Badge>
                 </div>
@@ -438,7 +573,7 @@ export function SupervisorPortalPage() {
               </div>
               <div>
                 <Label className="text-xs">To Tech</Label>
-                <Select value={selectedTech} onValueChange={setSelectedTech}>
+                <Select>
                   <SelectTrigger><SelectValue placeholder="Assign to..." /></SelectTrigger>
                   <SelectContent>
                     {employees.map(e => (
@@ -475,7 +610,14 @@ export function SupervisorPortalPage() {
             </div>
             <div>
               <Label className="text-xs">Customer / Location</Label>
-              <Input placeholder="Customer name or address..." />
+              <Select>
+                <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
+                <SelectContent>
+                  {employees.map(e => (
+                    <SelectItem key={e.id} value={e.id}>{e.name} — {e.certs.join(", ")}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -486,6 +628,7 @@ export function SupervisorPortalPage() {
                     <SelectItem value="suppression">Suppression</SelectItem>
                     <SelectItem value="extinguisher">Extinguisher</SelectItem>
                     <SelectItem value="sprinkler">Sprinkler</SelectItem>
+                    <SelectItem value="exit-light">Exit Lights</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -494,7 +637,7 @@ export function SupervisorPortalPage() {
                 <Select>
                   <SelectTrigger><SelectValue placeholder="Auto-assign" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Auto — Nearest</SelectItem>
+                    <SelectItem value="auto">Auto — Nearest Available</SelectItem>
                     {employees.map(e => (
                       <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
                     ))}
