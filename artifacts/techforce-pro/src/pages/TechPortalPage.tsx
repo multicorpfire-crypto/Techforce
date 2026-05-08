@@ -31,16 +31,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { todayJobs, employees, type Job } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
@@ -154,15 +146,12 @@ export function TechPortalPage() {
   });
   const [completingJob, setCompletingJob] = useState<Job | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
-  const [shopRequestOpen, setShopRequestOpen] = useState(false);
 
   // Completion form state
   const [compNotes, setCompNotes] = useState("");
   const [compDeficiencies, setCompDeficiencies] = useState("");
 
   const completedCount = myJobs.filter(j => statuses[j.id] === "completed").length;
-  const totalUnits = myJobs.reduce((s, j) => s + (j.revenue > 0 ? 1 : 0), 0); // use job count as proxy
-  const completedUnits = myJobs.filter(j => statuses[j.id] === "completed").length;
 
   function updateStatus(jobId: string, next: TechStatus) {
     const updated = { ...statuses, [jobId]: next };
@@ -206,14 +195,6 @@ export function TechPortalPage() {
           </p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setShopRequestOpen(true)}
-          >
-            <Wrench className="size-3.5" /> Request Shop Day
-          </Button>
           <Button
             variant={clockedIn ? "destructive" : "default"}
             size="sm"
@@ -271,13 +252,6 @@ export function TechPortalPage() {
               {myJobs.filter(j => statuses[j.id] === "in-progress" || statuses[j.id] === "en-route" || statuses[j.id] === "on-site").length}
             </div>
             <div className="text-[10px] text-muted-foreground">active right now</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Shop Days</div>
-            <div className="text-lg font-extrabold">{currentTech.shopDaysUsed}/{currentTech.shopDaysAllowed}</div>
-            <div className="text-[10px] text-muted-foreground">{currentTech.shopDaysAllowed - currentTech.shopDaysUsed} remaining this month</div>
           </CardContent>
         </Card>
       </div>
@@ -412,9 +386,11 @@ export function TechPortalPage() {
               <div className="text-2xl font-extrabold text-amber-600">94%</div>
               <div className="text-xs text-muted-foreground">On-Time Rate</div>
             </div>
-            <div className="bg-red-50 dark:bg-red-900/20 rounded-lg p-3">
-              <div className="text-2xl font-extrabold text-red-600">{currentTech.shopDaysUsed}</div>
-              <div className="text-xs text-muted-foreground">Shop Days Used</div>
+            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-3">
+              <div className="text-2xl font-extrabold text-purple-600">
+                {Math.round((completedCount / Math.max(myJobs.length, 1)) * 100)}%
+              </div>
+              <div className="text-xs text-muted-foreground">Completion Rate</div>
             </div>
           </div>
         </CardContent>
@@ -479,50 +455,6 @@ export function TechPortalPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Shop Day Request Dialog */}
-      <Dialog open={shopRequestOpen} onOpenChange={setShopRequestOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Wrench className="size-5 text-primary" />
-              Request Shop Day
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="bg-muted/50 rounded-lg p-3 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Shop days used this month:</span>
-                <span className="font-bold">{currentTech.shopDaysUsed}/{currentTech.shopDaysAllowed}</span>
-              </div>
-            </div>
-            <div>
-              <Label className="text-xs">Requested Date</Label>
-              <Input type="date" />
-            </div>
-            <div>
-              <Label className="text-xs">Reason</Label>
-              <Select>
-                <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="recharge">Recharging Extinguishers</SelectItem>
-                  <SelectItem value="inventory">Inventory & Stocking</SelectItem>
-                  <SelectItem value="truck">Truck Maintenance</SelectItem>
-                  <SelectItem value="training">Training / Certification</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="text-xs">Notes</Label>
-              <Textarea placeholder="Additional details..." rows={2} />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setShopRequestOpen(false)}>Cancel</Button>
-              <Button onClick={() => setShopRequestOpen(false)}>Submit Request</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

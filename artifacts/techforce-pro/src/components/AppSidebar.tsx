@@ -68,20 +68,23 @@ const managerManageNav = [
   { href: "/employees",       label: "Employees",          icon: Users },
   { href: "/customers",       label: "Customers",          icon: Building2 },
   { href: "/licenses",        label: "Licenses",           icon: FileBadge },
+  { href: "/time-off",        label: "Time-Off Approvals", icon: CalendarOff },
+];
+
+const managerFinanceNav = [
   { href: "/invoices",        label: "Invoices",           icon: FileText },
   { href: "/shop-calculator", label: "Shop Calculator",    icon: Calculator },
   { href: "/profitability",   label: "P&L Engine",         icon: TrendingUp },
-  { href: "/time-off",        label: "Time-Off & Shop",    icon: CalendarOff },
   { href: "/reports",         label: "Reports",            icon: BarChart3 },
   { href: "/pricing",         label: "Pricing & Contracts",icon: DollarSign },
-  { href: "/catalogs",        label: "Catalogs",           icon: Box },
-  { href: "/gps-tracking",    label: "GPS Tracking",       icon: Navigation },
 ];
 
 const managerAdminNav = [
-  { href: "/invites",    label: "Portal Invites",   icon: LinkIcon },
-  { href: "/enquiries",  label: "Enquiries",        icon: MessageSquare },
-  { href: "/settings",   label: "Settings",         icon: Settings },
+  { href: "/catalogs",   label: "Catalogs",       icon: Box },
+  { href: "/gps-tracking",label: "GPS Tracking",  icon: Navigation },
+  { href: "/invites",    label: "Portal Invites", icon: LinkIcon },
+  { href: "/enquiries",  label: "Enquiries",      icon: MessageSquare },
+  { href: "/settings",   label: "Settings",       icon: Settings },
 ];
 
 const managerCommsNav = [
@@ -90,7 +93,7 @@ const managerCommsNav = [
 ];
 
 const supervisorNav = [
-  { href: "/dashboard",     label: "Dashboard",        icon: LayoutDashboard },
+  { href: "/supervisor",    label: "Dashboard",        icon: LayoutDashboard },
   { href: "/schedule",      label: "Schedule",         icon: CalendarDays },
   { href: "/supervisor",    label: "Supervisor Portal",icon: Shield },
   { href: "/jobs",          label: "Jobs",             icon: Briefcase },
@@ -163,9 +166,19 @@ function NavLink({
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number };
 
-function NavGroup({ label, items, pathname }: { label: string; items: NavItem[]; pathname: string }) {
+function NavGroup({
+  label,
+  items,
+  pathname,
+  separator,
+}: {
+  label: string;
+  items: NavItem[];
+  pathname: string;
+  separator?: boolean;
+}) {
   return (
-    <SidebarGroup className="py-1">
+    <SidebarGroup className={`py-1 ${separator ? "border-t border-sidebar-border/40 mt-1 pt-2" : ""}`}>
       <SidebarGroupLabel className="text-[10px] uppercase tracking-wider px-2 mb-0.5">
         {label}
       </SidebarGroupLabel>
@@ -173,7 +186,7 @@ function NavGroup({ label, items, pathname }: { label: string; items: NavItem[];
         <SidebarMenu>
           {items.map(item => (
             <NavLink
-              key={item.href}
+              key={item.href + item.label}
               href={item.href}
               label={item.label}
               icon={item.icon}
@@ -236,10 +249,11 @@ function SidebarNav() {
   if (role === "manager") {
     return (
       <SidebarContent className="gap-0 overflow-y-auto">
-        <NavGroup label="Operations"  items={managerMainNav}                          pathname={location.pathname} />
-        <NavGroup label="Management"  items={withLicenseBadge(managerManageNav)}      pathname={location.pathname} />
-        <NavGroup label="Admin"       items={managerAdminNav}                          pathname={location.pathname} />
-        <NavGroup label="Communication" items={commsWithBadge(managerCommsNav)}       pathname={location.pathname} />
+        <NavGroup label="Operations"    items={managerMainNav}                          pathname={location.pathname} />
+        <NavGroup label="People"        items={withLicenseBadge(managerManageNav)}      pathname={location.pathname} />
+        <NavGroup label="Finance"       items={managerFinanceNav}                       pathname={location.pathname} />
+        <NavGroup label="Admin"         items={managerAdminNav}                         pathname={location.pathname} separator />
+        <NavGroup label="Communication" items={commsWithBadge(managerCommsNav)}         pathname={location.pathname} separator />
       </SidebarContent>
     );
   }

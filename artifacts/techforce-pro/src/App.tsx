@@ -44,9 +44,16 @@ import {
 function ManagerOnly({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   if (user?.role === "supervisor") {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/supervisor" replace />;
   }
   return <>{children}</>;
+}
+
+// Guard: supervisors should see their own portal, not the manager dashboard
+function DashboardRoute() {
+  const { user } = useAuth();
+  if (user?.role === "supervisor") return <Navigate to="/supervisor" replace />;
+  return <DashboardPage />;
 }
 
 function App() {
@@ -76,7 +83,7 @@ function App() {
               <Route path="/settings" element={<SettingsPage />} />
 
               {/* Operations */}
-              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/dashboard" element={<DashboardRoute />} />
               <Route path="/schedule"  element={<SchedulePage />} />
               <Route path="/jobs"      element={<JobsPage />} />
               <Route path="/jobs/:id"  element={<JobDetailPage />} />
