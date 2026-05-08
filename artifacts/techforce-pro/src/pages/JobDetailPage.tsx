@@ -1,116 +1,170 @@
 import { useNavigate, useParams } from "react-router-dom";
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import {
-  ArrowLeft,
-  CalendarDays,
-  Camera,
-  CheckCircle2,
-  Clock,
-  Download,
-  Eye,
-  FileText,
-  History,
-  Image,
-  Map,
-  MapPin,
-  MessageSquare,
-  Navigation,
-  PenLine,
-  Phone,
-  Plus,
-  RotateCcw,
-  Save,
-  Upload,
-  User,
-  Wrench,
-  X,
-  CalendarX,
-  ChevronRight,
-  AlertCircle,
+  ArrowLeft, CalendarDays, Camera, CheckCircle2, Clock, Download,
+  Eye, FileText, History, Image, Map, MapPin, MessageSquare,
+  Navigation, PenLine, Phone, Plus, RotateCcw, Save, Upload,
+  User, Wrench, X, CalendarX, ChevronRight, AlertCircle,
+  Timer, Trash2, ClipboardCheck, AlertTriangle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  allCustomerJobs,
-  todayJobs,
-  previousYearJobs,
-  employees,
-  customers,
-  serviceCategoryColors,
-} from "@/lib/mockData";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { allCustomerJobs, todayJobs, previousYearJobs, employees, customers, serviceCategoryColors } from "@/lib/mockData";
 import type { JobDocument, PreviousYearJob } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
 
-// ─── Types & constants ────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 type TechStatus = "pending" | "en-route" | "on-site" | "in-progress" | "completed" | "return" | "reschedule";
+type Tab = "info" | "map" | "photo" | "sign";
 
-const STATUS_KEY  = "tfpro_job_statuses";
-const NOTES_KEY   = "tfpro_job_notes";
+interface SavedNote        { techNote: string; jobNote: string; savedAt: string }
+interface JobPhoto         { id: string; jobId: string; dataUrl: string; caption: string; takenBy: string; takenAt: string }
+interface RescheduleReq    { jobId: string; reason: string; preferredDate: string; preferredTime: string; requestedBy: string; requestedAt: string; status: "pending" | "approved" | "denied"; approvedBy?: string; approvedAt?: string; denialReason?: string }
+interface ReturnRecord     { id: string; originalJobId: string; reason: string; reportedAt: string; reportedBy: string; status: "open" | "scheduled" | "completed"; scheduledDate?: string; linkedJobId?: string }
+interface JobSignature     { dataUrl: string; signedAt: string; submittedBy: string }
 
-interface SavedNote { techNote: string; jobNote: string; savedAt: string }
+// ─── Storage keys & helpers ───────────────────────────────────────────────────
 
-function loadStatuses(): Record<string, TechStatus> {
-  try { return JSON.parse(localStorage.getItem(STATUS_KEY) ?? "{}"); }
-  catch { return {}; }
-}
-function saveStatuses(s: Record<string, TechStatus>) {
-  localStorage.setItem(STATUS_KEY, JSON.stringify(s));
-}
+const STATUS_KEY    = "tfpro_job_statuses";
+const NOTES_KEY     = "tfpro_job_notes";
+const PHOTOS_KEY    = "tfpro_job_photos";
+const RESCHEDULE_KEY= "tfpro_reschedules";
+const RETURNS_KEY   = "tfpro_returns";
+const SIGNATURES_KEY= "tfpro_signatures";
 
-function loadNotes(): Record<string, SavedNote> {
-  try { return JSON.parse(localStorage.getItem(NOTES_KEY) ?? "{}"); }
-  catch { return {}; }
-}
-function saveNote(jobId: string, techNote: string, jobNote: string) {
-  const all = loadNotes();
-  all[jobId] = { techNote, jobNote, savedAt: new Date().toISOString() };
-  localStorage.setItem(NOTES_KEY, JSON.stringify(all));
-}
+const load  = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? "") ?? fallback; } catch { return fallback; } };
+const store = (key: string, val: unknown) => localStorage.setItem(key, JSON.stringify(val));
 
-// ─── Status definitions ───────────────────────────────────────────────────────
+const loadStatuses   = ()                            => load<Record<string, TechStatus>>(STATUS_KEY, {});
+const saveStatuses   = (v: Record<string, TechStatus>) => store(STATUS_KEY, v);
+const loadNotes      = ()                            => load<Record<string, SavedNote>>(NOTES_KEY, {});
+const loadPhotos     = ()                            => load<Record<string, JobPhoto[]>>(PHOTOS_KEY, {});
+const loadReschedule = ()                            => load<Record<string, RescheduleReq>>(RESCHEDULE_KEY, {});
+const loadReturns    = ()                            => load<Record<string, ReturnRecord[]>>(RETURNS_KEY, {});
+const loadSignatures = ()                            => load<Record<string, JobSignature>>(SIGNATURES_KEY, {});
 
-const STATUS_OPTIONS: {
-  value: TechStatus;
-  label: string;
-  icon: React.ReactNode;
-  color: string;
-  dot: string;
-}[] = [
-  { value: "pending",     label: "Scheduled",           icon: <CalendarDays className="size-6" />,   color: "text-gray-600",    dot: "bg-gray-400" },
-  { value: "en-route",    label: "On Way to Job",        icon: <Navigation className="size-6" />,     color: "text-blue-600",    dot: "bg-blue-500" },
-  { value: "on-site",     label: "Arrived at Job",       icon: <MapPin className="size-6" />,         color: "text-amber-600",   dot: "bg-amber-500" },
-  { value: "in-progress", label: "In Progress",          icon: <Wrench className="size-6" />,         color: "text-primary",     dot: "bg-primary" },
-  { value: "completed",   label: "Job Completed",        icon: <CheckCircle2 className="size-6" />,   color: "text-emerald-600", dot: "bg-emerald-500" },
-  { value: "reschedule",  label: "Need to Reschedule",   icon: <CalendarX className="size-6" />,      color: "text-red-600",     dot: "bg-red-500" },
-  { value: "return",      label: "Return Visit Needed",  icon: <RotateCcw className="size-6" />,      color: "text-orange-600",  dot: "bg-orange-500" },
+// ─── Status config ────────────────────────────────────────────────────────────
+
+const STATUS_OPTIONS = [
+  { value: "pending"     as TechStatus, label: "Scheduled",          icon: <CalendarDays className="size-6"/>,  color: "text-gray-600",    heroBg: "bg-primary"       },
+  { value: "en-route"   as TechStatus, label: "On Way to Job",       icon: <Navigation className="size-6"/>,    color: "text-blue-600",    heroBg: "bg-blue-500"      },
+  { value: "on-site"    as TechStatus, label: "Arrived at Job",      icon: <MapPin className="size-6"/>,        color: "text-amber-600",   heroBg: "bg-amber-500"     },
+  { value: "in-progress"as TechStatus, label: "In Progress",         icon: <Wrench className="size-6"/>,        color: "text-primary",     heroBg: "bg-blue-600"      },
+  { value: "completed"  as TechStatus, label: "Job Completed",       icon: <CheckCircle2 className="size-6"/>,  color: "text-emerald-600", heroBg: "bg-emerald-600"   },
+  { value: "reschedule" as TechStatus, label: "Need to Reschedule",  icon: <CalendarX className="size-6"/>,     color: "text-red-600",     heroBg: "bg-red-600"       },
+  { value: "return"     as TechStatus, label: "Return Visit Needed", icon: <RotateCcw className="size-6"/>,     color: "text-orange-600",  heroBg: "bg-orange-500"    },
 ];
 
-function getStatusOption(val: TechStatus) {
-  return STATUS_OPTIONS.find(s => s.value === val) ?? STATUS_OPTIONS[0];
+const getStatusOpt = (val: TechStatus) => STATUS_OPTIONS.find(s => s.value === val) ?? STATUS_OPTIONS[0];
+
+// ─── Signature Pad ────────────────────────────────────────────────────────────
+
+function SignaturePad({ onSave, existingSig }: { onSave: (dataUrl: string) => void; existingSig: JobSignature | null }) {
+  const canvasRef  = useRef<HTMLCanvasElement>(null);
+  const drawing    = useRef(false);
+  const lastPos    = useRef<{ x: number; y: number } | null>(null);
+  const [hasDrawn, setHasDrawn] = useState(false);
+
+  function coords(e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) {
+    const c = canvasRef.current!;
+    const r = c.getBoundingClientRect();
+    const sx = c.width / r.width;
+    const sy = c.height / r.height;
+    const src = "touches" in e ? e.touches[0] : e;
+    return { x: (src.clientX - r.left) * sx, y: (src.clientY - r.top) * sy };
+  }
+
+  function start(e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) {
+    e.preventDefault();
+    drawing.current = true;
+    lastPos.current = coords(e);
+    setHasDrawn(true);
+  }
+
+  function draw(e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) {
+    e.preventDefault();
+    if (!drawing.current || !lastPos.current) return;
+    const ctx = canvasRef.current?.getContext("2d");
+    if (!ctx) return;
+    const p = coords(e);
+    ctx.beginPath();
+    ctx.moveTo(lastPos.current.x, lastPos.current.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.strokeStyle = "#1f2937";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    lastPos.current = p;
+  }
+
+  function stop() { drawing.current = false; lastPos.current = null; }
+
+  function clear() {
+    const c = canvasRef.current;
+    if (!c) return;
+    c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+    setHasDrawn(false);
+  }
+
+  return (
+    <div className="space-y-3">
+      {existingSig ? (
+        <div className="space-y-3">
+          <div className="rounded-xl border overflow-hidden bg-white dark:bg-gray-900">
+            <img src={existingSig.dataUrl} alt="Signature" className="w-full" />
+          </div>
+          <div className="text-xs text-muted-foreground text-center">
+            Signed {new Date(existingSig.signedAt).toLocaleString()} by {existingSig.submittedBy}
+          </div>
+          <Badge variant="default" className="w-full justify-center bg-emerald-600 py-1.5">
+            <CheckCircle2 className="size-3.5 mr-1.5" /> Signature Captured
+          </Badge>
+        </div>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground text-center">
+            Ask the customer to sign in the box below to confirm work was completed
+          </p>
+          <canvas
+            ref={canvasRef}
+            width={600} height={200}
+            className="w-full rounded-xl border-2 border-dashed border-primary/40 cursor-crosshair bg-white dark:bg-gray-900 touch-none"
+            style={{ height: 180 }}
+            onMouseDown={start} onMouseMove={draw} onMouseUp={stop} onMouseLeave={stop}
+            onTouchStart={start} onTouchMove={draw} onTouchEnd={stop}
+          />
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1 gap-1.5" onClick={clear}>
+              <Trash2 className="size-3.5" /> Clear
+            </Button>
+            <Button
+              className="flex-1 gap-1.5"
+              disabled={!hasDrawn}
+              onClick={() => canvasRef.current && onSave(canvasRef.current.toDataURL("image/png"))}
+            >
+              <ClipboardCheck className="size-3.5" /> Submit Signature
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function DocumentCard({ doc, onView }: { doc: JobDocument; onView: (doc: JobDocument) => void }) {
-  const isPhoto = doc.type === "photo";
+function DocumentCard({ doc, onView }: { doc: JobDocument; onView: (d: JobDocument) => void }) {
   return (
     <div className="flex items-center gap-3 p-3 rounded-lg border bg-muted/30 hover:bg-muted/50 transition-colors group">
       <div className="size-10 rounded-lg bg-background border flex items-center justify-center shrink-0">
-        {isPhoto ? <Image className="size-5 text-blue-500" /> : <FileText className="size-5 text-red-500" />}
+        {doc.type === "photo" ? <Image className="size-5 text-blue-500"/> : <FileText className="size-5 text-red-500"/>}
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium truncate">{doc.name}</div>
@@ -118,20 +172,20 @@ function DocumentCard({ doc, onView }: { doc: JobDocument; onView: (doc: JobDocu
       </div>
       <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
         <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={e => { e.stopPropagation(); onView(doc); }}>
-          <Eye className="size-3" /> View
+          <Eye className="size-3"/> View
         </Button>
-        <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={e => e.stopPropagation()}>
-          <Download className="size-3" />
+        <Button variant="ghost" size="sm" className="h-7" onClick={e => e.stopPropagation()}>
+          <Download className="size-3"/>
         </Button>
       </div>
     </div>
   );
 }
 
-function PreviousYearJobCard({ job, onViewDoc }: { job: PreviousYearJob; onViewDoc: (doc: JobDocument) => void }) {
+function PreviousYearJobCard({ job, onViewDoc }: { job: PreviousYearJob; onViewDoc: (d: JobDocument) => void }) {
   const catColor = serviceCategoryColors[job.serviceCategory] || serviceCategoryColors["mixed"];
   return (
-    <div className="p-4 rounded-lg border bg-muted/20 hover:bg-muted/30 transition-colors">
+    <div className="p-4 rounded-lg border bg-muted/20">
       <div className="flex items-start justify-between gap-2 mb-2">
         <div>
           <div className="font-semibold text-sm">{job.type}</div>
@@ -140,13 +194,13 @@ function PreviousYearJobCard({ job, onViewDoc }: { job: PreviousYearJob; onViewD
         <Badge className={`${catColor.bg} ${catColor.text} text-[10px] border-0`}>{catColor.label}</Badge>
       </div>
       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><User className="size-3" /> {job.techName}</span>
-        <span className="flex items-center gap-1"><CalendarDays className="size-3" /> {new Date(job.completedDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
-        <span className="flex items-center gap-1"><CheckCircle2 className="size-3 text-emerald-500" /> Completed</span>
+        <span className="flex items-center gap-1"><User className="size-3"/> {job.techName}</span>
+        <span className="flex items-center gap-1"><CalendarDays className="size-3"/> {new Date(job.completedDate).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</span>
+        <span className="flex items-center gap-1"><CheckCircle2 className="size-3 text-emerald-500"/> Completed</span>
       </div>
       {job.documents.length > 0 && (
         <div className="mt-3 space-y-1.5">
-          {job.documents.map(doc => <DocumentCard key={doc.id} doc={doc} onView={onViewDoc} />)}
+          {job.documents.map(doc => <DocumentCard key={doc.id} doc={doc} onView={onViewDoc}/>)}
         </div>
       )}
     </div>
@@ -155,42 +209,27 @@ function PreviousYearJobCard({ job, onViewDoc }: { job: PreviousYearJob; onViewD
 
 // ─── Status Picker Modal ──────────────────────────────────────────────────────
 
-function StatusPickerModal({
-  current,
-  open,
-  onClose,
-  onSelect,
-}: {
-  current: TechStatus;
-  open: boolean;
-  onClose: () => void;
-  onSelect: (s: TechStatus) => void;
+function StatusPickerModal({ current, open, onClose, onSelect }: {
+  current: TechStatus; open: boolean; onClose: () => void; onSelect: (s: TechStatus) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-center text-base">Select Status</DialogTitle>
+          <DialogTitle className="text-center">Select Status</DialogTitle>
         </DialogHeader>
         <div className="grid grid-cols-3 gap-3 py-2">
           {STATUS_OPTIONS.map(opt => {
-            const isSelected = opt.value === current;
+            const sel = opt.value === current;
             return (
-              <button
-                key={opt.value}
+              <button key={opt.value}
                 onClick={() => { onSelect(opt.value); onClose(); }}
-                className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all ${
-                  isSelected
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-primary/40 hover:bg-muted/50"
-                }`}
+                className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all ${sel ? "border-primary bg-primary/5" : "border-border hover:border-primary/40 hover:bg-muted/50"}`}
               >
-                <div className={`size-14 rounded-full border-2 flex items-center justify-center ${
-                  isSelected ? "border-primary text-primary bg-primary/10" : `border-border ${opt.color} bg-muted/40`
-                }`}>
+                <div className={`size-14 rounded-full border-2 flex items-center justify-center ${sel ? "border-primary text-primary bg-primary/10" : `border-border ${opt.color} bg-muted/40`}`}>
                   {opt.icon}
                 </div>
-                <span className={`text-[10px] font-semibold text-center leading-tight uppercase tracking-wide ${isSelected ? "text-primary" : "text-muted-foreground"}`}>
+                <span className={`text-[10px] font-semibold text-center leading-tight uppercase tracking-wide ${sel ? "text-primary" : "text-muted-foreground"}`}>
                   {opt.label}
                 </span>
               </button>
@@ -204,73 +243,181 @@ function StatusPickerModal({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-type Tab = "info" | "map" | "photo" | "sign";
-
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
   const isTech    = user?.role === "technician";
   const isManager = user?.role === "manager";
+  const isSupervisor = user?.role === "supervisor";
+  const canApprove = isManager || isSupervisor;
 
-  // Find job
   const allJobs = [...todayJobs, ...allCustomerJobs];
   const job = allJobs.find(j => j.id === id) ?? null;
 
-  // Status — shared with TechPortalPage via same localStorage key
+  // ── Status ──
   const [status, setStatus] = useState<TechStatus>(() => {
-    if (!id) return "pending";
-    const saved = loadStatuses();
-    return (saved[id] as TechStatus) ?? (job?.status as TechStatus) ?? "pending";
+    if (!id || !job) return "pending";
+    const s = loadStatuses();
+    return (s[id] as TechStatus) ?? (job.status as TechStatus) ?? "pending";
   });
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
 
-  // Notes
-  const saved = id ? loadNotes()[id] : null;
-  const [techNote, setTechNote]           = useState(saved?.techNote ?? "");
-  const [jobNote, setJobNote]             = useState(saved?.jobNote ?? "");
+  // ── Notes ──
+  const initNotes = id ? loadNotes()[id] : null;
+  const [techNote, setTechNote] = useState(initNotes?.techNote ?? "");
+  const [jobNote,  setJobNote]  = useState(initNotes?.jobNote  ?? "");
   const [editingTechNote, setEditingTechNote] = useState(false);
-  const [editingJobNote, setEditingJobNote]   = useState(false);
+  const [editingJobNote,  setEditingJobNote]  = useState(false);
 
-  // View doc
-  const [viewDocOpen, setViewDocOpen]     = useState(false);
-  const [viewingDoc, setViewingDoc]       = useState<JobDocument | null>(null);
+  // ── Photos ──
+  const [jobPhotos, setJobPhotos] = useState<JobPhoto[]>(() => id ? (loadPhotos()[id] ?? []) : []);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
-  // Active tab
-  const [activeTab, setActiveTab]         = useState<Tab>("info");
+  // ── Signature ──
+  const [savedSig, setSavedSig] = useState<JobSignature | null>(() => id ? (loadSignatures()[id] ?? null) : null);
 
-  function handleViewDoc(doc: JobDocument) {
-    setViewingDoc(doc);
-    setViewDocOpen(true);
-  }
+  // ── Reschedule ──
+  const [rescheduleOpen,  setRescheduleOpen]  = useState(false);
+  const [rescheduleReason, setRescheduleReason] = useState("");
+  const [rescheduleDate,   setRescheduleDate]   = useState("");
+  const [rescheduleTime,   setRescheduleTime]   = useState("");
+  const [rescheduleReq, setRescheduleReq] = useState<RescheduleReq | null>(() => id ? (loadReschedule()[id] ?? null) : null);
 
-  function handleStatusSelect(next: TechStatus) {
+  // ── Return ──
+  const [returnOpen,   setReturnOpen]   = useState(false);
+  const [returnReason, setReturnReason] = useState("");
+  const [returnRecords, setReturnRecords] = useState<ReturnRecord[]>(() => id ? (loadReturns()[id] ?? []) : []);
+
+  // ── Timer (elapsed while in-progress) ──
+  const [elapsed, setElapsed] = useState(0);
+  const [startedAt] = useState(() => Date.now());
+  useEffect(() => {
+    if (status !== "in-progress") return;
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [status, startedAt]);
+
+  // ── Doc viewer ──
+  const [viewDocOpen,  setViewDocOpen]  = useState(false);
+  const [viewingDoc,   setViewingDoc]   = useState<JobDocument | null>(null);
+
+  // ── Tab ──
+  const [activeTab, setActiveTab] = useState<Tab>("info");
+
+  // ── Helpers ──
+  const persistStatus = useCallback((next: TechStatus) => {
     if (!id) return;
     setStatus(next);
-    const all = loadStatuses();
-    all[id] = next;
-    saveStatuses(all);
+    const all = loadStatuses(); all[id] = next; saveStatuses(all);
+  }, [id]);
+
+  function handleStatusSelect(next: TechStatus) {
+    setStatusPickerOpen(false);
+    if (next === "reschedule") { setRescheduleOpen(true); return; }
+    if (next === "return")     { setReturnOpen(true);     return; }
+    persistStatus(next);
   }
 
-  function handleSaveTechNote() {
+  function handleSaveNotes(tNote: string, jNote: string) {
     if (!id) return;
-    saveNote(id, techNote, jobNote);
-    setEditingTechNote(false);
+    const all = loadNotes();
+    all[id] = { techNote: tNote, jobNote: jNote, savedAt: new Date().toISOString() };
+    localStorage.setItem(NOTES_KEY, JSON.stringify(all));
   }
 
-  function handleSaveJobNote() {
+  function handlePhotoCapture(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !id) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const photo: JobPhoto = {
+        id: `P-${Date.now()}`,
+        jobId: id,
+        dataUrl: reader.result as string,
+        caption: file.name,
+        takenBy: user?.name ?? "Tech",
+        takenAt: new Date().toISOString(),
+      };
+      const all = loadPhotos();
+      all[id] = [...(all[id] ?? []), photo];
+      store(PHOTOS_KEY, all);
+      setJobPhotos(prev => [...prev, photo]);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  function handleDeletePhoto(photoId: string) {
     if (!id) return;
-    saveNote(id, techNote, jobNote);
-    setEditingJobNote(false);
+    const all = loadPhotos();
+    all[id] = (all[id] ?? []).filter(p => p.id !== photoId);
+    store(PHOTOS_KEY, all);
+    setJobPhotos(prev => prev.filter(p => p.id !== photoId));
+  }
+
+  function handleSaveSignature(dataUrl: string) {
+    if (!id) return;
+    const sig: JobSignature = { dataUrl, signedAt: new Date().toISOString(), submittedBy: user?.name ?? "Tech" };
+    const all = loadSignatures(); all[id] = sig; store(SIGNATURES_KEY, all);
+    setSavedSig(sig);
+    persistStatus("completed");
+  }
+
+  function submitReschedule() {
+    if (!id) return;
+    const req: RescheduleReq = {
+      jobId: id, reason: rescheduleReason,
+      preferredDate: rescheduleDate, preferredTime: rescheduleTime,
+      requestedBy: user?.name ?? "Tech",
+      requestedAt: new Date().toISOString(),
+      status: "pending",
+    };
+    const all = loadReschedule(); all[id] = req; store(RESCHEDULE_KEY, all);
+    setRescheduleReq(req);
+    persistStatus("reschedule");
+    setRescheduleOpen(false);
+    setRescheduleReason(""); setRescheduleDate(""); setRescheduleTime("");
+  }
+
+  function approveReschedule() {
+    if (!id || !rescheduleReq) return;
+    const updated = { ...rescheduleReq, status: "approved" as const, approvedBy: user?.name ?? "Manager", approvedAt: new Date().toISOString() };
+    const all = loadReschedule(); all[id] = updated; store(RESCHEDULE_KEY, all);
+    setRescheduleReq(updated);
+  }
+
+  function denyReschedule() {
+    if (!id || !rescheduleReq) return;
+    const updated = { ...rescheduleReq, status: "denied" as const, approvedBy: user?.name ?? "Manager", approvedAt: new Date().toISOString() };
+    const all = loadReschedule(); all[id] = updated; store(RESCHEDULE_KEY, all);
+    setRescheduleReq(updated);
+    persistStatus("pending");
+  }
+
+  function submitReturn() {
+    if (!id) return;
+    const rec: ReturnRecord = {
+      id: `R-${Date.now()}`, originalJobId: id,
+      reason: returnReason,
+      reportedAt: new Date().toISOString(),
+      reportedBy: user?.name ?? "Tech",
+      status: "open",
+    };
+    const all = loadReturns();
+    all[id] = [...(all[id] ?? []), rec];
+    store(RETURNS_KEY, all);
+    setReturnRecords(prev => [...prev, rec]);
+    persistStatus("return");
+    setReturnOpen(false);
+    setReturnReason("");
   }
 
   if (!job) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
         <h2 className="text-xl font-bold">Job not found</h2>
-        <Button variant="outline" onClick={() => navigate(-1)}>
-          <ArrowLeft className="size-4 mr-2" /> Go Back
-        </Button>
+        <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="size-4 mr-2"/> Go Back</Button>
       </div>
     );
   }
@@ -279,102 +426,137 @@ export function JobDetailPage() {
   const customer = customers.find(c => c.id === job.customerId);
   const location = customer?.locations.find(l => l.id === job.locationId);
   const catColor = serviceCategoryColors[job.serviceCategory] || serviceCategoryColors["mixed"];
-  const statusOpt = getStatusOption(status);
+  const statusOpt = getStatusOpt(status);
+  const mapsUrl   = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.address)}`;
 
-  const prevYearJobs   = previousYearJobs.filter(j =>
-    j.customerId === job.customerId &&
-    (j.locationId === job.locationId || (!job.locationId && j.customerId === job.customerId))
-  );
-  const scheduleHistory = allCustomerJobs.filter(j =>
-    j.customerId === job.customerId && j.id !== job.id
-  ).sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime()).slice(0, 8);
+  const prevYearJobs    = previousYearJobs.filter(j => j.customerId === job.customerId && (j.locationId === job.locationId || (!job.locationId)));
+  const scheduleHistory = allCustomerJobs.filter(j => j.customerId === job.customerId && j.id !== job.id)
+    .sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime()).slice(0, 8);
 
-  const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.address)}`;
+  const totalPhotos = job.documents.filter(d => d.type === "photo").length + jobPhotos.length;
 
-  const tabs: { id: Tab; icon: React.ReactNode; label: string }[] = [
-    { id: "info",  icon: <FileText className="size-5" />,  label: "Info"  },
-    { id: "map",   icon: <Map className="size-5" />,       label: "Map"   },
-    { id: "photo", icon: <Camera className="size-5" />,    label: "Photo" },
-    { id: "sign",  icon: <PenLine className="size-5" />,   label: "Sign"  },
+  const fmtElapsed = (s: number) => `${String(Math.floor(s/3600)).padStart(2,"0")}:${String(Math.floor((s%3600)/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+
+  const tabs: { id: Tab; icon: React.ReactNode; label: string; badge?: number }[] = [
+    { id: "info",  icon: <FileText className="size-5"/>,  label: "Info"  },
+    { id: "map",   icon: <Map className="size-5"/>,       label: "Map"   },
+    { id: "photo", icon: <Camera className="size-5"/>,    label: "Photo", badge: totalPhotos || undefined },
+    { id: "sign",  icon: <PenLine className="size-5"/>,   label: "Sign"  },
   ];
 
   return (
-    <div className="space-y-0 pb-8">
-      {/* ── Top nav bar ── */}
+    <div className="pb-10 space-y-0">
+      {/* ── Top bar ── */}
       <div className="flex items-center justify-between mb-4">
         <Button variant="ghost" size="sm" className="gap-1.5 -ml-2" onClick={() => navigate(-1)}>
-          <ArrowLeft className="size-4" /> Back
+          <ArrowLeft className="size-4"/> Back
         </Button>
-        <h2 className="text-sm font-semibold truncate max-w-[60%] text-center">{job.client}</h2>
-        {isManager ? (
-          <Button variant="ghost" size="sm" className="text-primary text-xs">Edit</Button>
-        ) : (
-          <div className="w-10" />
-        )}
+        <h2 className="text-sm font-semibold truncate max-w-[55%] text-center">{job.client}</h2>
+        {isManager
+          ? <Button variant="ghost" size="sm" className="text-primary text-xs">Edit</Button>
+          : <div className="w-12"/>}
       </div>
 
       {/* ── Status hero ── */}
-      <div className={`rounded-2xl p-5 text-center mb-4 ${
-        status === "completed"   ? "bg-emerald-600 text-white" :
-        status === "in-progress" ? "bg-blue-600 text-white"    :
-        status === "en-route"    ? "bg-blue-500 text-white"    :
-        status === "on-site"     ? "bg-amber-500 text-white"   :
-        status === "reschedule"  ? "bg-red-600 text-white"     :
-        status === "return"      ? "bg-orange-500 text-white"  :
-        "bg-primary text-white"
-      }`}>
-        {/* Status circle */}
+      <div className={`rounded-2xl p-5 text-center mb-4 ${statusOpt.heroBg}`}>
         <div className="flex justify-center mb-3">
           <button
             onClick={() => setStatusPickerOpen(true)}
-            className="size-24 rounded-full border-4 border-white/40 bg-white/20 flex flex-col items-center justify-center gap-1 hover:bg-white/30 transition-colors"
+            className="size-24 rounded-full border-4 border-white/40 bg-white/20 flex flex-col items-center justify-center gap-1 hover:bg-white/30 active:scale-95 transition-all"
           >
             <div className="text-white">{statusOpt.icon}</div>
-            <span className="text-[9px] font-bold uppercase tracking-wide text-white/90 leading-tight px-1 text-center">
-              {statusOpt.label}
-            </span>
+            <span className="text-[9px] font-bold uppercase tracking-wide text-white/90 leading-tight px-1 text-center">{statusOpt.label}</span>
           </button>
         </div>
 
-        {/* Date + time + tech row */}
-        <div className="flex items-center justify-center gap-4 text-sm text-white/90">
-          <span className="flex items-center gap-1"><CalendarDays className="size-4" />
-            {new Date(job.scheduledDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
-          </span>
-          <span className="flex items-center gap-1"><Clock className="size-4" /> {job.scheduledTime}</span>
-          <span className="flex items-center gap-1"><User className="size-4" /> {job.techName}</span>
-        </div>
+        {/* In-progress timer */}
+        {status === "in-progress" && (
+          <div className="flex items-center justify-center gap-1.5 mb-2 text-white/90">
+            <Timer className="size-4"/>
+            <span className="text-sm font-mono font-bold">{fmtElapsed(elapsed)}</span>
+            <span className="text-xs">on site</span>
+          </div>
+        )}
 
-        {/* Change status hint */}
-        <button
-          onClick={() => setStatusPickerOpen(true)}
-          className="mt-2 text-xs text-white/70 underline-offset-2 hover:text-white transition-colors"
-        >
+        <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-white/90">
+          <span className="flex items-center gap-1"><CalendarDays className="size-4"/>
+            {new Date(job.scheduledDate).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}
+          </span>
+          <span className="flex items-center gap-1"><Clock className="size-4"/> {job.scheduledTime}</span>
+          <span className="flex items-center gap-1"><User className="size-4"/> {job.techName}</span>
+        </div>
+        <button onClick={() => setStatusPickerOpen(true)} className="mt-2 text-xs text-white/60 hover:text-white transition-colors">
           Tap circle to change status
         </button>
       </div>
 
-      {/* ── Action tabs ── */}
+      {/* ── Reschedule approval banner (manager/supervisor only) ── */}
+      {rescheduleReq && rescheduleReq.status === "pending" && canApprove && (
+        <div className="rounded-xl border-2 border-red-300 bg-red-50 dark:bg-red-950/20 dark:border-red-800 p-4 mb-4 space-y-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="size-4 text-red-600 shrink-0 mt-0.5"/>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-bold text-red-700 dark:text-red-400">Reschedule Request — Pending Approval</div>
+              <div className="text-xs text-red-600 dark:text-red-400/80 mt-0.5">From {rescheduleReq.requestedBy} · {new Date(rescheduleReq.requestedAt).toLocaleString()}</div>
+              <div className="text-sm mt-1"><strong>Reason:</strong> {rescheduleReq.reason}</div>
+              {rescheduleReq.preferredDate && (
+                <div className="text-xs text-muted-foreground mt-1">Preferred: {rescheduleReq.preferredDate} {rescheduleReq.preferredTime}</div>
+              )}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={approveReschedule}>
+              <CheckCircle2 className="size-3.5 mr-1"/> Approve
+            </Button>
+            <Button size="sm" variant="outline" className="flex-1 text-red-600 border-red-300 hover:bg-red-50" onClick={denyReschedule}>
+              <X className="size-3.5 mr-1"/> Deny
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Approved/denied badge */}
+      {rescheduleReq && rescheduleReq.status !== "pending" && (
+        <div className={`rounded-xl p-3 mb-4 text-xs flex items-center gap-2 ${rescheduleReq.status === "approved" ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700" : "bg-gray-100 dark:bg-gray-800 text-muted-foreground"}`}>
+          {rescheduleReq.status === "approved"
+            ? <CheckCircle2 className="size-4 shrink-0 text-emerald-600"/>
+            : <X className="size-4 shrink-0"/>}
+          Reschedule {rescheduleReq.status} by {rescheduleReq.approvedBy} · {rescheduleReq.approvedAt && new Date(rescheduleReq.approvedAt).toLocaleString()}
+        </div>
+      )}
+
+      {/* Return tracking banner */}
+      {returnRecords.length > 0 && (
+        <div className="rounded-xl border-2 border-orange-300 bg-orange-50 dark:bg-orange-950/20 dark:border-orange-800 p-3 mb-4">
+          <div className="flex items-center gap-2 text-orange-700 dark:text-orange-400">
+            <RotateCcw className="size-4 shrink-0"/>
+            <span className="text-sm font-semibold">{returnRecords.length} Return Visit{returnRecords.length !== 1 ? "s" : ""} Logged</span>
+            <Badge variant="secondary" className="ml-auto text-[10px] bg-orange-100 text-orange-700 dark:bg-orange-900/30">$0 Revenue</Badge>
+          </div>
+          {returnRecords.map(r => (
+            <div key={r.id} className="text-xs text-orange-600 dark:text-orange-400/80 mt-1.5 pl-6">
+              {new Date(r.reportedAt).toLocaleDateString()} — {r.reason} · <span className="capitalize font-medium">{r.status}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Tabs ── */}
       <div className="grid grid-cols-4 gap-2 mb-4">
         {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex flex-col items-center gap-1 py-3 rounded-xl border-2 transition-all ${
-              activeTab === tab.id
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card hover:border-primary/40 text-muted-foreground hover:text-primary"
-            }`}
+          <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+            className={`relative flex flex-col items-center gap-1 py-3 rounded-xl border-2 transition-all ${activeTab === tab.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/40 text-muted-foreground"}`}
           >
             {tab.icon}
             <span className="text-[10px] font-semibold">{tab.label}</span>
+            {tab.badge != null && (
+              <span className="absolute -top-1.5 -right-1.5 size-4 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center">{tab.badge}</span>
+            )}
           </button>
         ))}
       </div>
 
-      {/* ── Tab content ── */}
-
-      {/* INFO TAB */}
+      {/* ════ INFO TAB ════ */}
       {activeTab === "info" && (
         <div className="space-y-3">
           {/* Location */}
@@ -382,18 +564,13 @@ export function JobDetailPage() {
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Location</div>
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">Location</div>
                   <div className="text-sm font-medium leading-snug">{job.address}</div>
                   {location && <div className="text-xs text-muted-foreground mt-0.5">{location.name}</div>}
                 </div>
-                <a
-                  href={mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0"
-                >
+                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs text-primary border-primary/40 hover:bg-primary hover:text-primary-foreground">
-                    <Navigation className="size-3.5" /> Directions
+                    <Navigation className="size-3.5"/> Directions
                   </Button>
                 </a>
               </div>
@@ -403,29 +580,29 @@ export function JobDetailPage() {
           {/* Description */}
           <Card>
             <CardContent className="p-4">
-              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Description</div>
-              <div className="flex items-start gap-2">
+              <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Description</div>
+              <div className="flex items-start gap-2 flex-wrap">
                 <Badge className={`${catColor.bg} ${catColor.text} text-[10px] border-0 shrink-0`}>{catColor.label}</Badge>
                 <div>
                   <div className="text-sm font-semibold">{job.type}</div>
                   <div className="text-xs text-muted-foreground mt-0.5">Job #{job.id} · {job.certRequired} required</div>
                 </div>
               </div>
-              <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
-                <span>Due: {new Date(job.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-                <span>Priority: <strong className={job.priority === "high" ? "text-red-600" : job.priority === "medium" ? "text-amber-600" : "text-muted-foreground"}>{job.priority}</strong></span>
-                {isManager && <span>Revenue: <strong className="text-emerald-600">${job.revenue.toLocaleString()}</strong></span>}
+              <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-muted-foreground">
+                <span>Due: <strong>{new Date(job.dueDate).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</strong></span>
+                <span>Priority: <strong className={job.priority==="high"?"text-red-600":job.priority==="medium"?"text-amber-600":""}>{job.priority}</strong></span>
+                {isManager && <span className="text-emerald-700 dark:text-emerald-400">Revenue: <strong>${job.revenue.toLocaleString()}</strong></span>}
               </div>
             </CardContent>
           </Card>
 
-          {/* Assigned to */}
+          {/* Assigned tech */}
           <Card>
             <CardContent className="p-4">
-              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Assigned To</div>
+              <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Assigned To</div>
               <div className="flex items-center gap-3">
-                <div className="size-9 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
-                  {tech?.avatar ?? job.techName.split(" ").map(w => w[0]).join("")}
+                <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
+                  {tech?.avatar ?? job.techName.split(" ").map(w=>w[0]).join("")}
                 </div>
                 <div>
                   <div className="text-sm font-semibold">{job.techName}</div>
@@ -435,61 +612,50 @@ export function JobDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Customer info — managers only, no phone for techs */}
+          {/* Customer (phone only for managers) */}
           {customer && (
             <Card>
               <CardContent className="p-4">
-                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Customer</div>
+                <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer</div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold">{customer.name}</span>
                   <Badge variant="outline" className="text-[10px]">{customer.type}</Badge>
                 </div>
-                <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                  <User className="size-3" /> {customer.contact}
-                </div>
-                {/* Phone only visible to managers */}
+                <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5"><User className="size-3"/> {customer.contact}</div>
                 {isManager && (
-                  <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                    <Phone className="size-3" /> {customer.phone}
-                  </div>
-                )}
-                {isManager && (
-                  <Button variant="link" size="sm" className="p-0 h-auto text-xs text-primary mt-1" onClick={() => navigate(`/customers/${customer.id}`)}>
-                    View all {customer.name} jobs →
-                  </Button>
+                  <>
+                    <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5"><Phone className="size-3"/> {customer.phone}</div>
+                    <Button variant="link" size="sm" className="p-0 h-auto text-xs text-primary mt-1" onClick={() => navigate(`/customers/${customer.id}`)}>
+                      View all {customer.name} jobs →
+                    </Button>
+                  </>
                 )}
               </CardContent>
             </Card>
           )}
 
-          {/* Notes for Techs (dispatcher-set notes, editable by managers) */}
-          <Card className={`${job.notes ? "border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10" : ""}`}>
+          {/* Notes for Techs (dispatcher) */}
+          <Card className={job.notes ? "border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10" : ""}>
             <CardHeader className="pb-2 pt-4">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm flex items-center gap-1.5">
-                  <AlertCircle className="size-4 text-amber-600" /> Notes for Techs
-                </CardTitle>
-              </div>
+              <CardTitle className="text-sm flex items-center gap-1.5">
+                <AlertCircle className="size-4 text-amber-600"/> Notes for Techs
+              </CardTitle>
             </CardHeader>
             <CardContent className="pb-4">
-              {job.notes ? (
-                <p className="text-sm">{job.notes}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground italic">No dispatcher notes for this job.</p>
-              )}
+              {job.notes
+                ? <p className="text-sm">{job.notes}</p>
+                : <p className="text-xs text-muted-foreground italic">No dispatcher notes for this job.</p>}
             </CardContent>
           </Card>
 
-          {/* Tech Note (added by tech on the job) */}
+          {/* Completion Notes (editable by tech) */}
           <Card>
             <CardHeader className="pb-2 pt-4">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-sm flex items-center gap-1.5">
-                  <MessageSquare className="size-4 text-primary" /> Completion Notes
-                </CardTitle>
+                <CardTitle className="text-sm flex items-center gap-1.5"><MessageSquare className="size-4 text-primary"/> Completion Notes</CardTitle>
                 {!editingTechNote && (
                   <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => setEditingTechNote(true)}>
-                    <Plus className="size-3" /> {techNote ? "Edit" : "Add"}
+                    <Plus className="size-3"/> {techNote ? "Edit" : "Add"}
                   </Button>
                 )}
               </div>
@@ -497,38 +663,28 @@ export function JobDetailPage() {
             <CardContent className="pb-4">
               {editingTechNote ? (
                 <div className="space-y-2">
-                  <Textarea
-                    rows={3}
-                    placeholder="Describe work performed, findings, units serviced..."
-                    value={techNote}
-                    onChange={e => setTechNote(e.target.value)}
-                    className="text-sm"
-                  />
+                  <Textarea rows={3} placeholder="Describe work performed, findings, units serviced..." value={techNote} onChange={e => setTechNote(e.target.value)} className="text-sm"/>
                   <div className="flex gap-2 justify-end">
                     <Button variant="outline" size="sm" className="text-xs" onClick={() => setEditingTechNote(false)}>Cancel</Button>
-                    <Button size="sm" className="gap-1 text-xs" onClick={handleSaveTechNote}>
-                      <Save className="size-3" /> Save
+                    <Button size="sm" className="gap-1 text-xs" onClick={() => { handleSaveNotes(techNote, jobNote); setEditingTechNote(false); }}>
+                      <Save className="size-3"/> Save
                     </Button>
                   </div>
                 </div>
-              ) : techNote ? (
-                <p className="text-sm">{techNote}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground italic">No completion notes yet. Tap Add to write notes.</p>
-              )}
+              ) : techNote
+                ? <p className="text-sm">{techNote}</p>
+                : <p className="text-xs text-muted-foreground italic">No completion notes yet. Tap Add to write notes.</p>}
             </CardContent>
           </Card>
 
-          {/* Job Notes (general notes visible to all) */}
+          {/* Job Notes */}
           <Card>
             <CardHeader className="pb-2 pt-4">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-sm flex items-center gap-1.5">
-                  <FileText className="size-4 text-primary" /> Job Notes
-                </CardTitle>
+                <CardTitle className="text-sm flex items-center gap-1.5"><FileText className="size-4 text-primary"/> Job Notes</CardTitle>
                 {!editingJobNote && (
                   <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => setEditingJobNote(true)}>
-                    <Plus className="size-3" /> {jobNote ? "Edit" : "Add"}
+                    <Plus className="size-3"/> {jobNote ? "Edit" : "Add"}
                   </Button>
                 )}
               </div>
@@ -536,60 +692,42 @@ export function JobDetailPage() {
             <CardContent className="pb-4">
               {editingJobNote ? (
                 <div className="space-y-2">
-                  <Textarea
-                    rows={3}
-                    placeholder="Additional job notes, deficiencies, follow-ups needed..."
-                    value={jobNote}
-                    onChange={e => setJobNote(e.target.value)}
-                    className="text-sm"
-                  />
+                  <Textarea rows={3} placeholder="Deficiencies, follow-ups, customer concerns..." value={jobNote} onChange={e => setJobNote(e.target.value)} className="text-sm"/>
                   <div className="flex gap-2 justify-end">
                     <Button variant="outline" size="sm" className="text-xs" onClick={() => setEditingJobNote(false)}>Cancel</Button>
-                    <Button size="sm" className="gap-1 text-xs" onClick={handleSaveJobNote}>
-                      <Save className="size-3" /> Save
+                    <Button size="sm" className="gap-1 text-xs" onClick={() => { handleSaveNotes(techNote, jobNote); setEditingJobNote(false); }}>
+                      <Save className="size-3"/> Save
                     </Button>
                   </div>
                 </div>
-              ) : jobNote ? (
-                <p className="text-sm">{jobNote}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground italic">No job notes available.</p>
-              )}
+              ) : jobNote
+                ? <p className="text-sm">{jobNote}</p>
+                : <p className="text-xs text-muted-foreground italic">No job notes yet.</p>}
             </CardContent>
           </Card>
 
-          {/* Other jobs at customer — managers only */}
+          {/* Other jobs at customer (manager) */}
           {isManager && scheduleHistory.length > 0 && (
             <Card>
               <CardHeader className="pb-3 pt-4">
                 <CardTitle className="text-sm flex items-center gap-1.5">
-                  <History className="size-4 text-primary" /> Other Jobs at This Customer
+                  <History className="size-4 text-primary"/> Other Jobs at This Customer
                   <Badge variant="secondary" className="text-[10px] ml-1">{scheduleHistory.length}</Badge>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="pb-4">
-                <div className="space-y-2">
-                  {scheduleHistory.map(sj => (
-                    <div
-                      key={sj.id}
-                      className="flex items-center justify-between p-2.5 rounded-lg border hover:bg-muted/30 cursor-pointer transition-colors"
-                      onClick={() => navigate(`/jobs/${sj.id}`)}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold truncate">{sj.type}</div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {new Date(sj.scheduledDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {sj.techName}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <Badge variant={sj.status === "completed" ? "default" : "secondary"} className={`text-[9px] ${sj.status === "completed" ? "bg-emerald-600" : ""}`}>
-                          {sj.status}
-                        </Badge>
-                        <ChevronRight className="size-3.5 text-muted-foreground" />
-                      </div>
+              <CardContent className="pb-4 space-y-2">
+                {scheduleHistory.map(sj => (
+                  <div key={sj.id} className="flex items-center justify-between p-2.5 rounded-lg border hover:bg-muted/30 cursor-pointer" onClick={() => navigate(`/jobs/${sj.id}`)}>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold truncate">{sj.type}</div>
+                      <div className="text-[10px] text-muted-foreground">{new Date(sj.scheduledDate).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · {sj.techName}</div>
                     </div>
-                  ))}
-                </div>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      <Badge variant={sj.status==="completed"?"default":"secondary"} className={`text-[9px] ${sj.status==="completed"?"bg-emerald-600":""}`}>{sj.status}</Badge>
+                      <ChevronRight className="size-3.5 text-muted-foreground"/>
+                    </div>
+                  </div>
+                ))}
               </CardContent>
             </Card>
           )}
@@ -599,143 +737,216 @@ export function JobDetailPage() {
             <Card>
               <CardHeader className="pb-3 pt-4">
                 <CardTitle className="text-sm flex items-center gap-1.5">
-                  <History className="size-4 text-primary" /> Previous Year History (2025)
+                  <History className="size-4 text-primary"/> Previous Year History (2025)
                   <Badge variant="secondary" className="text-[10px] ml-1">{prevYearJobs.length}</Badge>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="pb-4">
-                <div className="space-y-3">
-                  {prevYearJobs.map(pj => <PreviousYearJobCard key={pj.id} job={pj} onViewDoc={handleViewDoc} />)}
-                </div>
+              <CardContent className="pb-4 space-y-3">
+                {prevYearJobs.map(pj => <PreviousYearJobCard key={pj.id} job={pj} onViewDoc={d => { setViewingDoc(d); setViewDocOpen(true); }}/>)}
               </CardContent>
             </Card>
           )}
         </div>
       )}
 
-      {/* MAP TAB */}
+      {/* ════ MAP TAB ════ */}
       {activeTab === "map" && (
         <Card>
           <CardContent className="p-4 space-y-4">
             <div>
-              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Job Location</div>
+              <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">Job Location</div>
               <div className="text-sm font-medium">{job.address}</div>
             </div>
             <div className="aspect-[4/3] rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 flex items-center justify-center border overflow-hidden">
               <div className="text-center space-y-3">
-                <MapPin className="size-12 text-primary mx-auto" />
+                <MapPin className="size-12 text-primary mx-auto"/>
                 <div>
                   <p className="text-sm font-semibold">{job.client}</p>
                   <p className="text-xs text-muted-foreground">{job.address}</p>
                 </div>
                 <a href={mapsUrl} target="_blank" rel="noopener noreferrer">
-                  <Button className="gap-1.5">
-                    <Navigation className="size-4" /> Open in Google Maps
-                  </Button>
+                  <Button className="gap-1.5"><Navigation className="size-4"/> Open in Google Maps</Button>
                 </a>
               </div>
             </div>
             <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="block">
               <Button variant="outline" className="w-full gap-2">
-                <Navigation className="size-4 text-primary" /> Get Directions
+                <Navigation className="size-4 text-primary"/> Get Directions
               </Button>
             </a>
           </CardContent>
         </Card>
       )}
 
-      {/* PHOTO TAB */}
+      {/* ════ PHOTO TAB ════ */}
       {activeTab === "photo" && (
         <div className="space-y-3">
+          {/* Hidden file input */}
+          <input ref={photoInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoCapture} className="hidden"/>
+
           <Card>
             <CardHeader className="pb-3 pt-4">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm flex items-center gap-1.5">
-                  <Camera className="size-4 text-primary" /> Documents & Photos
-                  {job.documents.length > 0 && <Badge variant="secondary" className="text-[10px] ml-1">{job.documents.length}</Badge>}
+                  <Camera className="size-4 text-primary"/> Photos & Documents
+                  {totalPhotos > 0 && <Badge variant="secondary" className="text-[10px] ml-1">{totalPhotos}</Badge>}
                 </CardTitle>
-                <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7">
-                  <Upload className="size-3" /> Upload
-                </Button>
+                <div className="flex gap-1.5">
+                  <Button size="sm" variant="default" className="gap-1.5 text-xs h-8" onClick={() => photoInputRef.current?.click()}>
+                    <Camera className="size-3"/> Take Photo
+                  </Button>
+                  <Button size="sm" variant="outline" className="gap-1.5 text-xs h-8" onClick={() => { if (photoInputRef.current) { photoInputRef.current.removeAttribute("capture"); photoInputRef.current.click(); setTimeout(() => photoInputRef.current?.setAttribute("capture","environment"), 100); } }}>
+                    <Upload className="size-3"/> Upload
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="pb-4">
-              {job.documents.length > 0 ? (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {job.documents.map(doc => <DocumentCard key={doc.id} doc={doc} onView={handleViewDoc} />)}
-                </div>
-              ) : (
-                <div className="text-center py-10 text-muted-foreground">
-                  <Camera className="size-10 mx-auto mb-2 opacity-40" />
-                  <p className="text-sm font-medium">No documents yet</p>
-                  <p className="text-xs">Upload photos or inspection reports</p>
-                  <Button variant="outline" className="mt-3 gap-1.5 text-xs">
-                    <Camera className="size-3" /> Take Photo
-                  </Button>
+              {/* Captured photos grid */}
+              {jobPhotos.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+                  {jobPhotos.map(photo => (
+                    <div key={photo.id} className="relative group rounded-lg overflow-hidden border aspect-square bg-muted">
+                      <img src={photo.dataUrl} alt={photo.caption} className="w-full h-full object-cover"/>
+                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2">
+                        <div className="text-white text-[10px] truncate flex-1">{photo.caption}</div>
+                        <button onClick={() => handleDeletePhoto(photo.id)} className="text-white/80 hover:text-red-400 ml-1">
+                          <Trash2 className="size-3.5"/>
+                        </button>
+                      </div>
+                      <div className="absolute top-1 right-1">
+                        <Badge className="text-[9px] bg-black/60 text-white border-0 px-1 py-0.5">New</Badge>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
+
+              {/* Existing job documents */}
+              {job.documents.length > 0 ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {job.documents.map(doc => <DocumentCard key={doc.id} doc={doc} onView={d => { setViewingDoc(d); setViewDocOpen(true); }}/>)}
+                </div>
+              ) : jobPhotos.length === 0 ? (
+                <div className="text-center py-10 text-muted-foreground">
+                  <Camera className="size-10 mx-auto mb-2 opacity-40"/>
+                  <p className="text-sm font-medium">No photos yet</p>
+                  <p className="text-xs mb-3">Tap "Take Photo" to capture with your camera</p>
+                  <Button variant="outline" className="gap-1.5 text-xs" onClick={() => photoInputRef.current?.click()}>
+                    <Camera className="size-3"/> Take First Photo
+                  </Button>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
         </div>
       )}
 
-      {/* SIGN TAB */}
+      {/* ════ SIGN TAB ════ */}
       {activeTab === "sign" && (
         <Card>
-          <CardContent className="p-4 space-y-4">
-            <div className="text-center py-4">
-              <PenLine className="size-10 text-muted-foreground mx-auto mb-2" />
-              <div className="text-sm font-medium">Customer Signature</div>
-              <div className="text-xs text-muted-foreground mt-1">Customer signs here to confirm work was completed</div>
-            </div>
-            <div className="aspect-[3/2] rounded-xl border-2 border-dashed border-border flex items-center justify-center bg-muted/20">
-              <div className="text-center text-muted-foreground">
-                <PenLine className="size-8 mx-auto mb-2 opacity-40" />
-                <p className="text-xs">Tap here to capture signature</p>
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm flex items-center gap-1.5">
+              <PenLine className="size-4 text-primary"/> Customer Signature
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">Confirms that work was completed to the customer's satisfaction</p>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <SignaturePad onSave={handleSaveSignature} existingSig={savedSig}/>
+            {savedSig && (
+              <div className="mt-3 text-center">
+                <p className="text-xs text-muted-foreground">Submitting signature automatically marks the job as completed.</p>
               </div>
-            </div>
-            <Button className="w-full gap-2" disabled>
-              <Save className="size-4" /> Submit Signature
-            </Button>
+            )}
           </CardContent>
         </Card>
       )}
 
-      {/* ── Status Picker Modal ── */}
-      <StatusPickerModal
-        current={status}
-        open={statusPickerOpen}
-        onClose={() => setStatusPickerOpen(false)}
-        onSelect={handleStatusSelect}
-      />
+      {/* ── Status Picker ── */}
+      <StatusPickerModal current={status} open={statusPickerOpen} onClose={() => setStatusPickerOpen(false)} onSelect={handleStatusSelect}/>
 
-      {/* ── Document Viewer Dialog ── */}
+      {/* ── Reschedule Dialog ── */}
+      <Dialog open={rescheduleOpen} onOpenChange={o => !o && setRescheduleOpen(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarX className="size-5 text-red-600"/> Request Reschedule
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-xs text-muted-foreground">This job will be flagged for reschedule and sent to your manager for approval.</p>
+            <div className="space-y-1.5">
+              <Label htmlFor="rsch-reason" className="text-xs font-semibold">Reason for Reschedule *</Label>
+              <Textarea id="rsch-reason" rows={3} placeholder="Explain why this job needs to be rescheduled..." value={rescheduleReason} onChange={e => setRescheduleReason(e.target.value)} className="text-sm"/>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Preferred Follow-up Date</Label>
+                <Input type="date" value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)} className="text-sm"/>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Preferred Time</Label>
+                <Input type="time" value={rescheduleTime} onChange={e => setRescheduleTime(e.target.value)} className="text-sm"/>
+              </div>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" className="flex-1" onClick={() => setRescheduleOpen(false)}>Cancel</Button>
+              <Button
+                className="flex-1 bg-red-600 hover:bg-red-700"
+                disabled={!rescheduleReason.trim()}
+                onClick={submitReschedule}
+              >
+                <CalendarX className="size-3.5 mr-1.5"/> Submit Request
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Return Visit Dialog ── */}
+      <Dialog open={returnOpen} onOpenChange={o => !o && setReturnOpen(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RotateCcw className="size-5 text-orange-600"/> Log Return Visit
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-lg bg-orange-50 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-800 p-3 text-xs text-orange-700 dark:text-orange-400">
+              Return visits are logged as <strong>$0 revenue</strong> and tracked separately. A follow-up job should be scheduled to resolve the issue.
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Reason for Return *</Label>
+              <Textarea rows={3} placeholder="What issue requires a return visit? e.g. Parts unavailable, deficiency found, customer request..." value={returnReason} onChange={e => setReturnReason(e.target.value)} className="text-sm"/>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" className="flex-1" onClick={() => setReturnOpen(false)}>Cancel</Button>
+              <Button
+                className="flex-1 bg-orange-500 hover:bg-orange-600 text-white"
+                disabled={!returnReason.trim()}
+                onClick={submitReturn}
+              >
+                <RotateCcw className="size-3.5 mr-1.5"/> Log Return
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Document Viewer ── */}
       <Dialog open={viewDocOpen} onOpenChange={setViewDocOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              {viewingDoc?.type === "photo" ? <Image className="size-5 text-blue-500" /> : <FileText className="size-5 text-red-500" />}
+              {viewingDoc?.type==="photo" ? <Image className="size-5 text-blue-500"/> : <FileText className="size-5 text-red-500"/>}
               {viewingDoc?.name}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="border rounded-lg bg-muted/30 overflow-hidden">
-              {viewingDoc?.type === "photo" ? (
-                <div className="aspect-[4/3] flex items-center justify-center bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/20">
-                  <div className="text-center">
-                    <Image className="size-16 mx-auto text-blue-400 mb-3" />
-                    <p className="text-sm font-medium text-blue-700 dark:text-blue-300">{viewingDoc?.name}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Photo preview</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="aspect-[3/4] max-h-[400px] flex items-center justify-center bg-gradient-to-br from-red-50 to-orange-50 dark:from-red-950/20 dark:to-orange-950/20">
-                  <div className="text-center">
-                    <FileText className="size-16 mx-auto text-red-400 mb-3" />
-                    <p className="text-sm font-medium text-red-700 dark:text-red-300">{viewingDoc?.name}</p>
-                  </div>
-                </div>
-              )}
+              {viewingDoc?.type === "photo"
+                ? <div className="aspect-[4/3] flex items-center justify-center bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/20"><div className="text-center"><Image className="size-16 mx-auto text-blue-400 mb-3"/><p className="text-sm font-medium text-blue-700 dark:text-blue-300">{viewingDoc?.name}</p></div></div>
+                : <div className="aspect-[3/4] max-h-[400px] flex items-center justify-center bg-gradient-to-br from-red-50 to-orange-50 dark:from-red-950/20 dark:to-orange-950/20"><div className="text-center"><FileText className="size-16 mx-auto text-red-400 mb-3"/><p className="text-sm font-medium text-red-700 dark:text-red-300">{viewingDoc?.name}</p></div></div>}
             </div>
             <div className="grid grid-cols-3 gap-3 text-xs">
               <div className="bg-muted/50 rounded-lg p-3"><div className="text-muted-foreground mb-0.5">Uploaded By</div><div className="font-semibold">{viewingDoc?.uploadedBy}</div></div>
@@ -743,12 +954,8 @@ export function JobDetailPage() {
               <div className="bg-muted/50 rounded-lg p-3"><div className="text-muted-foreground mb-0.5">Size</div><div className="font-semibold">{viewingDoc?.size}</div></div>
             </div>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" className="gap-1.5 text-xs" onClick={() => setViewDocOpen(false)}>
-                <X className="size-3" /> Close
-              </Button>
-              <Button className="gap-1.5 text-xs">
-                <Download className="size-3" /> Download
-              </Button>
+              <Button variant="outline" className="gap-1.5 text-xs" onClick={() => setViewDocOpen(false)}><X className="size-3"/> Close</Button>
+              <Button className="gap-1.5 text-xs"><Download className="size-3"/> Download</Button>
             </div>
           </div>
         </DialogContent>

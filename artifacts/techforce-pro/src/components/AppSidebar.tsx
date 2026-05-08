@@ -45,9 +45,6 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -178,25 +175,25 @@ function NavGroup({
   separator?: boolean;
 }) {
   return (
-    <SidebarGroup className={`py-1 ${separator ? "border-t border-sidebar-border/40 mt-1 pt-2" : ""}`}>
-      <SidebarGroupLabel className="text-[10px] uppercase tracking-wider px-2 mb-0.5">
-        {label}
-      </SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {items.map(item => (
-            <NavLink
-              key={item.href + item.label}
-              href={item.href}
-              label={item.label}
-              icon={item.icon}
-              isActive={pathname === item.href}
-              badge={item.badge}
-            />
-          ))}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
+    <div className={separator ? "border-t border-sidebar-border/50 mt-2 pt-1" : "mt-1"}>
+      <div className="px-3 pt-2 pb-1">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/40 select-none">
+          {label}
+        </span>
+      </div>
+      <SidebarMenu>
+        {items.map(item => (
+          <NavLink
+            key={item.href + item.label}
+            href={item.href}
+            label={item.label}
+            icon={item.icon}
+            isActive={pathname === item.href}
+            badge={item.badge}
+          />
+        ))}
+      </SidebarMenu>
+    </div>
   );
 }
 
