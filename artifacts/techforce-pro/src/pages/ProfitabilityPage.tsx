@@ -152,15 +152,15 @@ function WeeklyTable({
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-base">
           <thead>
             <tr className="border-b border-border bg-muted/30">
-              <th className="text-left px-4 py-2.5 font-medium text-muted-foreground text-xs w-44">Technician</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground text-sm w-48">Technician</th>
               {days.map(d => (
-                <th key={d} className="text-center px-2 py-2.5 font-medium text-muted-foreground text-xs">{d}</th>
+                <th key={d} className="text-center px-2 py-3 font-medium text-muted-foreground text-sm">{d}</th>
               ))}
-              <th className="text-center px-3 py-2.5 font-medium text-muted-foreground text-xs">Bill Rate</th>
-              <th className="text-right px-4 py-2.5 font-medium text-muted-foreground text-xs">Week Total</th>
+              <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Bill Rate</th>
+              <th className="text-right px-4 py-3 font-medium text-muted-foreground text-sm">Week Total</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -171,9 +171,9 @@ function WeeklyTable({
 
               return (
                 <tr key={emp.techId} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-4 py-2.5">
-                    <div className="font-medium text-foreground text-xs">{emp.techName}</div>
-                    <div className="text-[10px] text-muted-foreground">{emp.cert}</div>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-foreground text-sm">{emp.techName}</div>
+                    <div className="text-xs text-muted-foreground">{emp.cert}</div>
                   </td>
 
                   {emp.days.map((d, i) => {
@@ -185,34 +185,34 @@ function WeeklyTable({
                         <td key={i} className="px-1 py-2 text-center">
                           {isEditingThisCell ? (
                             <div className="flex items-center gap-0.5 justify-center">
-                              <span className="text-[10px] text-muted-foreground">$</span>
+                              <span className="text-xs text-muted-foreground">$</span>
                               <Input
-                                className="h-7 w-16 text-xs px-1 text-center"
+                                className="h-8 w-20 text-sm px-1 text-center"
                                 value={cellEditVal}
                                 onChange={e => setCellEditVal(e.target.value)}
                                 onKeyDown={e => { if (e.key === "Enter") commitCellEdit(); if (e.key === "Escape") setEditingCell(null); }}
                                 autoFocus
                               />
                               <button onClick={commitCellEdit} className="text-emerald-600 hover:text-emerald-700">
-                                <Check className="size-3" />
+                                <Check className="size-4" />
                               </button>
                               <button onClick={() => setEditingCell(null)} className="text-muted-foreground hover:text-red-500">
-                                <X className="size-3" />
+                                <X className="size-4" />
                               </button>
                             </div>
                           ) : (
                             <button
                               onClick={() => startCellEdit(emp.techId, i)}
-                              className={`group inline-flex flex-col items-center rounded-md px-2 py-1 transition-colors
+                              className={`group inline-flex flex-col items-center rounded-md px-2 py-1.5 transition-colors
                                 ${isOverridden
                                   ? "bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300"
                                   : "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
                                 }`}
                             >
-                              <span className="text-[11px] font-bold leading-tight">{fmt(dayRev, true)}</span>
-                              <span className="text-[9px] opacity-60 flex items-center gap-0.5 leading-tight">
+                              <span className="text-sm font-bold leading-tight">{fmt(dayRev, true)}</span>
+                              <span className="text-[11px] opacity-60 flex items-center gap-0.5 leading-tight">
                                 {isOverridden ? "edited" : "billable"}
-                                <Edit3 className="size-2 opacity-0 group-hover:opacity-100" />
+                                <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
                               </span>
                             </button>
                           )}
@@ -221,8 +221,8 @@ function WeeklyTable({
                     }
                     const cell = getDayCell(d.type);
                     return (
-                      <td key={i} className="px-2 py-2.5 text-center">
-                        <span className={`inline-block rounded-md px-2 py-1 text-[11px] font-medium ${cell.cls}`}>
+                      <td key={i} className="px-2 py-3 text-center">
+                        <span className={`inline-block rounded-md px-2.5 py-1.5 text-sm font-medium ${cell.cls}`}>
                           {cell.label}
                         </span>
                       </td>
@@ -230,39 +230,39 @@ function WeeklyTable({
                   })}
 
                   {/* Editable Bill Rate */}
-                  <td className="px-3 py-2.5 text-center">
+                  <td className="px-3 py-3 text-center">
                     {editingId === emp.techId ? (
                       <div className="flex items-center gap-1">
-                        <span className="text-xs text-muted-foreground">$</span>
+                        <span className="text-sm text-muted-foreground">$</span>
                         <Input
-                          className="h-6 w-16 text-xs px-1 text-center"
+                          className="h-8 w-20 text-sm px-1 text-center"
                           value={editVal}
                           onChange={e => setEditVal(e.target.value)}
                           onKeyDown={e => { if (e.key === "Enter") commitRateEdit(emp.techId); if (e.key === "Escape") setEditingId(null); }}
                           autoFocus
                         />
                         <button onClick={() => commitRateEdit(emp.techId)} className="text-emerald-600 hover:text-emerald-700">
-                          <Check className="size-3" />
+                          <Check className="size-4" />
                         </button>
                         <button onClick={() => setEditingId(null)} className="text-muted-foreground hover:text-red-500">
-                          <X className="size-3" />
+                          <X className="size-4" />
                         </button>
                       </div>
                     ) : (
                       <button
                         onClick={() => startRateEdit(emp.techId, rate)}
-                        className="inline-flex items-center gap-1 rounded-md bg-muted/50 hover:bg-primary/10 hover:text-primary px-2 py-1 text-[11px] font-medium transition-colors group"
+                        className="inline-flex items-center gap-1 rounded-md bg-muted/50 hover:bg-primary/10 hover:text-primary px-2.5 py-1.5 text-sm font-medium transition-colors group"
                       >
-                        {fmt(displayRate)}<span className="text-muted-foreground text-[9px]">{hourly ? "/hr" : "/day"}</span>
-                        <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
+                        {fmt(displayRate)}<span className="text-muted-foreground text-xs">{hourly ? "/hr" : "/day"}</span>
+                        <Edit3 className="size-3 opacity-0 group-hover:opacity-100" />
                       </button>
                     )}
                   </td>
 
-                  <td className="px-4 py-2.5 text-right">
-                    <span className="font-semibold text-sm text-foreground">{fmt(weekTotal)}</span>
+                  <td className="px-4 py-3 text-right">
+                    <span className="font-semibold text-base text-foreground">{fmt(weekTotal)}</span>
                     {emp.shopDaysThisWeek > 0 && (
-                      <div className="text-[10px] text-red-500">{emp.shopDaysThisWeek} shop day{emp.shopDaysThisWeek !== 1 ? "s" : ""}</div>
+                      <div className="text-xs text-red-500">{emp.shopDaysThisWeek} shop day{emp.shopDaysThisWeek !== 1 ? "s" : ""}</div>
                     )}
                   </td>
                 </tr>
@@ -271,7 +271,7 @@ function WeeklyTable({
 
             {/* Totals row */}
             <tr className="bg-muted/40 font-semibold">
-              <td className="px-4 py-2.5 text-xs text-foreground">TOTAL</td>
+              <td className="px-4 py-3 text-sm text-foreground">TOTAL</td>
               {[0, 1, 2, 3, 4].map(i => {
                 const dayTotal = employeeWeekSchedules.reduce((s, emp) =>
                   emp.days[i]?.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
@@ -279,11 +279,11 @@ function WeeklyTable({
                 const trainCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "training").length;
                 const billCount  = employeeWeekSchedules.filter(e => e.days[i]?.type === "billable").length;
                 return (
-                  <td key={i} className="px-1 py-2.5 text-center">
+                  <td key={i} className="px-1 py-3 text-center">
                     {billCount > 0 && (
-                      <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">{fmt(dayTotal, true)}</div>
+                      <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">{fmt(dayTotal, true)}</div>
                     )}
-                    <div className="text-[9px] text-muted-foreground mt-0.5 space-x-1">
+                    <div className="text-xs text-muted-foreground mt-0.5 space-x-1">
                       {shopCount  > 0 && <span className="text-red-500">{shopCount}S</span>}
                       {trainCount > 0 && <span className="text-amber-500">{trainCount}T</span>}
                       {billCount  > 0 && <span className="text-emerald-600">{billCount}B</span>}
@@ -291,8 +291,8 @@ function WeeklyTable({
                   </td>
                 );
               })}
-              <td className="px-3 py-2.5" />
-              <td className="px-4 py-2.5 text-right text-foreground">{fmt(totalWeekRev)}</td>
+              <td className="px-3 py-3" />
+              <td className="px-4 py-3 text-right text-foreground text-base">{fmt(totalWeekRev)}</td>
             </tr>
           </tbody>
         </table>
@@ -306,9 +306,9 @@ function WeeklyTable({
           { label: `⛽ Fuel (${fmt(params.fuelPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0), cls: "text-amber-600 dark:text-amber-400" },
           { label: `🔧 Tools (${fmt(params.toolsPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0), cls: "text-blue-600 dark:text-blue-400" },
         ].map(row => (
-          <div key={row.label} className="px-4 py-2.5 flex items-center justify-between">
-            <span className={`text-xs ${row.cls}`}>{row.label}</span>
-            <span className={`text-sm font-medium ${row.cls}`}>({fmt(row.value)})</span>
+          <div key={row.label} className="px-4 py-3 flex items-center justify-between">
+            <span className={`text-sm ${row.cls}`}>{row.label}</span>
+            <span className={`text-base font-medium ${row.cls}`}>({fmt(row.value)})</span>
           </div>
         ))}
         {(() => {
@@ -318,9 +318,9 @@ function WeeklyTable({
           const tools  = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
           const net = totalWeekRev - salary - burden - fuel - tools;
           return (
-            <div className="px-4 py-3 flex items-center justify-between bg-muted/30">
-              <span className="font-semibold text-sm text-foreground">Net Weekly P&L</span>
-              <span className={`text-lg font-bold ${net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
+            <div className="px-4 py-4 flex items-center justify-between bg-muted/30">
+              <span className="font-semibold text-base text-foreground">Net Weekly P&L</span>
+              <span className={`text-xl font-bold ${net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
                 {net >= 0 ? "+" : ""}{fmt(net)}
               </span>
             </div>
