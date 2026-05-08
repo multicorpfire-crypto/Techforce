@@ -2,15 +2,16 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowLeft, CalendarDays, Camera, CheckCircle2, Clock, Download,
-  Eye, FileText, History, Image, Map, MapPin, MessageSquare,
+  Edit3, Eye, FileText, History, Image, Map, MapPin, MessageSquare,
   Navigation, PenLine, Phone, Plus, RotateCcw, Save, Upload,
   User, Wrench, X, CalendarX, ChevronRight, AlertCircle,
-  Timer, Trash2, ClipboardCheck, AlertTriangle,
+  Timer, Trash2, ClipboardCheck, AlertTriangle, FolderOpen,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +38,7 @@ const PHOTOS_KEY    = "tfpro_job_photos";
 const RESCHEDULE_KEY= "tfpro_reschedules";
 const RETURNS_KEY   = "tfpro_returns";
 const SIGNATURES_KEY= "tfpro_signatures";
+const EDITS_KEY     = "tfpro_job_edits";
 
 const load  = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? "") ?? fallback; } catch { return fallback; } };
 const store = (key: string, val: unknown) => localStorage.setItem(key, JSON.stringify(val));
@@ -48,6 +50,22 @@ const loadPhotos     = ()                            => load<Record<string, JobP
 const loadReschedule = ()                            => load<Record<string, RescheduleReq>>(RESCHEDULE_KEY, {});
 const loadReturns    = ()                            => load<Record<string, ReturnRecord[]>>(RETURNS_KEY, {});
 const loadSignatures = ()                            => load<Record<string, JobSignature>>(SIGNATURES_KEY, {});
+const loadJobEdits   = ()                            => load<Record<string, JobEditFields>>(EDITS_KEY, {});
+
+// ─── Job edit types ───────────────────────────────────────────────────────────
+
+interface JobEditFields {
+  type?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  techName?: string;
+  techId?: string;
+  priority?: "high" | "medium" | "low";
+  notes?: string;
+  revenue?: number;
+  editedAt?: string;
+  editedBy?: string;
+}
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
@@ -241,6 +259,151 @@ function StatusPickerModal({ current, open, onClose, onSelect }: {
   );
 }
 
+// ─── Edit Job Dialog (Manager) ────────────────────────────────────────────────
+
+function EditJobDialog({ open, job, onClose, onSave }: {
+  open: boolean;
+  job: { type?: string; scheduledDate?: string; scheduledTime?: string; techName?: string; techId?: string; priority?: string; notes?: string; revenue?: number };
+  onClose: () => void;
+  onSave: (fields: JobEditFields) => void;
+}) {
+  const [form, setForm] = useState<JobEditFields>({
+    type: job.type ?? "",
+    scheduledDate: job.scheduledDate ?? "",
+    scheduledTime: job.scheduledTime ?? "",
+    techName: job.techName ?? "",
+    techId: job.techId ?? "",
+    priority: (job.priority as "high" | "medium" | "low") ?? "medium",
+    notes: job.notes ?? "",
+    revenue: job.revenue ?? 0,
+  });
+
+  useEffect(() => {
+    if (open) {
+      setForm({
+        type: job.type ?? "",
+        scheduledDate: job.scheduledDate ?? "",
+        scheduledTime: job.scheduledTime ?? "",
+        techName: job.techName ?? "",
+        techId: job.techId ?? "",
+        priority: (job.priority as "high" | "medium" | "low") ?? "medium",
+        notes: job.notes ?? "",
+        revenue: job.revenue ?? 0,
+      });
+    }
+  }, [open, job.type, job.scheduledDate, job.scheduledTime, job.techName, job.techId, job.priority, job.notes, job.revenue]);
+
+  function handleTechChange(techId: string) {
+    const tech = employees.find(e => e.id === techId);
+    setForm(f => ({ ...f, techId, techName: tech?.name ?? f.techName }));
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Edit3 className="size-5 text-primary"/> Edit Job Details
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2 max-h-[70vh] overflow-y-auto pr-1">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Job Type / Service</Label>
+            <Input
+              className="text-sm"
+              value={form.type ?? ""}
+              onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
+              placeholder="e.g. Hood Suppression Inspection"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Scheduled Date</Label>
+              <Input
+                type="date"
+                className="text-sm"
+                value={form.scheduledDate ?? ""}
+                onChange={e => setForm(f => ({ ...f, scheduledDate: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Scheduled Time</Label>
+              <Input
+                type="time"
+                className="text-sm"
+                value={form.scheduledTime?.replace(" AM","").replace(" PM","") ?? ""}
+                onChange={e => {
+                  const [h, m] = e.target.value.split(":");
+                  const hour = parseInt(h, 10);
+                  const suffix = hour >= 12 ? "PM" : "AM";
+                  const h12 = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
+                  setForm(f => ({ ...f, scheduledTime: `${h12}:${m} ${suffix}` }));
+                }}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Assigned Technician</Label>
+            <Select value={form.techId ?? ""} onValueChange={handleTechChange}>
+              <SelectTrigger className="text-sm">
+                <SelectValue placeholder="Select technician"/>
+              </SelectTrigger>
+              <SelectContent>
+                {employees.map(e => (
+                  <SelectItem key={e.id} value={e.id}>{e.name} — {e.role}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Priority</Label>
+              <Select value={form.priority ?? "medium"} onValueChange={v => setForm(f => ({ ...f, priority: v as "high" | "medium" | "low" }))}>
+                <SelectTrigger className="text-sm">
+                  <SelectValue/>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="high">🔴 High</SelectItem>
+                  <SelectItem value="medium">🟡 Medium</SelectItem>
+                  <SelectItem value="low">🟢 Low</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Revenue ($)</Label>
+              <Input
+                type="number"
+                className="text-sm"
+                value={form.revenue ?? ""}
+                onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Dispatcher Notes for Tech</Label>
+            <Textarea
+              rows={3}
+              className="text-sm"
+              value={form.notes ?? ""}
+              onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+              placeholder="Special instructions, access info, what to watch out for..."
+            />
+          </div>
+          <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-700 dark:text-amber-400">
+            Changes are saved locally and applied immediately. The tech will see updated info on their job view.
+          </div>
+          <div className="flex gap-2 pt-1">
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button className="flex-1 gap-1.5" onClick={() => onSave(form)}>
+              <Save className="size-3.5"/> Save Changes
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function JobDetailPage() {
@@ -288,6 +451,18 @@ export function JobDetailPage() {
   const [returnOpen,   setReturnOpen]   = useState(false);
   const [returnReason, setReturnReason] = useState("");
   const [returnRecords, setReturnRecords] = useState<ReturnRecord[]>(() => id ? (loadReturns()[id] ?? []) : []);
+
+  // ── Manager edit ──
+  const [editOpen, setEditOpen] = useState(false);
+  const [jobEdits, setJobEdits] = useState<JobEditFields>(() => id ? (loadJobEdits()[id] ?? {}) : {});
+
+  function handleSaveEdit(fields: JobEditFields) {
+    if (!id) return;
+    const withMeta = { ...fields, editedAt: new Date().toISOString(), editedBy: user?.name ?? "Manager" };
+    const all = loadJobEdits(); all[id] = withMeta; store(EDITS_KEY, all);
+    setJobEdits(withMeta);
+    setEditOpen(false);
+  }
 
   // ── Timer (elapsed while in-progress) ──
   const [elapsed, setElapsed] = useState(0);
@@ -422,7 +597,10 @@ export function JobDetailPage() {
     );
   }
 
-  const tech     = employees.find(e => e.id === job.techId);
+  // Apply manager edits on top of base job data
+  const effectiveJob = { ...job, ...jobEdits };
+
+  const tech     = employees.find(e => e.id === effectiveJob.techId);
   const customer = customers.find(c => c.id === job.customerId);
   const location = customer?.locations.find(l => l.id === job.locationId);
   const catColor = serviceCategoryColors[job.serviceCategory] || serviceCategoryColors["mixed"];
@@ -434,6 +612,15 @@ export function JobDetailPage() {
     .sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime()).slice(0, 8);
 
   const totalPhotos = job.documents.filter(d => d.type === "photo").length + jobPhotos.length;
+
+  // All historical documents combined (for the All Documents section)
+  const allHistoryDocs: { doc: JobDocument; source: string; date: string }[] = [
+    ...job.documents.map(d => ({ doc: d, source: `Job #${job.id}`, date: d.uploadedAt })),
+    ...jobPhotos.map(p => ({ doc: { id: p.id, name: p.caption || "Photo", type: "photo" as const, uploadedBy: p.takenBy, uploadedAt: new Date(p.takenAt).toLocaleDateString(), size: "" }, source: "Captured", date: new Date(p.takenAt).toLocaleDateString() })),
+    ...savedSig ? [{ doc: { id: "sig-1", name: "Customer Signature", type: "pdf" as const, uploadedBy: savedSig.submittedBy, uploadedAt: new Date(savedSig.signedAt).toLocaleDateString(), size: "" }, source: "Signature", date: new Date(savedSig.signedAt).toLocaleDateString() }] : [],
+    ...scheduleHistory.flatMap(sj => sj.documents.map(d => ({ doc: d, source: `${sj.type} (${new Date(sj.scheduledDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })})`, date: d.uploadedAt }))),
+    ...prevYearJobs.flatMap(pj => pj.documents.map(d => ({ doc: d, source: `${pj.type} (2025)`, date: d.uploadedAt }))),
+  ];
 
   const fmtElapsed = (s: number) => `${String(Math.floor(s/3600)).padStart(2,"0")}:${String(Math.floor((s%3600)/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
 
@@ -451,9 +638,11 @@ export function JobDetailPage() {
         <Button variant="ghost" size="sm" className="gap-1.5 -ml-2" onClick={() => navigate(-1)}>
           <ArrowLeft className="size-4"/> Back
         </Button>
-        <h2 className="text-sm font-semibold truncate max-w-[55%] text-center">{job.client}</h2>
+        <h2 className="text-sm font-semibold truncate max-w-[55%] text-center">{effectiveJob.client ?? job.client}</h2>
         {isManager
-          ? <Button variant="ghost" size="sm" className="text-primary text-xs">Edit</Button>
+          ? <Button variant="ghost" size="sm" className="text-primary text-xs gap-1" onClick={() => setEditOpen(true)}>
+              <Edit3 className="size-3.5"/> Edit
+            </Button>
           : <div className="w-12"/>}
       </div>
 
@@ -480,11 +669,14 @@ export function JobDetailPage() {
 
         <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-white/90">
           <span className="flex items-center gap-1"><CalendarDays className="size-4"/>
-            {new Date(job.scheduledDate).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}
+            {new Date(effectiveJob.scheduledDate).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}
           </span>
-          <span className="flex items-center gap-1"><Clock className="size-4"/> {job.scheduledTime}</span>
-          <span className="flex items-center gap-1"><User className="size-4"/> {job.techName}</span>
+          <span className="flex items-center gap-1"><Clock className="size-4"/> {effectiveJob.scheduledTime}</span>
+          <span className="flex items-center gap-1"><User className="size-4"/> {effectiveJob.techName}</span>
         </div>
+        {jobEdits.editedAt && (
+          <div className="mt-1 text-[10px] text-white/50">Edited by {jobEdits.editedBy} · {new Date(jobEdits.editedAt).toLocaleDateString()}</div>
+        )}
         <button onClick={() => setStatusPickerOpen(true)} className="mt-2 text-xs text-white/60 hover:text-white transition-colors">
           Tap circle to change status
         </button>
@@ -584,14 +776,14 @@ export function JobDetailPage() {
               <div className="flex items-start gap-2 flex-wrap">
                 <Badge className={`${catColor.bg} ${catColor.text} text-[10px] border-0 shrink-0`}>{catColor.label}</Badge>
                 <div>
-                  <div className="text-sm font-semibold">{job.type}</div>
+                  <div className="text-sm font-semibold">{effectiveJob.type}</div>
                   <div className="text-xs text-muted-foreground mt-0.5">Job #{job.id} · {job.certRequired} required</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-muted-foreground">
                 <span>Due: <strong>{new Date(job.dueDate).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</strong></span>
-                <span>Priority: <strong className={job.priority==="high"?"text-red-600":job.priority==="medium"?"text-amber-600":""}>{job.priority}</strong></span>
-                {isManager && <span className="text-emerald-700 dark:text-emerald-400">Revenue: <strong>${job.revenue.toLocaleString()}</strong></span>}
+                <span>Priority: <strong className={effectiveJob.priority==="high"?"text-red-600":effectiveJob.priority==="medium"?"text-amber-600":""}>{effectiveJob.priority}</strong></span>
+                {isManager && <span className="text-emerald-700 dark:text-emerald-400">Revenue: <strong>${(effectiveJob.revenue ?? job.revenue).toLocaleString()}</strong></span>}
               </div>
             </CardContent>
           </Card>
@@ -602,10 +794,10 @@ export function JobDetailPage() {
               <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Assigned To</div>
               <div className="flex items-center gap-3">
                 <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
-                  {tech?.avatar ?? job.techName.split(" ").map(w=>w[0]).join("")}
+                  {tech?.avatar ?? effectiveJob.techName.split(" ").map((w:string)=>w[0]).join("")}
                 </div>
                 <div>
-                  <div className="text-sm font-semibold">{job.techName}</div>
+                  <div className="text-sm font-semibold">{effectiveJob.techName}</div>
                   {tech && <div className="text-xs text-muted-foreground">{tech.role}</div>}
                 </div>
               </div>
@@ -635,15 +827,15 @@ export function JobDetailPage() {
           )}
 
           {/* Notes for Techs (dispatcher) */}
-          <Card className={job.notes ? "border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10" : ""}>
+          <Card className={effectiveJob.notes ? "border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10" : ""}>
             <CardHeader className="pb-2 pt-4">
               <CardTitle className="text-sm flex items-center gap-1.5">
                 <AlertCircle className="size-4 text-amber-600"/> Notes for Techs
               </CardTitle>
             </CardHeader>
             <CardContent className="pb-4">
-              {job.notes
-                ? <p className="text-sm">{job.notes}</p>
+              {effectiveJob.notes
+                ? <p className="text-sm">{effectiveJob.notes}</p>
                 : <p className="text-xs text-muted-foreground italic">No dispatcher notes for this job.</p>}
             </CardContent>
           </Card>
@@ -703,6 +895,42 @@ export function JobDetailPage() {
               ) : jobNote
                 ? <p className="text-sm">{jobNote}</p>
                 : <p className="text-xs text-muted-foreground italic">No job notes yet.</p>}
+            </CardContent>
+          </Card>
+
+          {/* ── All Documents & Photos (consolidated) ── */}
+          <Card>
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-sm flex items-center gap-1.5">
+                <FolderOpen className="size-4 text-primary"/> All Documents & Photos
+                {allHistoryDocs.length > 0 && <Badge variant="secondary" className="text-[10px] ml-1">{allHistoryDocs.length}</Badge>}
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">Current job + history at this customer</p>
+            </CardHeader>
+            <CardContent className="pb-4">
+              {allHistoryDocs.length === 0 ? (
+                <p className="text-xs text-muted-foreground italic text-center py-4">No documents or photos found.</p>
+              ) : (
+                <div className="space-y-2">
+                  {allHistoryDocs.map((item, i) => (
+                    <div key={`${item.doc.id}-${i}`} className="flex items-center gap-3 p-2.5 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors group">
+                      <div className="size-8 rounded-lg bg-background border flex items-center justify-center shrink-0">
+                        {item.doc.type === "photo" ? <Image className="size-4 text-blue-500"/> : <FileText className="size-4 text-red-500"/>}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium truncate">{item.doc.name}</div>
+                        <div className="text-[10px] text-muted-foreground">{item.source} · {item.doc.uploadedBy} · {item.date}</div>
+                      </div>
+                      <Button
+                        variant="ghost" size="sm" className="h-7 gap-1 text-xs opacity-0 group-hover:opacity-100 shrink-0"
+                        onClick={() => { setViewingDoc(item.doc); setViewDocOpen(true); }}
+                      >
+                        <Eye className="size-3"/> View
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -860,6 +1088,16 @@ export function JobDetailPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {/* ── Edit Job Dialog (manager only) ── */}
+      {isManager && (
+        <EditJobDialog
+          open={editOpen}
+          job={effectiveJob}
+          onClose={() => setEditOpen(false)}
+          onSave={handleSaveEdit}
+        />
       )}
 
       {/* ── Status Picker ── */}

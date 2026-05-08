@@ -1,124 +1,140 @@
 import { useState, useMemo } from "react";
 import {
-  TrendingUp, TrendingDown, DollarSign, Users, Fuel,
-  Wrench, Calendar, Info, ChevronDown, ToggleLeft, ToggleRight,
+  TrendingUp, TrendingDown, DollarSign, Fuel, Wrench,
+  Info, Settings, Clock, ToggleLeft, ToggleRight, Edit3, Check, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { employees, employeeWeekSchedules } from "@/lib/mockData";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const FUEL_PER_BILLABLE_DAY = 85;   // avg fuel cost per billable day per tech
-const TOOLS_PER_BILLABLE_DAY = 40;  // tools/consumables per billable day
-const PAYROLL_BURDEN_PCT = 0.30;    // 30% on top of salary for taxes, benefits
-const WORK_DAYS_PER_YEAR = 260;
-const WORK_DAYS_PER_MONTH = 22;
-const WORK_DAYS_PER_WEEK = 5;
-
-type Period = "weekly" | "monthly" | "annual";
-type MultiDayMode = "average" | "completion";
-
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+type Period = "weekly" | "monthly" | "annual";
+
+interface BurdenParams {
+  burdenPct: number;        // e.g. 30 = 30%
+  fuelPerDay: number;       // $ per billable day
+  toolsPerDay: number;      // $ per billable day
+  workDaysPerYear: number;  // e.g. 260
+  workDaysPerMonth: number; // e.g. 22
+  workDaysPerWeek: number;  // e.g. 5
+  hoursPerDay: number;      // e.g. 8
+}
+
 interface TechRow {
-  id: string;
-  name: string;
-  role: string;
-  salary: number;
-  billRate: number;
-  utilization: number;
-  shopDaysUsed: number;
-  shopDaysAllowed: number;
-  revenueYTD: number;
-  revenueMonth: number;
-  status: string;
+  id: string; name: string; role: string; salary: number;
+  billRate: number; utilization: number;
+  shopDaysUsed: number; shopDaysAllowed: number;
+  revenueYTD: number; revenueMonth: number; status: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function dailyCost(salary: number) {
-  return (salary * (1 + PAYROLL_BURDEN_PCT)) / WORK_DAYS_PER_YEAR;
-}
-
-function formatCurrency(v: number, short = false) {
-  if (short && Math.abs(v) >= 1000) {
-    return `$${(v / 1000).toFixed(1)}k`;
-  }
+function fmt(v: number, short = false) {
+  if (short && Math.abs(v) >= 1000) return `$${(v / 1000).toFixed(1)}k`;
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(v);
 }
 
-function periodMultiplier(period: Period): number {
-  if (period === "weekly") return WORK_DAYS_PER_WEEK / WORK_DAYS_PER_YEAR;
-  if (period === "monthly") return WORK_DAYS_PER_MONTH / WORK_DAYS_PER_YEAR;
-  return 1;
+function fmtRate(v: number, hourly: boolean, hoursPerDay: number) {
+  const val = hourly ? v / hoursPerDay : v;
+  return `${fmt(val)}${hourly ? "/hr" : "/day"}`;
 }
 
-function calcTechPnL(tech: TechRow, period: Period, _multiDayMode: MultiDayMode) {
-  const mult = periodMultiplier(period);
-  const workDays = period === "weekly" ? WORK_DAYS_PER_WEEK : period === "monthly" ? WORK_DAYS_PER_MONTH : WORK_DAYS_PER_YEAR;
-  const billableDays = Math.round(workDays * (tech.utilization / 100));
-  const shopDays = workDays - billableDays;
+function workDays(period: Period, p: BurdenParams) {
+  if (period === "weekly") return p.workDaysPerWeek;
+  if (period === "monthly") return p.workDaysPerMonth;
+  return p.workDaysPerYear;
+}
 
-  const revenue = tech.billRate * billableDays;
+function calcRow(tech: TechRow, rate: number, period: Period, p: BurdenParams) {
+  const wd = workDays(period, p);
+  const mult = wd / p.workDaysPerYear;
+  const billableDays = Math.round(wd * (tech.utilization / 100));
+  const shopDays = wd - billableDays;
+  const revenue   = rate * billableDays;
   const salaryCost = tech.salary * mult;
-  const burdenCost = tech.salary * PAYROLL_BURDEN_PCT * mult;
-  const fuelCost = billableDays * FUEL_PER_BILLABLE_DAY;
-  const toolsCost = billableDays * TOOLS_PER_BILLABLE_DAY;
-  const totalCost = salaryCost + burdenCost + fuelCost + toolsCost;
-  const netProfit = revenue - totalCost;
+  const burdenCost = tech.salary * (p.burdenPct / 100) * mult;
+  const fuelCost   = billableDays * p.fuelPerDay;
+  const toolsCost  = billableDays * p.toolsPerDay;
+  const totalCost  = salaryCost + burdenCost + fuelCost + toolsCost;
+  const netProfit  = revenue - totalCost;
   const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : 0;
-
   return { revenue, salaryCost, burdenCost, fuelCost, toolsCost, totalCost, netProfit, roi, billableDays, shopDays };
 }
 
-// ─── Weekly Schedule Table ────────────────────────────────────────────────────
+// ─── Day cell (weekly table) ──────────────────────────────────────────────────
 
-function getDayCell(type: string, revenue: number) {
-  if (type === "shop") return { label: "SHOP", cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 font-bold" };
+function getDayCell(type: string) {
+  if (type === "shop")     return { label: "SHOP",  cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 font-bold" };
   if (type === "training") return { label: "TRAIN", cls: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" };
-  if (type === "off") return { label: "OFF", cls: "bg-muted text-muted-foreground" };
-  return { label: `$${revenue.toLocaleString()}`, cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300" };
+  if (type === "off")      return { label: "OFF",   cls: "bg-muted text-muted-foreground" };
+  return { label: "Billable", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300" };
 }
 
-function WeeklyTable({ multiDayMode, onToggle }: { multiDayMode: MultiDayMode; onToggle: () => void }) {
+// ─── Weekly Billable Table ────────────────────────────────────────────────────
+
+function WeeklyTable({
+  techRates, onRateChange, params, hourly,
+}: {
+  techRates: Record<string, number>;
+  onRateChange: (id: string, rate: number) => void;
+  params: BurdenParams;
+  hourly: boolean;
+}) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editVal, setEditVal] = useState("");
+
+  function startEdit(id: string, currentRate: number) {
+    setEditingId(id);
+    setEditVal(String(hourly ? Math.round(currentRate / params.hoursPerDay) : currentRate));
+  }
+
+  function commitEdit(id: string) {
+    const v = Number(editVal);
+    if (!isNaN(v) && v > 0) {
+      onRateChange(id, hourly ? v * params.hoursPerDay : v);
+    }
+    setEditingId(null);
+  }
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
       <div className="px-4 py-3 border-b flex items-center justify-between">
         <div>
           <h3 className="font-semibold text-foreground">Daily Billable Table — Current Week</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">Revenue per tech per day. SHOP days = lost billable time.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Schedule overview · Click the rate badge to edit a technician's bill rate
+          </p>
         </div>
-        <button
-          onClick={onToggle}
-          className="flex items-center gap-2 text-xs rounded-lg border border-border px-3 py-1.5 hover:bg-accent/50 transition-colors"
-        >
-          {multiDayMode === "average" ? <ToggleLeft className="size-4 text-primary" /> : <ToggleRight className="size-4 text-primary" />}
-          <span className="text-muted-foreground">Multi-day:</span>
-          <span className="font-medium">{multiDayMode === "average" ? "Avg across days" : "All on completion"}</span>
-        </button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/30">
-              <th className="text-left px-4 py-2.5 font-medium text-muted-foreground text-xs w-40">Technician</th>
+              <th className="text-left px-4 py-2.5 font-medium text-muted-foreground text-xs w-44">Technician</th>
               {days.map(d => (
                 <th key={d} className="text-center px-2 py-2.5 font-medium text-muted-foreground text-xs">{d}</th>
               ))}
+              <th className="text-center px-3 py-2.5 font-medium text-muted-foreground text-xs">Bill Rate</th>
               <th className="text-right px-4 py-2.5 font-medium text-muted-foreground text-xs">Week Total</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
             {employeeWeekSchedules.map(emp => {
-              const weekTotal = emp.days.reduce((s, d) => s + d.revenue, 0);
+              const rate = techRates[emp.techId] ?? 0;
+              const displayRate = hourly ? rate / params.hoursPerDay : rate;
+              const billableDaysCount = emp.days.filter(d => d.type === "billable").length;
+              const weekTotal = rate * billableDaysCount;
+
               return (
                 <tr key={emp.techId} className="hover:bg-muted/20 transition-colors">
                   <td className="px-4 py-2.5">
@@ -126,7 +142,7 @@ function WeeklyTable({ multiDayMode, onToggle }: { multiDayMode: MultiDayMode; o
                     <div className="text-[10px] text-muted-foreground">{emp.cert}</div>
                   </td>
                   {emp.days.map((d, i) => {
-                    const cell = getDayCell(d.type, d.revenue);
+                    const cell = getDayCell(d.type);
                     return (
                       <td key={i} className="px-2 py-2.5 text-center">
                         <span className={`inline-block rounded-md px-2 py-1 text-[11px] font-medium ${cell.cls}`}>
@@ -135,8 +151,37 @@ function WeeklyTable({ multiDayMode, onToggle }: { multiDayMode: MultiDayMode; o
                       </td>
                     );
                   })}
+                  {/* Editable Bill Rate */}
+                  <td className="px-3 py-2.5 text-center">
+                    {editingId === emp.techId ? (
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-muted-foreground">$</span>
+                        <Input
+                          className="h-6 w-16 text-xs px-1 text-center"
+                          value={editVal}
+                          onChange={e => setEditVal(e.target.value)}
+                          onKeyDown={e => { if (e.key === "Enter") commitEdit(emp.techId); if (e.key === "Escape") setEditingId(null); }}
+                          autoFocus
+                        />
+                        <button onClick={() => commitEdit(emp.techId)} className="text-emerald-600 hover:text-emerald-700">
+                          <Check className="size-3"/>
+                        </button>
+                        <button onClick={() => setEditingId(null)} className="text-muted-foreground hover:text-red-500">
+                          <X className="size-3"/>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => startEdit(emp.techId, rate)}
+                        className="inline-flex items-center gap-1 rounded-md bg-muted/50 hover:bg-primary/10 hover:text-primary px-2 py-1 text-[11px] font-medium transition-colors group"
+                      >
+                        {fmt(displayRate)}<span className="text-muted-foreground text-[9px]">{hourly ? "/hr" : "/day"}</span>
+                        <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100"/>
+                      </button>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5 text-right">
-                    <span className="font-semibold text-sm text-foreground">{formatCurrency(weekTotal)}</span>
+                    <span className="font-semibold text-sm text-foreground">{fmt(weekTotal)}</span>
                     {emp.shopDaysThisWeek > 0 && (
                       <div className="text-[10px] text-red-500">{emp.shopDaysThisWeek} shop day{emp.shopDaysThisWeek !== 1 ? "s" : ""}</div>
                     )}
@@ -147,71 +192,188 @@ function WeeklyTable({ multiDayMode, onToggle }: { multiDayMode: MultiDayMode; o
             {/* Totals row */}
             <tr className="bg-muted/40 font-semibold">
               <td className="px-4 py-2.5 text-xs text-foreground">TOTAL</td>
-              {days.map((_, i) => {
-                const dayTotal = employeeWeekSchedules.reduce((s, emp) => s + (emp.days[i]?.revenue ?? 0), 0);
+              {["Mon","Tue","Wed","Thu","Fri"].map((_, i) => {
+                const shopCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "shop").length;
+                const trainCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "training").length;
+                const billCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "billable").length;
                 return (
-                  <td key={i} className="px-2 py-2.5 text-center text-xs text-foreground">
-                    {dayTotal > 0 ? formatCurrency(dayTotal, true) : "—"}
+                  <td key={i} className="px-2 py-2.5 text-center text-xs">
+                    {shopCount > 0 && <span className="text-red-600">{shopCount}S </span>}
+                    {trainCount > 0 && <span className="text-amber-600">{trainCount}T </span>}
+                    {billCount > 0 && <span className="text-emerald-600">{billCount}B</span>}
                   </td>
                 );
               })}
+              <td className="px-3 py-2.5"/>
               <td className="px-4 py-2.5 text-right text-foreground">
-                {formatCurrency(employeeWeekSchedules.reduce((s, e) => s + e.weekRevenue, 0))}
+                {fmt(employeeWeekSchedules.reduce((s, emp) => {
+                  const rate = techRates[emp.techId] ?? 0;
+                  const bd = emp.days.filter(d => d.type === "billable").length;
+                  return s + rate * bd;
+                }, 0))}
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      {/* Expense rows */}
+      {/* Expense summary rows */}
       <div className="border-t border-border divide-y divide-border/50">
         {[
-          { label: "💼 Salary Cost (pro-rated)", icon: Users, value: employees.reduce((s, e) => s + (e.salary / WORK_DAYS_PER_YEAR) * WORK_DAYS_PER_WEEK, 0), cls: "text-muted-foreground" },
-          { label: "📊 Payroll Burden (30%)", icon: Users, value: employees.reduce((s, e) => s + (e.salary * PAYROLL_BURDEN_PCT / WORK_DAYS_PER_YEAR) * WORK_DAYS_PER_WEEK, 0), cls: "text-muted-foreground" },
-          { label: "⛽ Fuel Costs", icon: Fuel, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * FUEL_PER_BILLABLE_DAY, 0), cls: "text-amber-600 dark:text-amber-400" },
-          { label: "🔧 Tools & Consumables", icon: Wrench, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * TOOLS_PER_BILLABLE_DAY, 0), cls: "text-blue-600 dark:text-blue-400" },
+          { label: "💼 Salary Cost (pro-rated)", value: employees.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
+          { label: `📊 Payroll Burden (${params.burdenPct}%)`, value: employees.reduce((s, e) => s + (e.salary * (params.burdenPct/100) / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
+          { label: `⛽ Fuel (${fmt(params.fuelPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0), cls: "text-amber-600 dark:text-amber-400" },
+          { label: `🔧 Tools (${fmt(params.toolsPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0), cls: "text-blue-600 dark:text-blue-400" },
         ].map(row => (
           <div key={row.label} className="px-4 py-2.5 flex items-center justify-between">
             <span className={`text-xs ${row.cls}`}>{row.label}</span>
-            <span className={`text-sm font-medium ${row.cls}`}>({formatCurrency(row.value)})</span>
+            <span className={`text-sm font-medium ${row.cls}`}>({fmt(row.value)})</span>
           </div>
         ))}
-        <div className="px-4 py-3 flex items-center justify-between bg-muted/30">
-          <span className="font-semibold text-sm text-foreground">Net Weekly P&L</span>
-          {(() => {
-            const rev = employeeWeekSchedules.reduce((s, e) => s + e.weekRevenue, 0);
-            const salary = employees.reduce((s, e) => s + (e.salary / WORK_DAYS_PER_YEAR) * WORK_DAYS_PER_WEEK, 0);
-            const burden = salary * PAYROLL_BURDEN_PCT;
-            const fuel = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * FUEL_PER_BILLABLE_DAY, 0);
-            const tools = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * TOOLS_PER_BILLABLE_DAY, 0);
-            const net = rev - salary - burden - fuel - tools;
-            return (
+        {(() => {
+          const rev = employeeWeekSchedules.reduce((s, emp) => {
+            const rate = techRates[emp.techId] ?? 0;
+            const bd = emp.days.filter(d => d.type === "billable").length;
+            return s + rate * bd;
+          }, 0);
+          const salary = employees.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0);
+          const burden = employees.reduce((s, e) => s + (e.salary * (params.burdenPct/100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
+          const fuel = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0);
+          const tools = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
+          const net = rev - salary - burden - fuel - tools;
+          return (
+            <div className="px-4 py-3 flex items-center justify-between bg-muted/30">
+              <span className="font-semibold text-sm text-foreground">Net Weekly P&L</span>
               <span className={`text-lg font-bold ${net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
-                {net >= 0 ? "+" : ""}{formatCurrency(net)}
+                {net >= 0 ? "+" : ""}{fmt(net)}
               </span>
-            );
-          })()}
-        </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
 }
 
+// ─── Burden Settings Dialog ───────────────────────────────────────────────────
+
+function BurdenSettingsDialog({
+  open, params, onClose, onSave,
+}: {
+  open: boolean; params: BurdenParams; onClose: () => void; onSave: (p: BurdenParams) => void;
+}) {
+  const [draft, setDraft] = useState<BurdenParams>(params);
+
+  function upd(key: keyof BurdenParams, val: string) {
+    const n = parseFloat(val);
+    if (!isNaN(n)) setDraft(prev => ({ ...prev, [key]: n }));
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Settings className="size-5 text-primary"/> Burden Calculation Settings
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <p className="text-xs text-muted-foreground">
+            These values affect all P&L calculations. Changes apply to this session only.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Payroll Burden %</Label>
+              <div className="flex items-center gap-1">
+                <Input className="h-8 text-xs" value={draft.burdenPct} onChange={e => upd("burdenPct", e.target.value)}/>
+                <span className="text-xs text-muted-foreground">%</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">Taxes, benefits on top of salary</p>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Working Days / Year</Label>
+              <Input className="h-8 text-xs" value={draft.workDaysPerYear} onChange={e => upd("workDaysPerYear", e.target.value)}/>
+              <p className="text-[10px] text-muted-foreground">Used for daily salary proration</p>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Working Days / Month</Label>
+              <Input className="h-8 text-xs" value={draft.workDaysPerMonth} onChange={e => upd("workDaysPerMonth", e.target.value)}/>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Working Days / Week</Label>
+              <Input className="h-8 text-xs" value={draft.workDaysPerWeek} onChange={e => upd("workDaysPerWeek", e.target.value)}/>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Fuel Cost / Billable Day</Label>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">$</span>
+                <Input className="h-8 text-xs" value={draft.fuelPerDay} onChange={e => upd("fuelPerDay", e.target.value)}/>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Tools Cost / Billable Day</Label>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">$</span>
+                <Input className="h-8 text-xs" value={draft.toolsPerDay} onChange={e => upd("toolsPerDay", e.target.value)}/>
+              </div>
+            </div>
+            <div className="space-y-1 col-span-2">
+              <Label className="text-xs font-semibold">Work Hours / Day</Label>
+              <Input className="h-8 text-xs" value={draft.hoursPerDay} onChange={e => upd("hoursPerDay", e.target.value)}/>
+              <p className="text-[10px] text-muted-foreground">Used for hourly rate conversion</p>
+            </div>
+          </div>
+          {/* Preview */}
+          <div className="rounded-lg bg-muted/50 p-3 text-xs space-y-1">
+            <div className="font-semibold mb-1.5">Formula Preview (Sarah Johnson — $85k):</div>
+            <div>Daily salary: <strong>${Math.round(85000 / draft.workDaysPerYear)}</strong>/day</div>
+            <div>Daily burden: <strong>${Math.round(85000 * draft.burdenPct / 100 / draft.workDaysPerYear)}</strong>/day ({draft.burdenPct}%)</div>
+            <div>Hourly salary: <strong>${(85000 / draft.workDaysPerYear / draft.hoursPerDay).toFixed(2)}</strong>/hr</div>
+            <div>Total daily cost: <strong>${Math.round(85000 * (1 + draft.burdenPct/100) / draft.workDaysPerYear + draft.fuelPerDay + draft.toolsPerDay)}</strong>/day</div>
+          </div>
+          <div className="flex gap-2 pt-1">
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button className="flex-1" onClick={() => { onSave(draft); onClose(); }}>
+              <Check className="size-3.5 mr-1.5"/> Apply Changes
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
+const DEFAULT_PARAMS: BurdenParams = {
+  burdenPct: 30, fuelPerDay: 85, toolsPerDay: 40,
+  workDaysPerYear: 260, workDaysPerMonth: 22, workDaysPerWeek: 5, hoursPerDay: 8,
+};
+
 export function ProfitabilityPage() {
-  const [period, setPeriod] = useState<Period>("monthly");
-  const [multiDayMode, setMultiDayMode] = useState<MultiDayMode>("average");
+  const [period, setPeriod]   = useState<Period>("monthly");
+  const [hourly, setHourly]   = useState(false);
+  const [params, setParams]   = useState<BurdenParams>(DEFAULT_PARAMS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [techRates, setTechRates] = useState<Record<string, number>>(
+    () => Object.fromEntries(employees.map(e => [e.id, e.billRate]))
+  );
+
+  function handleRateChange(id: string, rate: number) {
+    setTechRates(prev => ({ ...prev, [id]: rate }));
+  }
 
   const techRows: TechRow[] = employees.map(e => ({
     id: e.id, name: e.name, role: e.role, salary: e.salary,
-    billRate: e.billRate, utilization: e.utilization,
+    billRate: techRates[e.id] ?? e.billRate,
+    utilization: e.utilization,
     shopDaysUsed: e.shopDaysUsed, shopDaysAllowed: e.shopDaysAllowed,
     revenueYTD: e.revenueYTD, revenueMonth: e.revenueThisMonth, status: e.status,
   }));
 
   const pnlRows = useMemo(() =>
-    techRows.map(t => ({ tech: t, ...calcTechPnL(t, period, multiDayMode) })),
-    [techRows, period, multiDayMode]
+    techRows.map(t => ({ tech: t, ...calcRow(t, techRates[t.id] ?? t.billRate, period, params) })),
+    [techRows, period, params, techRates]
   );
 
   const totals = useMemo(() => pnlRows.reduce((acc, r) => ({
@@ -225,6 +387,12 @@ export function ProfitabilityPage() {
   }), { revenue: 0, salaryCost: 0, burdenCost: 0, fuelCost: 0, toolsCost: 0, totalCost: 0, netProfit: 0 }), [pnlRows]);
 
   const periodLabel = period === "weekly" ? "Weekly" : period === "monthly" ? "Monthly" : "Annual";
+  const unitLabel   = hourly ? "/hr" : `/${period === "annual" ? "yr" : period === "monthly" ? "mo" : "wk"}`;
+
+  function displayAmt(v: number) {
+    const val = hourly ? v / (workDays(period, params) * params.hoursPerDay) : v;
+    return fmt(val, true);
+  }
 
   const chartData = pnlRows.map(r => ({
     name: r.tech.name.split(" ")[0],
@@ -236,34 +404,50 @@ export function ProfitabilityPage() {
   return (
     <div className="space-y-6 max-w-7xl">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-            <TrendingUp className="size-6 text-primary shrink-0" />
-            P&L Engine
+            <TrendingUp className="size-6 text-primary shrink-0"/> P&L Engine
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Full profit & loss breakdown — salary, payroll burden, fuel, tools vs. billable revenue
+            Profit & loss breakdown — salary, burden, fuel, tools vs. billable revenue
           </p>
         </div>
-        <Tabs value={period} onValueChange={v => setPeriod(v as Period)}>
-          <TabsList>
-            <TabsTrigger value="weekly">Weekly</TabsTrigger>
-            <TabsTrigger value="monthly">Monthly</TabsTrigger>
-            <TabsTrigger value="annual">Annual</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Hourly / Daily toggle */}
+          <button
+            onClick={() => setHourly(h => !h)}
+            className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent/50 transition-colors"
+          >
+            <Clock className="size-3.5 text-primary"/>
+            {hourly ? <ToggleRight className="size-4 text-primary"/> : <ToggleLeft className="size-4 text-muted-foreground"/>}
+            <span className="font-medium">{hourly ? "Hourly" : "Daily"}</span>
+          </button>
+          {/* Burden settings */}
+          <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setSettingsOpen(true)}>
+            <Settings className="size-3.5"/> Burden Settings
+          </Button>
+          <Tabs value={period} onValueChange={v => setPeriod(v as Period)}>
+            <TabsList>
+              <TabsTrigger value="weekly" className="text-xs">Weekly</TabsTrigger>
+              <TabsTrigger value="monthly" className="text-xs">Monthly</TabsTrigger>
+              <TabsTrigger value="annual" className="text-xs">Annual</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       </div>
 
       {/* Formula info */}
       <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3.5 flex gap-3">
-        <Info className="size-4 text-blue-500 shrink-0 mt-0.5" />
-        <div className="text-sm text-blue-700 dark:text-blue-300">
+        <Info className="size-4 text-blue-500 shrink-0 mt-0.5"/>
+        <div className="text-sm text-blue-700 dark:text-blue-300 flex-wrap">
           <span className="font-semibold">Daily Burden = </span>
-          (Salary × 1.30) ÷ 260 working days · +${FUEL_PER_BILLABLE_DAY}/billable day fuel · +${TOOLS_PER_BILLABLE_DAY}/billable day tools & consumables
-          <span className="ml-2 font-semibold">Multi-day projects:</span>{" "}
-          <button onClick={() => setMultiDayMode(m => m === "average" ? "completion" : "average")} className="underline hover:no-underline">
-            {multiDayMode === "average" ? "revenue averaged across all project days" : "all revenue booked on completion day"}
+          (Salary × {1 + params.burdenPct/100}) ÷ {params.workDaysPerYear} days
+          · +${params.fuelPerDay}/day fuel
+          · +${params.toolsPerDay}/day tools
+          {hourly && <span className="ml-2 font-semibold">→ Hourly mode: all values ÷ {params.hoursPerDay} hrs/day</span>}
+          <button onClick={() => setSettingsOpen(true)} className="ml-2 underline hover:no-underline text-xs">
+            Edit parameters
           </button>
         </div>
       </div>
@@ -271,22 +455,22 @@ export function ProfitabilityPage() {
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: `${periodLabel} Revenue`, value: totals.revenue, icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-900/20" },
-          { label: `${periodLabel} Net Profit`, value: totals.netProfit, icon: totals.netProfit >= 0 ? TrendingUp : TrendingDown, color: totals.netProfit >= 0 ? "text-emerald-600" : "text-red-500", bg: totals.netProfit >= 0 ? "bg-emerald-50 dark:bg-emerald-900/20" : "bg-red-50 dark:bg-red-900/20" },
-          { label: `${periodLabel} Fuel Cost`, value: totals.fuelCost, icon: Fuel, color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20" },
-          { label: `${periodLabel} Tools Cost`, value: totals.toolsCost, icon: Wrench, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20" },
+          { label: `${periodLabel} Revenue${hourly ? " (avg/hr)" : ""}`, value: hourly ? totals.revenue / (workDays(period, params) * params.hoursPerDay) : totals.revenue, icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-900/20" },
+          { label: `${periodLabel} Net Profit${hourly ? " (avg/hr)" : ""}`, value: hourly ? totals.netProfit / (workDays(period, params) * params.hoursPerDay) : totals.netProfit, icon: totals.netProfit >= 0 ? TrendingUp : TrendingDown, color: totals.netProfit >= 0 ? "text-emerald-600" : "text-red-500", bg: totals.netProfit >= 0 ? "bg-emerald-50 dark:bg-emerald-900/20" : "bg-red-50 dark:bg-red-900/20" },
+          { label: `Fuel Cost${unitLabel}`, value: hourly ? totals.fuelCost / (workDays(period, params) * params.hoursPerDay) : totals.fuelCost, icon: Fuel, color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20" },
+          { label: `Tools Cost${unitLabel}`, value: hourly ? totals.toolsCost / (workDays(period, params) * params.hoursPerDay) : totals.toolsCost, icon: Wrench, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20" },
         ].map(kpi => {
           const Icon = kpi.icon;
           return (
             <Card key={kpi.label}>
               <CardContent className="pt-4 pb-4">
                 <div className="flex items-center gap-3">
-                  <div className={`size-10 rounded-lg ${kpi.bg} flex items-center justify-center`}>
-                    <Icon className={`size-5 ${kpi.color}`} />
+                  <div className={`size-10 rounded-lg ${kpi.bg} flex items-center justify-center shrink-0`}>
+                    <Icon className={`size-5 ${kpi.color}`}/>
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">{kpi.label}</div>
-                    <div className={`text-xl font-bold ${kpi.color}`}>{formatCurrency(kpi.value, true)}</div>
+                    <div className={`text-xl font-bold ${kpi.color}`}>{fmt(kpi.value, true)}</div>
                   </div>
                 </div>
               </CardContent>
@@ -295,69 +479,80 @@ export function ProfitabilityPage() {
         })}
       </div>
 
-      {/* Weekly billable table */}
-      <WeeklyTable multiDayMode={multiDayMode} onToggle={() => setMultiDayMode(m => m === "average" ? "completion" : "average")} />
+      {/* Editable weekly table */}
+      <WeeklyTable techRates={techRates} onRateChange={handleRateChange} params={params} hourly={hourly}/>
 
       {/* Per-tech P&L table */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div className="px-4 py-3 border-b">
-          <h3 className="font-semibold text-foreground">Per-Technician {periodLabel} P&L</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">Revenue vs. full cost breakdown per employee</p>
+        <div className="px-4 py-3 border-b flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold text-foreground">Per-Technician {periodLabel} P&L</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {hourly ? "Hourly rate breakdown (total ÷ billable hours)" : "Revenue vs. full cost per employee"}
+            </p>
+          </div>
+          {hourly && <Badge variant="secondary" className="text-[10px]">Hourly Mode</Badge>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/30">
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Technician</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">Revenue</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">Salary</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">Burden</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">Fuel</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">Tools</th>
+                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">
+                  Revenue{hourly ? " /hr" : ""}
+                </th>
+                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Salary</th>
+                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Burden</th>
+                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Fuel+Tools</th>
                 <th className="text-right px-4 py-2.5 text-xs font-medium text-muted-foreground">Net P&L</th>
                 <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">ROI</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              {pnlRows.map(r => (
-                <tr key={r.tech.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-foreground text-sm">{r.tech.name}</div>
-                    <div className="text-[10px] text-muted-foreground">{r.tech.role} · {r.billableDays}d billable / {r.shopDays}d shop</div>
-                  </td>
-                  <td className="px-3 py-3 text-right text-emerald-600 dark:text-emerald-400 font-medium">{formatCurrency(r.revenue)}</td>
-                  <td className="px-3 py-3 text-right text-muted-foreground">({formatCurrency(r.salaryCost)})</td>
-                  <td className="px-3 py-3 text-right text-muted-foreground">({formatCurrency(r.burdenCost)})</td>
-                  <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400">({formatCurrency(r.fuelCost)})</td>
-                  <td className="px-3 py-3 text-right text-blue-600 dark:text-blue-400">({formatCurrency(r.toolsCost)})</td>
-                  <td className="px-4 py-3 text-right">
-                    <span className={`font-bold ${r.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
-                      {r.netProfit >= 0 ? "+" : ""}{formatCurrency(r.netProfit)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3 text-right">
-                    <Badge variant="outline" className={`text-[10px] ${r.roi >= 200 ? "border-emerald-500 text-emerald-600" : r.roi >= 100 ? "border-amber-500 text-amber-600" : "border-red-500 text-red-500"}`}>
-                      {r.roi >= 0 ? "+" : ""}{Math.round(r.roi)}%
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-              {/* Total row */}
+              {pnlRows.map(r => {
+                const hrs = r.billableDays * params.hoursPerDay;
+                const div = hourly && hrs > 0 ? hrs : 1;
+                return (
+                  <tr key={r.tech.id} className="hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-foreground text-sm">{r.tech.name}</div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {r.tech.role} · {r.billableDays}d billable · {fmtRate(techRates[r.tech.id] ?? r.tech.billRate, hourly, params.hoursPerDay)}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-right text-emerald-600 dark:text-emerald-400 font-medium">
+                      {fmt(r.revenue / div)}
+                    </td>
+                    <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(r.salaryCost / div)})</td>
+                    <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(r.burdenCost / div)})</td>
+                    <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400 hidden md:table-cell">({fmt((r.fuelCost + r.toolsCost) / div)})</td>
+                    <td className="px-4 py-3 text-right">
+                      <span className={`font-bold ${r.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
+                        {r.netProfit >= 0 ? "+" : ""}{fmt(r.netProfit / div)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      <Badge variant="outline" className={`text-[10px] ${r.roi >= 200 ? "border-emerald-500 text-emerald-600" : r.roi >= 100 ? "border-amber-500 text-amber-600" : "border-red-500 text-red-500"}`}>
+                        {r.roi >= 0 ? "+" : ""}{Math.round(r.roi)}%
+                      </Badge>
+                    </td>
+                  </tr>
+                );
+              })}
               <tr className="bg-muted/40 font-semibold border-t border-border">
                 <td className="px-4 py-3 text-sm text-foreground">TOTAL</td>
-                <td className="px-3 py-3 text-right text-emerald-600 dark:text-emerald-400">{formatCurrency(totals.revenue)}</td>
-                <td className="px-3 py-3 text-right text-muted-foreground">({formatCurrency(totals.salaryCost)})</td>
-                <td className="px-3 py-3 text-right text-muted-foreground">({formatCurrency(totals.burdenCost)})</td>
-                <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400">({formatCurrency(totals.fuelCost)})</td>
-                <td className="px-3 py-3 text-right text-blue-600 dark:text-blue-400">({formatCurrency(totals.toolsCost)})</td>
+                <td className="px-3 py-3 text-right text-emerald-600 dark:text-emerald-400">{fmt(totals.revenue)}</td>
+                <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(totals.salaryCost)})</td>
+                <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(totals.burdenCost)})</td>
+                <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400 hidden md:table-cell">({fmt(totals.fuelCost + totals.toolsCost)})</td>
                 <td className="px-4 py-3 text-right">
                   <span className={`text-lg font-bold ${totals.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
-                    {totals.netProfit >= 0 ? "+" : ""}{formatCurrency(totals.netProfit)}
+                    {totals.netProfit >= 0 ? "+" : ""}{fmt(totals.netProfit)}
                   </span>
                 </td>
                 <td className="px-3 py-3 text-right">
                   <Badge className={`text-[10px] ${totals.netProfit >= 0 ? "bg-emerald-600" : "bg-red-500"}`}>
-                    {Math.round((totals.netProfit / totals.totalCost) * 100)}%
+                    {totals.totalCost > 0 ? Math.round((totals.netProfit / totals.totalCost) * 100) : 0}%
                   </Badge>
                 </td>
               </tr>
@@ -375,18 +570,26 @@ export function ProfitabilityPage() {
         <CardContent>
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={chartData} margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.1)" />
-              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-              <YAxis tickFormatter={v => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="Revenue" fill="#22c55e" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Total Cost" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Net Profit" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.1)"/>
+              <XAxis dataKey="name" tick={{ fontSize: 11 }}/>
+              <YAxis tickFormatter={v => `$${(v/1000).toFixed(0)}k`} tick={{ fontSize: 11 }}/>
+              <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 8, fontSize: 12 }}/>
+              <Legend wrapperStyle={{ fontSize: 12 }}/>
+              <Bar dataKey="Revenue" fill="#22c55e" radius={[4,4,0,0]}/>
+              <Bar dataKey="Total Cost" fill="#f59e0b" radius={[4,4,0,0]}/>
+              <Bar dataKey="Net Profit" fill="#3b82f6" radius={[4,4,0,0]}/>
             </BarChart>
           </ResponsiveContainer>
         </CardContent>
       </Card>
+
+      {/* Settings Dialog */}
+      <BurdenSettingsDialog
+        open={settingsOpen}
+        params={params}
+        onClose={() => setSettingsOpen(false)}
+        onSave={p => setParams(p)}
+      />
     </div>
   );
 }
