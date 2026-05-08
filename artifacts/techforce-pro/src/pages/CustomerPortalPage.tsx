@@ -1,17 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  ArrowLeft,
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Download,
   FileText,
+  History,
+  Mail,
   MapPin,
   MessageSquare,
+  Paperclip,
   Phone,
   Plus,
+  Reply,
   Search,
+  Send,
   ShieldCheck,
+  Trash2,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,36 +46,87 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { customers } from "@/lib/mockData";
+import {
+  countUnread,
+  deleteMessage,
+  loadMessages,
+  markAsRead,
+  seedMessagesIfNeeded,
+  sendMessage,
+  type Attachment,
+  type Message,
+} from "@/lib/messaging";
+import { customers, employees } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
 
+// ─── Static mock data ─────────────────────────────────────────────────────
+
 const customerLocations = [
-  { id: "L-001", name: "Wilde Lake High School", address: "5460 Trumpeter Rd, Columbia, MD", lastService: "Apr 15, 2026", nextService: "Oct 15, 2026", status: "current" },
-  { id: "L-002", name: "Oakland Mills Middle", address: "9540 Kilimanjaro Rd, Columbia, MD", lastService: "Apr 16, 2026", nextService: "Oct 16, 2026", status: "current" },
-  { id: "L-003", name: "Talbott Springs Elementary", address: "9550 Basket Ring Rd, Columbia, MD", lastService: "Mar 22, 2026", nextService: "Sep 22, 2026", status: "current" },
-  { id: "L-004", name: "Harper's Choice Middle", address: "5450 Beaverkill Rd, Columbia, MD", lastService: "May 1, 2026", nextService: "Nov 1, 2026", status: "current" },
-  { id: "L-005", name: "Hammond High School", address: "8800 Guilford Rd, Columbia, MD", lastService: "Feb 10, 2026", nextService: "Aug 10, 2026", status: "due-soon" },
-  { id: "L-006", name: "Admin Building", address: "10910 Clarksville Pike, Ellicott City, MD", lastService: "Jan 20, 2026", nextService: "Jul 20, 2026", status: "overdue" },
+  { id: "L-001", name: "Wilde Lake High School",   address: "5460 Trumpeter Rd, Columbia, MD",        lastService: "Apr 15, 2026", nextService: "Oct 15, 2026", status: "current" },
+  { id: "L-002", name: "Oakland Mills Middle",      address: "9540 Kilimanjaro Rd, Columbia, MD",      lastService: "Apr 16, 2026", nextService: "Oct 16, 2026", status: "current" },
+  { id: "L-003", name: "Talbott Springs Elementary",address: "9550 Basket Ring Rd, Columbia, MD",      lastService: "Mar 22, 2026", nextService: "Sep 22, 2026", status: "current" },
+  { id: "L-004", name: "Harper's Choice Middle",    address: "5450 Beaverkill Rd, Columbia, MD",       lastService: "May 1, 2026",  nextService: "Nov 1, 2026",  status: "current" },
+  { id: "L-005", name: "Hammond High School",       address: "8800 Guilford Rd, Columbia, MD",         lastService: "Feb 10, 2026", nextService: "Aug 10, 2026", status: "due-soon" },
+  { id: "L-006", name: "Admin Building",            address: "10910 Clarksville Pike, Ellicott City, MD", lastService: "Jan 20, 2026", nextService: "Jul 20, 2026", status: "overdue" },
 ];
 
 const upcomingServices = [
-  { id: "S-001", location: "Hammond High School", type: "Extinguisher Annual + Suppression", date: "Jun 18, 2026", tech: "Marcus Johnson", status: "scheduled", time: "8:00 AM — 12:00 PM" },
-  { id: "S-002", location: "Admin Building", type: "Full Fire Safety Inspection", date: "Jun 25, 2026", tech: "Sarah Chen", status: "scheduled", time: "9:00 AM — 2:00 PM" },
-  { id: "S-003", location: "Wilde Lake High School", type: "Sprinkler System Test", date: "Jul 10, 2026", tech: "TBD", status: "pending", time: "7:00 AM — 11:00 AM" },
+  { id: "S-001", location: "Hammond High School",      type: "Extinguisher Annual + Suppression", date: "Jun 18, 2026", tech: "Marcus Taylor",    status: "scheduled", time: "8:00 AM – 12:00 PM" },
+  { id: "S-002", location: "Admin Building",            type: "Full Fire Safety Inspection",       date: "Jun 25, 2026", tech: "Sarah Johnson",     status: "scheduled", time: "9:00 AM – 2:00 PM" },
+  { id: "S-003", location: "Wilde Lake High School",    type: "Sprinkler System Test",             date: "Jul 10, 2026", tech: "TBD",               status: "pending",   time: "7:00 AM – 11:00 AM" },
 ];
 
 const pastInspections = [
-  { id: "I-001", location: "Talbott Springs Elementary", type: "Extinguisher Annual", date: "Mar 22, 2026", result: "pass", units: 24, deficiencies: 0, certFile: "cert_talbott_2026.pdf" },
-  { id: "I-002", location: "Harper's Choice Middle", type: "Suppression + Extinguisher", date: "May 1, 2026", result: "pass", units: 18, deficiencies: 1, certFile: "cert_harpers_2026.pdf" },
-  { id: "I-003", location: "Wilde Lake High School", type: "Full Fire Safety", date: "Apr 15, 2026", result: "pass", units: 32, deficiencies: 2, certFile: "cert_wildelake_2026.pdf" },
-  { id: "I-004", location: "Oakland Mills Middle", type: "Extinguisher Annual", date: "Apr 16, 2026", result: "pass", units: 20, deficiencies: 0, certFile: "cert_oakland_2026.pdf" },
-  { id: "I-005", location: "Hammond High School", type: "Suppression Inspection", date: "Feb 10, 2026", result: "fail", units: 14, deficiencies: 3, certFile: "" },
+  { id: "I-001", locationId: "L-003", location: "Talbott Springs Elementary", type: "Extinguisher Annual",          date: "Mar 22, 2026", tech: "Kevin Park",    result: "pass", units: 24, deficiencies: 0, certFile: "cert_talbott_2026.pdf",   invoiceId: "INV-2026-003", invoiceAmt: "$1,200" },
+  { id: "I-002", locationId: "L-004", location: "Harper's Choice Middle",      type: "Suppression + Extinguisher",  date: "May 1, 2026",  tech: "Sarah Johnson", result: "pass", units: 18, deficiencies: 1, certFile: "cert_harpers_2026.pdf",   invoiceId: "INV-2026-007", invoiceAmt: "$2,850" },
+  { id: "I-003", locationId: "L-001", location: "Wilde Lake High School",      type: "Full Fire Safety",            date: "Apr 15, 2026", tech: "Angela Davis",  result: "pass", units: 32, deficiencies: 2, certFile: "cert_wildelake_2026.pdf", invoiceId: "INV-2026-005", invoiceAmt: "$3,400" },
+  { id: "I-004", locationId: "L-002", location: "Oakland Mills Middle",        type: "Extinguisher Annual",          date: "Apr 16, 2026", tech: "Marcus Taylor", result: "pass", units: 20, deficiencies: 0, certFile: "cert_oakland_2026.pdf",   invoiceId: "INV-2026-006", invoiceAmt: "$1,800" },
+  { id: "I-005", locationId: "L-005", location: "Hammond High School",         type: "Suppression Inspection",       date: "Feb 10, 2026", tech: "Angela Davis",  result: "fail", units: 14, deficiencies: 3, certFile: "",                         invoiceId: "INV-2026-002", invoiceAmt: "$2,100" },
 ];
+
+// Communications per location (manager messages about a job at this location)
+const locationComms: Record<string, { date: string; from: string; subject: string; body: string; attachments: string[] }[]> = {
+  "L-001": [
+    { date: "Apr 15, 2026", from: "James Rodriguez (Manager)", subject: "Inspection Complete — Wilde Lake", body: "Wilde Lake full fire safety inspection complete. 2 exit lights need bulb replacement within 60 days — non-urgent. Certificate issued and emailed separately.", attachments: ["cert_wildelake_2026.pdf"] },
+  ],
+  "L-003": [
+    { date: "Mar 22, 2026", from: "James Rodriguez (Manager)", subject: "Talbott Springs — Annual complete", body: "All 24 extinguishers serviced and tagged. Zero deficiencies — great compliance record! Certificate is valid through March 2027.", attachments: ["cert_talbott_2026.pdf", "inspection_report_talbott.pdf"] },
+  ],
+  "L-005": [
+    { date: "Feb 10, 2026", from: "James Rodriguez (Manager)", subject: "Hammond High — Follow-up Required", body: "The suppression system at Hammond High School has 3 deficiencies that require corrective action before your next inspection. A re-inspection is needed within 30 days. Please contact our office to schedule.", attachments: [] },
+    { date: "Feb 12, 2026", from: "James Rodriguez (Manager)", subject: "Hammond re-inspection scheduled for Mar 5", body: "We've scheduled the return visit for March 5, 2026. Derek Williams will be on-site at 9 AM. Please ensure the boiler room is accessible.", attachments: [] },
+  ],
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────
+
+function timeAgo(iso: string) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1)   return "Just now";
+  if (mins < 60)  return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24)   return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+const SIMULATED_SIZES = ["420 KB", "1.1 MB", "280 KB", "890 KB"];
+const SIMULATED_NAMES: Record<Attachment["type"], string[]> = {
+  pdf:      ["report.pdf", "certificate.pdf", "work_order.pdf"],
+  image:    ["site_photo.jpg", "deficiency.png"],
+  document: ["notes.docx", "report.docx"],
+};
+
+// ─── Component ───────────────────────────────────────────────────────────
 
 export function CustomerPortalPage() {
   const { user } = useAuth();
   const currentCustomer = customers.find(c => c.id === user?.id) ?? customers[0];
+  const userId = user?.id ?? currentCustomer.id;
+  const userName = `${currentCustomer.contact} (${currentCustomer.name})`;
+
   const customerInfo = {
     name: currentCustomer.name,
     type: currentCustomer.type,
@@ -77,14 +137,94 @@ export function CustomerPortalPage() {
     contractStatus: currentCustomer.contractStatus,
     annualValue: `$${currentCustomer.revenueYTD.toLocaleString()}`,
   };
+
+  // ── Overview state ──
   const [requestOpen, setRequestOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [searchLoc, setSearchLoc] = useState("");
+
+  // ── Job History state ──
+  const [historyLocation, setHistoryLocation] = useState<string>("");
+
+  // ── Messaging state ──
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [selectedMsg, setSelectedMsg] = useState<Message | null>(null);
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [toId, setToId] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachType, setAttachType] = useState<Attachment["type"]>("pdf");
+
+  useEffect(() => {
+    seedMessagesIfNeeded();
+    setMessages(loadMessages());
+  }, []);
+
+  function refreshMsgs() { setMessages(loadMessages()); }
+
+  const inbox = messages.filter(m => m.toId === userId && !m.deletedByRecipient);
+  const sent  = messages.filter(m => m.fromId === userId && !m.deletedBySender);
+  const unread = countUnread(userId);
+
+  // Compose recipients: all employees (manager, supervisor, tech)
+  const empRecipients = employees.map(e => ({
+    id: e.id, name: e.name,
+    role: e.id === "4" ? "Manager" : "Staff",
+    subtitle: e.role,
+  }));
+
+  // Customers can only delete messages they SENT (not messages received from staff)
+  function canDeleteMsg(msg: Message): boolean {
+    return msg.fromId === userId;
+  }
+
+  function openMessage(msg: Message) {
+    if (msg.toId === userId && !msg.readByRecipient) { markAsRead(msg.id); refreshMsgs(); }
+    setSelectedMsg(msg);
+  }
+
+  function handleDeleteMsg(msg: Message) {
+    if (!canDeleteMsg(msg)) return;
+    deleteMessage(msg.id, userId);
+    if (selectedMsg?.id === msg.id) setSelectedMsg(null);
+    refreshMsgs();
+  }
+
+  function handleSend() {
+    const recipient = empRecipients.find(r => r.id === toId);
+    if (!recipient || !subject.trim() || !body.trim()) return;
+    sendMessage({
+      fromId: userId, fromName: userName, fromRole: "customer",
+      toId: recipient.id, toName: recipient.name, toRole: "manager",
+      subject: subject.trim(), body: body.trim(), attachments,
+    });
+    setToId(""); setSubject(""); setBody(""); setAttachments([]);
+    setComposeOpen(false);
+    refreshMsgs();
+  }
+
+  function addAttachment() {
+    const names = SIMULATED_NAMES[attachType];
+    const name = names[Math.floor(Math.random() * names.length)];
+    const size = SIMULATED_SIZES[Math.floor(Math.random() * SIMULATED_SIZES.length)];
+    setAttachments(prev => [...prev, { name, type: attachType, size }]);
+  }
 
   const filteredLocations = customerLocations.filter(l =>
     l.name.toLowerCase().includes(searchLoc.toLowerCase()) ||
     l.address.toLowerCase().includes(searchLoc.toLowerCase())
   );
+
+  const selectedLocationData = historyLocation
+    ? customerLocations.find(l => l.id === historyLocation)
+    : null;
+
+  const locationInspections = historyLocation
+    ? pastInspections.filter(i => i.locationId === historyLocation)
+    : pastInspections;
+
+  const locationCommsData = historyLocation ? (locationComms[historyLocation] ?? []) : [];
 
   return (
     <div className="space-y-6">
@@ -103,262 +243,458 @@ export function CustomerPortalPage() {
           <Button variant="outline" size="sm" className="gap-1.5">
             <Phone className="size-3.5" /> Call Us
           </Button>
-          <Button size="sm" className="gap-1.5" onClick={() => setRequestOpen(true)}>
-            <Plus className="size-3.5" /> Request Service
+          <Button size="sm" className="gap-1.5" onClick={() => setComposeOpen(true)}>
+            <Mail className="size-3.5" /> Message Us
           </Button>
         </div>
       </div>
 
       {/* Account Summary */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Account Value</div>
-            <div className="text-xl font-extrabold text-emerald-600">{customerInfo.annualValue}</div>
-            <div className="text-[10px] text-muted-foreground">annual contract</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Locations</div>
-            <div className="text-xl font-extrabold">{customerInfo.locationCount}</div>
-            <div className="text-[10px] text-muted-foreground">service sites</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Contract Status</div>
-            <div className="flex items-center gap-1.5 mt-1">
-              <Badge variant="default" className="bg-emerald-600 text-xs">Active</Badge>
-            </div>
-            <div className="text-[10px] text-muted-foreground mt-1">Expires {customerInfo.contractExpiry}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Compliance</div>
-            <div className="text-xl font-extrabold text-emerald-600">83%</div>
-            <div className="text-[10px] text-muted-foreground">5/6 locations current</div>
-          </CardContent>
-        </Card>
+        <Card><CardContent className="p-4">
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Account Value</div>
+          <div className="text-xl font-extrabold text-emerald-600">{customerInfo.annualValue}</div>
+          <div className="text-[10px] text-muted-foreground">annual contract</div>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Locations</div>
+          <div className="text-xl font-extrabold">{customerInfo.locationCount}</div>
+          <div className="text-[10px] text-muted-foreground">service sites</div>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Contract Status</div>
+          <div className="flex items-center gap-1.5 mt-1">
+            <Badge variant="default" className="bg-emerald-600 text-xs">Active</Badge>
+          </div>
+          <div className="text-[10px] text-muted-foreground mt-1">Expires {customerInfo.contractExpiry}</div>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Compliance</div>
+          <div className="text-xl font-extrabold text-emerald-600">83%</div>
+          <div className="text-[10px] text-muted-foreground">5/6 locations current</div>
+        </CardContent></Card>
       </div>
 
-      {/* Upcoming Services */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
+      {/* Tabs */}
+      <Tabs defaultValue="overview" className="w-full">
+        <div className="overflow-x-auto">
+          <TabsList className="h-9 w-max min-w-full sm:w-auto">
+            <TabsTrigger value="overview" className="text-xs">Overview</TabsTrigger>
+            <TabsTrigger value="history" className="text-xs gap-1.5">
+              <History className="size-3.5" /> Job History
+            </TabsTrigger>
+            <TabsTrigger value="messages" className="text-xs gap-1.5">
+              <Mail className="size-3.5" />
+              Messages
+              {unread > 0 && (
+                <Badge className="text-[9px] h-4 min-w-4 px-1 bg-primary">{unread}</Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        {/* ── Tab: Overview ── */}
+        <TabsContent value="overview" className="mt-4 space-y-4">
+
+          {/* Upcoming Services */}
+          <Card>
+            <CardHeader className="pb-3">
               <CardTitle className="text-sm flex items-center gap-2">
-                <Calendar className="size-4 text-primary" />
-                Upcoming Services
+                <Calendar className="size-4 text-primary" /> Upcoming Services
               </CardTitle>
               <CardDescription>{upcomingServices.length} scheduled inspections</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {upcomingServices.map(svc => (
-              <div key={svc.id} className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
-                <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                  <Calendar className="size-5 text-primary" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold">{svc.location}</h3>
-                    <Badge variant={svc.status === "scheduled" ? "default" : "secondary"} className={`text-[10px] ${svc.status === "scheduled" ? "bg-emerald-600" : ""}`}>
-                      {svc.status}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{svc.type}</p>
-                  <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
-                    <span className="flex items-center gap-1"><Clock className="size-3" /> {svc.date} · {svc.time}</span>
-                    <span>Tech: {svc.tech}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Locations Grid */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-sm flex items-center gap-2">
-                <MapPin className="size-4 text-primary" />
-                Your Locations
-              </CardTitle>
-              <CardDescription>{customerLocations.length} service sites</CardDescription>
-            </div>
-            <div className="relative max-w-xs">
-              <Search className="absolute left-2 top-2 size-3.5 text-muted-foreground" />
-              <Input placeholder="Search locations..." className="pl-7 h-8 text-xs" value={searchLoc} onChange={e => setSearchLoc(e.target.value)} />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredLocations.map(loc => {
-              const statusColor = loc.status === "current" ? "border-emerald-200 dark:border-emerald-800" : loc.status === "due-soon" ? "border-amber-200 dark:border-amber-800" : "border-red-200 dark:border-red-800";
-              const statusBadge = loc.status === "current"
-                ? <Badge variant="default" className="bg-emerald-600 text-[9px]">Current</Badge>
-                : loc.status === "due-soon"
-                ? <Badge variant="default" className="bg-amber-600 text-[9px]">Due Soon</Badge>
-                : <Badge variant="destructive" className="text-[9px]">Overdue</Badge>;
-              return (
-                <div
-                  key={loc.id}
-                  className={`rounded-xl border p-4 cursor-pointer hover:shadow-sm transition-all ${statusColor} ${selectedLocation === loc.id ? "ring-2 ring-primary" : ""}`}
-                  onClick={() => setSelectedLocation(selectedLocation === loc.id ? null : loc.id)}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <h3 className="text-sm font-bold leading-tight">{loc.name}</h3>
-                    {statusBadge}
-                  </div>
-                  <p className="text-[11px] text-muted-foreground flex items-center gap-1 mb-2">
-                    <MapPin className="size-3 shrink-0" /> {loc.address}
-                  </p>
-                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                    <span>Last: {loc.lastService}</span>
-                    <span className="font-medium">Next: {loc.nextService}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Past Inspections & Certificates */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-sm flex items-center gap-2">
-                <FileText className="size-4 text-primary" />
-                Inspection History & Certificates
-              </CardTitle>
-              <CardDescription>Download certificates and view inspection results</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {/* Desktop */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2 px-2 font-medium text-xs text-muted-foreground">Location</th>
-                  <th className="text-left py-2 px-2 font-medium text-xs text-muted-foreground">Service</th>
-                  <th className="text-left py-2 px-2 font-medium text-xs text-muted-foreground">Date</th>
-                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Units</th>
-                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Result</th>
-                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Issues</th>
-                  <th className="text-center py-2 px-2 font-medium text-xs text-muted-foreground">Certificate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pastInspections.map(ins => (
-                  <tr key={ins.id} className="border-b border-muted/50 hover:bg-muted/20 transition-colors">
-                    <td className="py-2.5 px-2 font-semibold text-xs">{ins.location}</td>
-                    <td className="py-2.5 px-2 text-xs text-muted-foreground">{ins.type}</td>
-                    <td className="py-2.5 px-2 text-xs text-muted-foreground">{ins.date}</td>
-                    <td className="py-2.5 px-2 text-center text-xs">{ins.units}</td>
-                    <td className="py-2.5 px-2 text-center">
-                      {ins.result === "pass" ? (
-                        <Badge variant="default" className="bg-emerald-600 text-[10px] gap-1">
-                          <CheckCircle2 className="size-3" /> Pass
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {upcomingServices.map(svc => (
+                  <div key={svc.id} className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
+                    <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <Calendar className="size-5 text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold">{svc.location}</h3>
+                        <Badge variant={svc.status === "scheduled" ? "default" : "secondary"} className={`text-[10px] ${svc.status === "scheduled" ? "bg-emerald-600" : ""}`}>
+                          {svc.status}
                         </Badge>
-                      ) : (
-                        <Badge variant="destructive" className="text-[10px]">Fail</Badge>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-2 text-center text-xs">
-                      {ins.deficiencies > 0 ? (
-                        <span className="text-amber-600 font-bold">{ins.deficiencies}</span>
-                      ) : (
-                        <span className="text-emerald-600">None</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-2 text-center">
-                      {ins.certFile ? (
-                        <Button variant="outline" size="sm" className="text-xs gap-1 h-7">
-                          <Download className="size-3" /> PDF
-                        </Button>
-                      ) : (
-                        <span className="text-[10px] text-muted-foreground">Pending</span>
-                      )}
-                    </td>
-                  </tr>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{svc.type}</p>
+                      <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
+                        <span className="flex items-center gap-1"><Clock className="size-3" /> {svc.date} · {svc.time}</span>
+                        <span>Tech: {svc.tech}</span>
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </CardContent>
+          </Card>
 
-          {/* Mobile */}
-          <div className="md:hidden space-y-3">
-            {pastInspections.map(ins => (
-              <div key={ins.id} className="rounded-lg border p-3">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-semibold">{ins.location}</span>
-                  {ins.result === "pass" ? (
-                    <Badge variant="default" className="bg-emerald-600 text-[10px] gap-1">
-                      <ShieldCheck className="size-3" /> Pass
-                    </Badge>
-                  ) : (
-                    <Badge variant="destructive" className="text-[10px]">Fail</Badge>
-                  )}
+          {/* Locations Grid */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <MapPin className="size-4 text-primary" /> Your Locations
+                  </CardTitle>
+                  <CardDescription>{customerLocations.length} service sites</CardDescription>
                 </div>
-                <p className="text-xs text-muted-foreground">{ins.type} · {ins.date}</p>
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-[10px] text-muted-foreground">{ins.units} units · {ins.deficiencies} issues</span>
-                  {ins.certFile && (
-                    <Button variant="outline" size="sm" className="text-[10px] gap-1 h-6 px-2">
-                      <Download className="size-3" /> Certificate
-                    </Button>
-                  )}
+                <div className="relative max-w-xs">
+                  <Search className="absolute left-2 top-2 size-3.5 text-muted-foreground" />
+                  <Input placeholder="Search locations..." className="pl-7 h-8 text-xs" value={searchLoc} onChange={e => setSearchLoc(e.target.value)} />
                 </div>
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredLocations.map(loc => {
+                  const statusColor = loc.status === "current" ? "border-emerald-200 dark:border-emerald-800" : loc.status === "due-soon" ? "border-amber-200 dark:border-amber-800" : "border-red-200 dark:border-red-800";
+                  const statusBadge = loc.status === "current"
+                    ? <Badge variant="default" className="bg-emerald-600 text-[9px]">Current</Badge>
+                    : loc.status === "due-soon"
+                    ? <Badge variant="default" className="bg-amber-600 text-[9px]">Due Soon</Badge>
+                    : <Badge variant="destructive" className="text-[9px]">Overdue</Badge>;
+                  return (
+                    <div
+                      key={loc.id}
+                      className={`rounded-xl border p-4 cursor-pointer hover:shadow-sm transition-all ${statusColor} ${selectedLocation === loc.id ? "ring-2 ring-primary" : ""}`}
+                      onClick={() => setSelectedLocation(selectedLocation === loc.id ? null : loc.id)}
+                    >
+                      <div className="flex items-start justify-between mb-2">
+                        <h3 className="text-sm font-bold leading-tight">{loc.name}</h3>
+                        {statusBadge}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1 mb-2">
+                        <MapPin className="size-3 shrink-0" /> {loc.address}
+                      </p>
+                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <span>Last: {loc.lastService}</span>
+                        <span className="font-medium">Next: {loc.nextService}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      {/* Contact / Support */}
-      <Card className="bg-primary/5 border-primary/20">
-        <CardContent className="p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold flex items-center gap-2">
-                <MessageSquare className="size-4 text-primary" />
-                Need Help?
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Contact Multicorp Fire Protection Services for questions about your account, schedule changes, or emergency service.
-              </p>
+        {/* ── Tab: Job History ── */}
+        <TabsContent value="history" className="mt-4 space-y-4">
+          {/* Location picker */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <History className="size-4 text-primary" /> Service History
+                  </CardTitle>
+                  <CardDescription>Full history of inspections, reports, invoices, and communications</CardDescription>
+                </div>
+                <Select value={historyLocation} onValueChange={setHistoryLocation}>
+                  <SelectTrigger className="w-52 h-8 text-xs">
+                    <SelectValue placeholder="Filter by location..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">All Locations</SelectItem>
+                    {customerLocations.map(l => (
+                      <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {selectedLocationData && (
+                <div className="px-5 py-3 border-b bg-muted/30 flex items-center gap-3">
+                  <MapPin className="size-3.5 text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{selectedLocationData.name}</p>
+                    <p className="text-xs text-muted-foreground">{selectedLocationData.address}</p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Inspections */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <FileText className="size-4 text-primary" /> Inspection Records & Certificates
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {locationInspections.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">No inspections found for this location.</p>
+              ) : (
+                <div className="space-y-3">
+                  {locationInspections.map(ins => (
+                    <div key={ins.id} className="rounded-xl border p-4">
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div>
+                          <h3 className="text-sm font-bold">{ins.location}</h3>
+                          <p className="text-xs text-muted-foreground">{ins.type}</p>
+                        </div>
+                        {ins.result === "pass" ? (
+                          <Badge variant="default" className="bg-emerald-600 text-xs gap-1 shrink-0">
+                            <CheckCircle2 className="size-3" /> Pass
+                          </Badge>
+                        ) : (
+                          <Badge variant="destructive" className="text-xs shrink-0">Fail</Badge>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-muted-foreground mb-3">
+                        <div><span className="font-semibold text-foreground block">Date</span>{ins.date}</div>
+                        <div><span className="font-semibold text-foreground block">Technician</span>{ins.tech}</div>
+                        <div><span className="font-semibold text-foreground block">Units Serviced</span>{ins.units}</div>
+                        <div><span className={`font-semibold block ${ins.deficiencies > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+                          {ins.deficiencies > 0 ? `${ins.deficiencies} Deficiencies` : "No Deficiencies"}
+                        </span>
+                          <span>{ins.deficiencies > 0 ? "Requires attention" : "All clear"}</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {ins.certFile && (
+                          <Button variant="outline" size="sm" className="text-xs gap-1.5 h-7">
+                            <ShieldCheck className="size-3 text-emerald-600" /> Certificate PDF
+                          </Button>
+                        )}
+                        <Button variant="outline" size="sm" className="text-xs gap-1.5 h-7">
+                          <FileText className="size-3" /> Full Report
+                        </Button>
+                        <div className="ml-auto">
+                          <span className="text-[10px] text-muted-foreground">Invoice: </span>
+                          <span className="text-[10px] font-bold">{ins.invoiceId} · {ins.invoiceAmt}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Communications about this location */}
+          {historyLocation && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <MessageSquare className="size-4 text-primary" /> Communications About This Location
+                </CardTitle>
+                <CardDescription>Messages and updates from Multicorp regarding {selectedLocationData?.name}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {locationCommsData.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">No communications on record for this location.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {locationCommsData.map((comm, i) => (
+                      <div key={i} className="rounded-xl border p-4 bg-muted/20">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-xs font-bold">{comm.subject}</span>
+                          <span className="text-[10px] text-muted-foreground">{comm.date}</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mb-1">From: {comm.from}</p>
+                        <p className="text-xs leading-relaxed">{comm.body}</p>
+                        {comm.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-2.5">
+                            {comm.attachments.map((a, j) => (
+                              <Button key={j} variant="outline" size="sm" className="text-[10px] h-6 px-2 gap-1">
+                                <Download className="size-3" /> {a}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3 gap-1.5 text-xs"
+                  onClick={() => { setSubject(`Question about ${selectedLocationData?.name ?? "location"}`); setComposeOpen(true); }}
+                >
+                  <Mail className="size-3" /> Message Manager About This Location
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        {/* ── Tab: Messages ── */}
+        <TabsContent value="messages" className="mt-4">
+          <div className="grid gap-4 lg:grid-cols-5">
+
+            {/* Message list — full width on mobile, hidden when detail is open */}
+            <div className={`lg:col-span-2 space-y-3 ${selectedMsg ? "hidden lg:block" : "block"}`}>
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold">
+                  All Messages
+                  {unread > 0 && (
+                    <Badge className="ml-2 text-[9px] h-4 px-1 bg-primary">{unread} new</Badge>
+                  )}
+                </p>
+                <Button size="sm" className="gap-1.5 h-8 text-xs" onClick={() => setComposeOpen(true)}>
+                  <Plus className="size-3" /> New
+                </Button>
+              </div>
+              <Card>
+                <CardContent className="p-0">
+                  {inbox.length === 0 && sent.length === 0 ? (
+                    <div className="py-10 text-center">
+                      <Mail className="size-8 text-muted-foreground mx-auto mb-2" />
+                      <p className="text-sm text-muted-foreground">No messages yet.</p>
+                      <Button variant="link" size="sm" className="text-xs mt-1" onClick={() => setComposeOpen(true)}>
+                        Send us a message →
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="divide-y">
+                      {/* Show inbox first, then sent (deduped) */}
+                      {[...inbox, ...sent.filter(s => !inbox.some(i => i.id === s.id))].map(msg => {
+                        const isReceived = msg.toId === userId;
+                        const isUnread   = isReceived && !msg.readByRecipient;
+                        const counterpart = isReceived ? msg.fromName : `To: ${msg.toName}`;
+                        const deletable   = canDeleteMsg(msg);
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`flex items-start gap-3 p-3 cursor-pointer hover:bg-muted/20 transition-colors group
+                              ${selectedMsg?.id === msg.id ? "bg-primary/5" : ""}
+                              ${isUnread ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}`}
+                            onClick={() => openMessage(msg)}
+                          >
+                            <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                              {counterpart.replace("To: ", "").split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className={`text-xs truncate ${isUnread ? "font-bold" : "font-medium"}`}>{counterpart}</span>
+                                <span className="text-[10px] text-muted-foreground shrink-0">{timeAgo(msg.timestamp)}</span>
+                              </div>
+                              <p className={`text-xs truncate mt-0.5 ${isUnread ? "font-semibold" : "text-muted-foreground"}`}>{msg.subject}</p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {!isReceived && (
+                                  <span className="text-[9px] px-1 py-0.5 rounded bg-muted text-muted-foreground">Sent</span>
+                                )}
+                                {msg.attachments.length > 0 && (
+                                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
+                                    <Paperclip className="size-2.5" />{msg.attachments.length}
+                                  </span>
+                                )}
+                                {isUnread && <div className="size-2 rounded-full bg-primary ml-auto" />}
+                              </div>
+                            </div>
+                            {/* Only show delete for messages the customer sent */}
+                            {deletable && (
+                              <button
+                                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-1 rounded shrink-0"
+                                title="Delete"
+                                onClick={e => { e.stopPropagation(); handleDeleteMsg(msg); }}
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                <Phone className="size-3" /> (410) 555-FIRE
-              </Button>
-              <Button size="sm" className="gap-1.5 text-xs" onClick={() => setRequestOpen(true)}>
-                <Plus className="size-3" /> Request Service
-              </Button>
+
+            {/* Detail — full width on mobile when open */}
+            <div className={`lg:col-span-3 ${selectedMsg ? "block" : "hidden lg:flex lg:items-start"}`}>
+              {selectedMsg ? (
+                <div className="w-full space-y-3">
+                  {/* Mobile back button */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="lg:hidden gap-1.5 text-xs -ml-1"
+                    onClick={() => setSelectedMsg(null)}
+                  >
+                    <ArrowLeft className="size-3.5" /> Back to messages
+                  </Button>
+
+                  <Card>
+                    <CardHeader className="pb-3 border-b">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <CardTitle className="text-base leading-snug break-words">{selectedMsg.subject}</CardTitle>
+                          <p className="text-xs text-muted-foreground mt-1.5">
+                            From <strong>{selectedMsg.fromName}</strong> · {timeAgo(selectedMsg.timestamp)}
+                          </p>
+                        </div>
+                        <div className="flex gap-1 shrink-0">
+                          <Button
+                            variant="ghost" size="sm" className="h-8 gap-1.5 text-xs"
+                            onClick={() => {
+                              setToId(selectedMsg.fromId);
+                              setSubject(`Re: ${selectedMsg.subject.startsWith("Re: ") ? selectedMsg.subject.slice(4) : selectedMsg.subject}`);
+                              setBody(""); setComposeOpen(true);
+                            }}
+                          >
+                            <Reply className="size-3.5" />
+                            <span className="hidden sm:inline">Reply</span>
+                          </Button>
+                          {/* Only show delete if customer sent this message */}
+                          {canDeleteMsg(selectedMsg) && (
+                            <Button
+                              variant="ghost" size="sm"
+                              className="h-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              title="Delete message"
+                              onClick={() => handleDeleteMsg(selectedMsg)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-4 sm:p-5 space-y-4">
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{selectedMsg.body}</p>
+                      {selectedMsg.attachments.length > 0 && (
+                        <div className="border-t pt-4 space-y-2">
+                          <p className="text-xs font-semibold text-muted-foreground uppercase">Attachments ({selectedMsg.attachments.length})</p>
+                          {selectedMsg.attachments.map((att, i) => (
+                            <div key={i} className="flex items-center gap-2 p-2.5 rounded-lg border bg-muted/30">
+                              <FileText className="size-3.5 text-red-500 shrink-0" />
+                              <span className="text-xs flex-1 truncate">{att.name}</span>
+                              <span className="text-[10px] text-muted-foreground shrink-0">{att.size}</span>
+                              <Button variant="outline" size="sm" className="text-[10px] h-6 px-2 gap-1 shrink-0">
+                                <Download className="size-3" /> Download
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+              ) : (
+                <Card className="hidden lg:flex w-full h-48 items-center justify-center">
+                  <div className="text-center">
+                    <Mail className="size-8 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">Select a message to read it</p>
+                  </div>
+                </Card>
+              )}
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Service Request Dialog */}
       <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Plus className="size-5 text-primary" />
-              Request Service
+              <Plus className="size-5 text-primary" /> Request Service
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
@@ -407,11 +743,81 @@ export function CustomerPortalPage() {
             </div>
             <div>
               <Label className="text-xs">Notes</Label>
-              <Textarea placeholder="Any additional details about the service needed..." rows={3} />
+              <Textarea placeholder="Any additional details..." rows={3} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setRequestOpen(false)}>Cancel</Button>
               <Button onClick={() => setRequestOpen(false)}>Submit Request</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Compose Dialog */}
+      <Dialog open={composeOpen} onOpenChange={open => { setComposeOpen(open); if (!open) setAttachments([]); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Send className="size-5 text-primary" /> New Message
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="text-xs">To</Label>
+              <Select value={toId} onValueChange={setToId}>
+                <SelectTrigger><SelectValue placeholder="Select recipient..." /></SelectTrigger>
+                <SelectContent>
+                  {empRecipients.map(r => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.name} · {r.subtitle}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Subject</Label>
+              <Input placeholder="Message subject..." value={subject} onChange={e => setSubject(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs">Message</Label>
+              <Textarea placeholder="Write your message..." rows={4} value={body} onChange={e => setBody(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs">Attach</Label>
+              <div className="flex gap-2 mt-1">
+                <Select value={attachType} onValueChange={v => setAttachType(v as Attachment["type"])}>
+                  <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pdf">PDF</SelectItem>
+                    <SelectItem value="image">Image</SelectItem>
+                    <SelectItem value="document">Document</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={addAttachment}>
+                  <Paperclip className="size-3" /> Attach File
+                </Button>
+              </div>
+              {attachments.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {attachments.map((att, i) => (
+                    <div key={i} className="flex items-center gap-2 p-2 rounded bg-muted/50">
+                      <FileText className="size-3.5 text-red-500 shrink-0" />
+                      <span className="text-xs flex-1 truncate">{att.name}</span>
+                      <span className="text-[10px] text-muted-foreground">{att.size}</span>
+                      <button onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive">
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => { setComposeOpen(false); setAttachments([]); }}>Cancel</Button>
+              <Button className="gap-1.5" disabled={!toId || !subject.trim() || !body.trim()} onClick={handleSend}>
+                <Send className="size-3.5" /> Send Message
+              </Button>
             </div>
           </div>
         </DialogContent>

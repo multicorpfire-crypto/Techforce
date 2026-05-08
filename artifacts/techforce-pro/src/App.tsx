@@ -6,6 +6,7 @@ import { PublicLayout } from "./components/PublicLayout";
 import { PublicOnlyRoute } from "./components/PublicOnlyRoute";
 import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { useAuth } from "./contexts/AuthContext";
 import {
   CatalogPage,
   CustomerDetailPage,
@@ -18,7 +19,9 @@ import {
   JobsPage,
   LandingPage,
   LoginPage,
+  MessagingPage,
   PricingPage,
+  ProfilePage,
   ReportsPage,
   SchedulePage,
   SettingsPage,
@@ -34,6 +37,15 @@ import {
   TimeOffPage,
   OpenJobsPage,
 } from "./pages";
+
+// Guard: supervisors cannot access financial/accounting pages
+function ManagerOnly({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === "supervisor") {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
 
 function App() {
   return (
@@ -56,28 +68,41 @@ function App() {
           {/* Protected pages */}
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/schedule" element={<SchedulePage />} />
-              <Route path="/employees" element={<EmployeesPage />} />
-              <Route path="/jobs" element={<JobsPage />} />
-              <Route path="/jobs/:id" element={<JobDetailPage />} />
-              <Route path="/customers" element={<CustomersPage />} />
-              <Route path="/customers/:id" element={<CustomerDetailPage />} />
-              <Route path="/catalogs" element={<CatalogPage />} />
-              <Route path="/shop-calculator" element={<ShopDayCalculatorPage />} />
-              <Route path="/profitability" element={<ProfitabilityPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/pricing" element={<PricingPage />} />
-              <Route path="/invites" element={<InvitesPage />} />
-              <Route path="/enquiries" element={<EnquiriesPage />} />
-              <Route path="/invoices" element={<InvoicesPage />} />
-              <Route path="/time-off" element={<TimeOffPage />} />
-              <Route path="/open-jobs" element={<OpenJobsPage />} />
-              <Route path="/tech-portal" element={<TechPortalPage />} />
-              <Route path="/supervisor" element={<SupervisorPortalPage />} />
-              <Route path="/customer-portal" element={<CustomerPortalPage />} />
-              <Route path="/gps-tracking" element={<GPSTrackingPage />} />
+              {/* Universal — all roles */}
+              <Route path="/messages" element={<MessagingPage />} />
+              <Route path="/profile"  element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
+
+              {/* Operations */}
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/schedule"  element={<SchedulePage />} />
+              <Route path="/jobs"      element={<JobsPage />} />
+              <Route path="/jobs/:id"  element={<JobDetailPage />} />
+              <Route path="/open-jobs" element={<OpenJobsPage />} />
+
+              {/* Management — financial pages restricted from supervisors */}
+              <Route path="/employees"        element={<EmployeesPage />} />
+              <Route path="/customers"        element={<CustomersPage />} />
+              <Route path="/customers/:id"    element={<CustomerDetailPage />} />
+              <Route path="/catalogs"         element={<CatalogPage />} />
+              <Route path="/gps-tracking"     element={<GPSTrackingPage />} />
+              <Route path="/time-off"         element={<TimeOffPage />} />
+
+              {/* Financial — supervisors redirected to dashboard */}
+              <Route path="/invoices"         element={<ManagerOnly><InvoicesPage /></ManagerOnly>} />
+              <Route path="/shop-calculator"  element={<ManagerOnly><ShopDayCalculatorPage /></ManagerOnly>} />
+              <Route path="/profitability"    element={<ManagerOnly><ProfitabilityPage /></ManagerOnly>} />
+              <Route path="/reports"          element={<ManagerOnly><ReportsPage /></ManagerOnly>} />
+              <Route path="/pricing"          element={<ManagerOnly><PricingPage /></ManagerOnly>} />
+
+              {/* Admin */}
+              <Route path="/invites"    element={<InvitesPage />} />
+              <Route path="/enquiries"  element={<EnquiriesPage />} />
+
+              {/* Role-specific portals */}
+              <Route path="/tech-portal"      element={<TechPortalPage />} />
+              <Route path="/supervisor"       element={<SupervisorPortalPage />} />
+              <Route path="/customer-portal"  element={<CustomerPortalPage />} />
             </Route>
           </Route>
 

@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Link as LinkIcon,
   LogOut,
+  Mail,
   MessageSquare,
   Moon,
   Navigation,
@@ -20,6 +21,7 @@ import {
   Sun,
   TrendingUp,
   UserCircle,
+  UserRound,
   Users,
   Box,
   Zap,
@@ -27,6 +29,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { countUnread } from "@/lib/messaging";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
   DropdownMenu,
@@ -49,186 +52,206 @@ import {
   useSidebar,
 } from "./ui/sidebar";
 
+// ─── Nav definitions ──────────────────────────────────────────────────────
+
 const managerMainNav = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/schedule", label: "Schedule", icon: CalendarDays },
-  { href: "/jobs", label: "Jobs", icon: Briefcase },
-  { href: "/open-jobs", label: "Open Jobs & AI Scheduling", icon: Zap },
+  { href: "/dashboard",  label: "Dashboard",           icon: LayoutDashboard },
+  { href: "/schedule",   label: "Schedule",             icon: CalendarDays },
+  { href: "/jobs",       label: "Jobs",                 icon: Briefcase },
+  { href: "/open-jobs",  label: "Open Jobs & AI",       icon: Zap },
 ];
 
 const managerManageNav = [
-  { href: "/employees", label: "Employees", icon: Users },
-  { href: "/customers", label: "Customers", icon: Building2 },
-  { href: "/invoices", label: "Invoices", icon: FileText },
-  { href: "/shop-calculator", label: "Shop Calculator", icon: Calculator },
-  { href: "/profitability", label: "P&L Engine", icon: TrendingUp },
-  { href: "/time-off", label: "Time-Off & Shop Days", icon: CalendarOff },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/pricing", label: "Pricing & Contracts", icon: DollarSign },
-  { href: "/catalogs", label: "Catalogs", icon: Box },
-  { href: "/gps-tracking", label: "GPS Tracking", icon: Navigation },
+  { href: "/employees",       label: "Employees",          icon: Users },
+  { href: "/customers",       label: "Customers",          icon: Building2 },
+  { href: "/invoices",        label: "Invoices",           icon: FileText },
+  { href: "/shop-calculator", label: "Shop Calculator",    icon: Calculator },
+  { href: "/profitability",   label: "P&L Engine",         icon: TrendingUp },
+  { href: "/time-off",        label: "Time-Off & Shop",    icon: CalendarOff },
+  { href: "/reports",         label: "Reports",            icon: BarChart3 },
+  { href: "/pricing",         label: "Pricing & Contracts",icon: DollarSign },
+  { href: "/catalogs",        label: "Catalogs",           icon: Box },
+  { href: "/gps-tracking",    label: "GPS Tracking",       icon: Navigation },
 ];
 
 const managerAdminNav = [
-  { href: "/invites", label: "Portal Invites", icon: LinkIcon },
-  { href: "/enquiries", label: "Enquiries", icon: MessageSquare },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/invites",    label: "Portal Invites",   icon: LinkIcon },
+  { href: "/enquiries",  label: "Enquiries",        icon: MessageSquare },
+  { href: "/settings",   label: "Settings",         icon: Settings },
+];
+
+const managerCommsNav = [
+  { href: "/messages",   label: "Messages",         icon: Mail },
+  { href: "/profile",    label: "My Profile",       icon: UserRound },
 ];
 
 const supervisorNav = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/schedule", label: "Schedule", icon: CalendarDays },
-  { href: "/supervisor", label: "Supervisor Portal", icon: Shield },
-  { href: "/jobs", label: "Jobs", icon: Briefcase },
-  { href: "/gps-tracking", label: "GPS Tracking", icon: Navigation },
+  { href: "/dashboard",  label: "Dashboard",        icon: LayoutDashboard },
+  { href: "/schedule",   label: "Schedule",         icon: CalendarDays },
+  { href: "/supervisor", label: "Supervisor Portal",icon: Shield },
+  { href: "/jobs",       label: "Jobs",             icon: Briefcase },
+  { href: "/gps-tracking",label:"GPS Tracking",     icon: Navigation },
+];
+
+const supervisorCommsNav = [
+  { href: "/messages",   label: "Messages",         icon: Mail },
+  { href: "/profile",    label: "My Profile",       icon: UserRound },
 ];
 
 const technicianNav = [
-  { href: "/tech-portal", label: "My Schedule", icon: ClipboardList },
-  { href: "/time-off", label: "Time-Off & Shop Days", icon: CalendarOff },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/tech-portal",label: "My Schedule",      icon: ClipboardList },
+  { href: "/time-off",   label: "Time-Off & Shop",  icon: CalendarOff },
+  { href: "/settings",   label: "Settings",         icon: Settings },
+];
+
+const technicianCommsNav = [
+  { href: "/messages",   label: "Messages",         icon: Mail },
+  { href: "/profile",    label: "My Profile",       icon: UserRound },
 ];
 
 const customerNav = [
-  { href: "/customer-portal", label: "My Portal", icon: UserCircle },
+  { href: "/customer-portal", label: "My Portal",   icon: UserCircle },
 ];
+
+const customerCommsNav = [
+  { href: "/messages",   label: "Messages",         icon: Mail },
+  { href: "/profile",    label: "My Profile",       icon: UserRound },
+];
+
+// ─── NavLink ──────────────────────────────────────────────────────────────
 
 function NavLink({
   href,
   label,
   icon: Icon,
   isActive,
+  badge,
 }: {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   isActive: boolean;
+  badge?: number;
 }) {
   const { setOpenMobile } = useSidebar();
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={isActive}>
+      <SidebarMenuButton asChild isActive={isActive} title={label}>
         <Link to={href} onClick={() => setOpenMobile(false)}>
-          <Icon className="size-4" />
-          <span>{label}</span>
+          <Icon className="size-4 shrink-0" />
+          <span className="truncate flex-1 min-w-0">{label}</span>
+          {badge != null && badge > 0 && (
+            <span className="ml-auto shrink-0 text-[9px] font-bold bg-primary text-primary-foreground rounded-full size-4 flex items-center justify-center">
+              {badge > 9 ? "9+" : badge}
+            </span>
+          )}
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
 }
 
+// ─── NavGroup ─────────────────────────────────────────────────────────────
+
+type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number };
+
+function NavGroup({ label, items, pathname }: { label: string; items: NavItem[]; pathname: string }) {
+  return (
+    <SidebarGroup className="py-1">
+      <SidebarGroupLabel className="text-[10px] uppercase tracking-wider px-2 mb-0.5">
+        {label}
+      </SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map(item => (
+            <NavLink
+              key={item.href}
+              href={item.href}
+              label={item.label}
+              icon={item.icon}
+              isActive={pathname === item.href}
+              badge={item.badge}
+            />
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+// ─── Logo ─────────────────────────────────────────────────────────────────
+
 function SidebarHeaderContent() {
   const { setOpenMobile } = useSidebar();
   return (
-    <SidebarHeader className="border-b border-sidebar-border">
+    <SidebarHeader className="border-b border-sidebar-border pb-3">
       <Link
         to="/dashboard"
         onClick={() => setOpenMobile(false)}
         className="flex items-center gap-2.5 px-2 py-1 font-semibold text-lg"
       >
-        <div className="size-8 rounded-lg bg-primary flex items-center justify-center">
+        <div className="size-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
           <Flame className="size-4 text-primary-foreground" />
         </div>
-        <div className="flex flex-col">
-          <span className="text-sm font-bold leading-tight">TechForce Pro</span>
-          <span className="text-[10px] text-muted-foreground leading-tight">Multicorp Fire Protection</span>
+        <div className="flex flex-col min-w-0">
+          <span className="text-sm font-bold leading-tight truncate">TechForce Pro</span>
+          <span className="text-[10px] text-muted-foreground leading-tight truncate">Multicorp Fire Protection</span>
         </div>
       </Link>
     </SidebarHeader>
   );
 }
 
+// ─── Nav by role ─────────────────────────────────────────────────────────
+
 function SidebarNav() {
   const location = useLocation();
   const { user } = useAuth();
   const role = user?.role ?? "manager";
+  const userId = user?.id ?? "";
+  const unread = countUnread(userId);
+
+  const commsWithBadge = (items: NavItem[]) =>
+    items.map(i => i.href === "/messages" ? { ...i, badge: unread } : i);
 
   if (role === "manager") {
     return (
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Operations</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {managerMainNav.map(item => (
-                <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} isActive={location.pathname === item.href} />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Management</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {managerManageNav.map(item => (
-                <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} isActive={location.pathname === item.href} />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Admin</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {managerAdminNav.map(item => (
-                <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} isActive={location.pathname === item.href} />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+      <SidebarContent className="gap-0 overflow-y-auto">
+        <NavGroup label="Operations"  items={managerMainNav}               pathname={location.pathname} />
+        <NavGroup label="Management"  items={managerManageNav}             pathname={location.pathname} />
+        <NavGroup label="Admin"       items={managerAdminNav}              pathname={location.pathname} />
+        <NavGroup label="Communication" items={commsWithBadge(managerCommsNav)} pathname={location.pathname} />
       </SidebarContent>
     );
   }
 
   if (role === "supervisor") {
     return (
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Supervisor</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {supervisorNav.map(item => (
-                <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} isActive={location.pathname === item.href} />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+      <SidebarContent className="gap-0 overflow-y-auto">
+        <NavGroup label="Supervisor"    items={supervisorNav}                      pathname={location.pathname} />
+        <NavGroup label="Communication" items={commsWithBadge(supervisorCommsNav)} pathname={location.pathname} />
       </SidebarContent>
     );
   }
 
   if (role === "technician") {
     return (
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Technician</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {technicianNav.map(item => (
-                <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} isActive={location.pathname === item.href} />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+      <SidebarContent className="gap-0 overflow-y-auto">
+        <NavGroup label="Technician"    items={technicianNav}                      pathname={location.pathname} />
+        <NavGroup label="Communication" items={commsWithBadge(technicianCommsNav)} pathname={location.pathname} />
       </SidebarContent>
     );
   }
 
   return (
-    <SidebarContent>
-      <SidebarGroup>
-        <SidebarGroupLabel>Customer Portal</SidebarGroupLabel>
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {customerNav.map(item => (
-              <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} isActive={location.pathname === item.href} />
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
+    <SidebarContent className="gap-0 overflow-y-auto">
+      <NavGroup label="Customer Portal" items={customerNav}                         pathname={location.pathname} />
+      <NavGroup label="Communication"   items={commsWithBadge(customerCommsNav)}    pathname={location.pathname} />
     </SidebarContent>
   );
 }
+
+// ─── Footer user menu ─────────────────────────────────────────────────────
 
 function SidebarUserMenu() {
   const { user, logout } = useAuth();
@@ -237,7 +260,7 @@ function SidebarUserMenu() {
   const navigate = useNavigate();
 
   const initials = (user?.name ?? "U").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
-  const roleLabel = user?.role === "manager" ? "Manager / Admin"
+  const roleLabel = user?.role === "manager"    ? "Manager / Admin"
     : user?.role === "supervisor" ? "Supervisor"
     : user?.role === "technician" ? "Technician"
     : "Customer";
@@ -255,18 +278,24 @@ function SidebarUserMenu() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton size="lg">
-                <Avatar className="size-8">
+                <Avatar className="size-8 shrink-0">
                   <AvatarFallback className="bg-primary text-primary-foreground text-sm font-medium">
                     {initials}
                   </AvatarFallback>
                 </Avatar>
-                <div className="flex flex-col items-start text-left">
+                <div className="flex flex-col items-start text-left min-w-0">
                   <span className="text-sm font-medium truncate">{user?.name ?? "User"}</span>
                   <span className="text-xs text-muted-foreground truncate">{roleLabel}</span>
                 </div>
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="start" className="w-[--radix-dropdown-menu-trigger-width]">
+              <DropdownMenuItem asChild>
+                <Link to="/profile" onClick={() => setOpenMobile(false)}>
+                  <UserRound className="size-4" />
+                  My Profile
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link to="/settings" onClick={() => setOpenMobile(false)}>
                   <Settings className="size-4" />
@@ -291,6 +320,8 @@ function SidebarUserMenu() {
     </SidebarFooter>
   );
 }
+
+// ─── Export ───────────────────────────────────────────────────────────────
 
 export function AppSidebar() {
   return (

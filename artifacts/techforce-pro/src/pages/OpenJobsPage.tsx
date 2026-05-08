@@ -250,14 +250,16 @@ export function OpenJobsPage() {
 
       {/* Filter Tabs */}
       <Tabs value={filter} onValueChange={v => setFilter(v as typeof filter)}>
-        <TabsList>
-          <TabsTrigger value="all">All ({INITIAL_JOBS.length})</TabsTrigger>
-          <TabsTrigger value="high" className="text-red-600 data-[state=active]:text-red-600">
-            High ({highCount})
-          </TabsTrigger>
-          <TabsTrigger value="medium">Medium ({INITIAL_JOBS.filter(j => j.priority === "medium").length})</TabsTrigger>
-          <TabsTrigger value="low">Low ({INITIAL_JOBS.filter(j => j.priority === "low").length})</TabsTrigger>
-        </TabsList>
+        <div className="overflow-x-auto">
+          <TabsList className="w-max min-w-full sm:w-auto">
+            <TabsTrigger value="all">All ({INITIAL_JOBS.length})</TabsTrigger>
+            <TabsTrigger value="high" className="text-red-600 data-[state=active]:text-red-600">
+              High ({highCount})
+            </TabsTrigger>
+            <TabsTrigger value="medium">Medium ({INITIAL_JOBS.filter(j => j.priority === "medium").length})</TabsTrigger>
+            <TabsTrigger value="low">Low ({INITIAL_JOBS.filter(j => j.priority === "low").length})</TabsTrigger>
+          </TabsList>
+        </div>
       </Tabs>
 
       {/* AI Result Banner */}
