@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +67,8 @@ const EMPTY_FORM = {
 };
 
 export function AppointmentCalendarPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
@@ -80,7 +83,8 @@ export function AppointmentCalendarPage() {
 
   async function loadAppointments() {
     try {
-      const r = await fetch(`${API}/appointments?owner=manager`);
+      const owner = isManager ? "manager" : "supervisor";
+      const r = await fetch(`${API}/appointments?owner=${owner}`);
       if (r.ok) setAppointments(await r.json());
     } catch { /* silent */ }
     finally { setLoading(false); }
@@ -146,6 +150,9 @@ export function AppointmentCalendarPage() {
     }
     setSaving(true);
     try {
+      const calendarOwner = isManager
+        ? (form.sendToSupervisor ? "shared" : "manager")
+        : "supervisor";
       const payload = {
         title: form.title,
         description: form.description || undefined,
@@ -156,7 +163,7 @@ export function AppointmentCalendarPage() {
         participants: form.participants || undefined,
         location: form.location || undefined,
         notes: form.notes || undefined,
-        calendarOwner: form.sendToSupervisor ? "shared" : "manager",
+        calendarOwner,
       };
       if (editTarget) {
         const r = await fetch(`${API}/appointments/${editTarget.id}`, {
@@ -360,10 +367,10 @@ export function AppointmentCalendarPage() {
                             </div>
                           </div>
                           <div className="flex gap-1 shrink-0">
-                            {!isShared && (
+                            {isManager && !isShared && (
                               <Button
                                 variant="ghost" size="icon" className="size-7"
-                                title="Send to Supervisor's calendar"
+                                title="Share with Supervisor's calendar"
                                 disabled={sendingId === apt.id}
                                 onClick={() => handleSendToSupervisor(apt)}
                               >
@@ -498,73 +505,77 @@ export function AppointmentCalendarPage() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{editTarget ? "Edit Appointment" : "New Appointment"}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Title <span className="text-destructive">*</span></Label>
-              <Input placeholder="e.g. Site visit — Hammond High School" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <div className="overflow-y-auto flex-1 pr-1">
+            <div className="space-y-4 py-2">
               <div className="space-y-1.5">
-                <Label>Date <span className="text-destructive">*</span></Label>
-                <Input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
+                <Label>Title <span className="text-destructive">*</span></Label>
+                <Input placeholder="e.g. Site visit — Hammond High School" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
               </div>
-              <div className="space-y-1.5">
-                <Label>Type <span className="text-destructive">*</span></Label>
-                <Select value={form.type} onValueChange={v => setForm(f => ({ ...f, type: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(TYPE_CONFIG).map(([k, c]) => (
-                      <SelectItem key={k} value={k}>{c.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Start Time <span className="text-destructive">*</span></Label>
-                <Input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>End Time</Label>
-                <Input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Location</Label>
-              <Input placeholder="e.g. 123 Main St or Zoom" value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Participants</Label>
-              <Input placeholder="e.g. James R., Sarah J." value={form.participants} onChange={e => setForm(f => ({ ...f, participants: e.target.value }))} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Description</Label>
-              <Textarea placeholder="What is this appointment about?" rows={2} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Notes</Label>
-              <Textarea placeholder="Any additional notes..." rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
-            </div>
-            <div className="flex items-center justify-between rounded-lg border px-3 py-2.5 bg-muted/30">
-              <div className="flex items-center gap-2">
-                <Share2 className="size-4 text-primary" />
-                <div>
-                  <p className="text-sm font-medium">Share with Supervisor</p>
-                  <p className="text-xs text-muted-foreground">Adds this to the supervisor's calendar view</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Date <span className="text-destructive">*</span></Label>
+                  <Input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Type <span className="text-destructive">*</span></Label>
+                  <Select value={form.type} onValueChange={v => setForm(f => ({ ...f, type: v }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(TYPE_CONFIG).map(([k, c]) => (
+                        <SelectItem key={k} value={k}>{c.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
-              <Switch
-                checked={form.sendToSupervisor}
-                onCheckedChange={v => setForm(f => ({ ...f, sendToSupervisor: v }))}
-              />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Start Time <span className="text-destructive">*</span></Label>
+                  <Input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>End Time</Label>
+                  <Input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Location</Label>
+                <Input placeholder="e.g. 123 Main St or Zoom" value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Participants</Label>
+                <Input placeholder="e.g. James R., Sarah J." value={form.participants} onChange={e => setForm(f => ({ ...f, participants: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Description</Label>
+                <Textarea placeholder="What is this appointment about?" rows={2} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Notes</Label>
+                <Textarea placeholder="Any additional notes..." rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+              </div>
+              {isManager && (
+                <div className="flex items-center justify-between rounded-lg border px-3 py-2.5 bg-muted/30">
+                  <div className="flex items-center gap-2">
+                    <Share2 className="size-4 text-primary" />
+                    <div>
+                      <p className="text-sm font-medium">Share with Supervisor</p>
+                      <p className="text-xs text-muted-foreground">Adds this to the supervisor's calendar view</p>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={form.sendToSupervisor}
+                    onCheckedChange={v => setForm(f => ({ ...f, sendToSupervisor: v }))}
+                  />
+                </div>
+              )}
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0 pt-2 border-t mt-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>{saving ? "Saving..." : editTarget ? "Save Changes" : "Create Appointment"}</Button>
           </DialogFooter>
