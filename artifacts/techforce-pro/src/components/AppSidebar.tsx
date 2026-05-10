@@ -40,7 +40,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { getSupervisorPermissions, PERM_HREF, type SupervisorPermKey } from "@/lib/supervisorPermissions";
 import { countUnread } from "@/lib/messaging";
-import { seedLicensesIfNeeded, getExpiringLicenses } from "@/lib/licenses";
+import { getExpiringLicenses } from "@/lib/licenses";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
   DropdownMenu,
@@ -252,7 +252,6 @@ function SidebarNav() {
   const userId = user?.id ?? "";
   const unread = countUnread(userId);
 
-  seedLicensesIfNeeded();
   let expiring = 0;
   try {
     expiring = (role === "manager" || role === "supervisor")

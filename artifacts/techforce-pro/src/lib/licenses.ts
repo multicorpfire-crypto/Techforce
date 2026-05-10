@@ -1,4 +1,4 @@
-// ─── License types & localStorage helpers ────────────────────────────────
+// ─── License types & localStorage helpers ────────────────────────────────────
 
 export interface License {
   id: string;
@@ -11,34 +11,73 @@ export interface License {
   notes?: string;
 }
 
-const LICENSES_KEY   = "tfpro_licenses";
-const SEEDED_KEY     = "tfpro_licenses_seeded";
+const LICENSES_KEY = "tfpro_licenses";
+const SEEDED_KEY   = "tfpro_licenses_seeded_v3"; // bump version to force re-seed with real IDs
 
-// Today: May 8 2026 → "within 2 months" = expiry before Jul 8 2026
-const SEED: License[] = [
-  // Sarah Johnson (1) — expiring Jun 30 ⚠️
-  { id: "L-001", empId: "1", type: "MD Fire Suppression License",   licenseNumber: "FSL-2019-5541",  issuedBy: "State of Maryland", issueDate: "2024-07-01", expiryDate: "2026-06-30", notes: "" },
-  { id: "L-002", empId: "1", type: "NICET Level III Certification", licenseNumber: "NICET-III-38821", issuedBy: "NICET",             issueDate: "2022-06-15", expiryDate: "2026-09-15", notes: "" },
-  // Derek Williams (2)
-  { id: "L-003", empId: "2", type: "MD Sprinkler Fitter License",   licenseNumber: "SF-2020-4410",   issuedBy: "State of Maryland", issueDate: "2024-12-01", expiryDate: "2026-12-01", notes: "" },
-  { id: "L-004", empId: "2", type: "NICET Level II Certification",  licenseNumber: "NICET-II-29103",  issuedBy: "NICET",             issueDate: "2023-08-20", expiryDate: "2027-08-20", notes: "" },
-  // Marcus Taylor (3)
-  { id: "L-005", empId: "3", type: "MD Portable Extinguisher License", licenseNumber: "EXT-2021-7712", issuedBy: "State of Maryland", issueDate: "2024-10-15", expiryDate: "2026-10-15", notes: "" },
-  // James Rodriguez (4) — expiring Jul 5 ⚠️
-  { id: "L-006", empId: "4", type: "MD Apprentice Fire Protection", licenseNumber: "APP-2024-1103",  issuedBy: "State of Maryland", issueDate: "2024-07-05", expiryDate: "2026-07-05", notes: "First renewal cycle" },
-  // Kevin Park (5)
-  { id: "L-007", empId: "5", type: "MD Portable Extinguisher License", licenseNumber: "EXT-2022-9921", issuedBy: "State of Maryland", issueDate: "2025-04-01", expiryDate: "2027-04-01", notes: "" },
-  { id: "L-008", empId: "5", type: "MD Exit Light Inspector Cert",  licenseNumber: "ELI-2022-3304",  issuedBy: "State of Maryland", issueDate: "2024-11-01", expiryDate: "2026-11-01", notes: "" },
-  // Angela Davis (6)
-  { id: "L-009", empId: "6", type: "MD Fire Suppression License",   licenseNumber: "FSL-2020-8877",  issuedBy: "State of Maryland", issueDate: "2025-03-01", expiryDate: "2027-03-01", notes: "" },
-  { id: "L-010", empId: "6", type: "NICET Level II Certification",  licenseNumber: "NICET-II-44512", issuedBy: "NICET",             issueDate: "2024-09-01", expiryDate: "2026-09-01", notes: "" },
+// ─── Seed templates (slot = which employee index gets this license) ───────────
+//
+// slot 0 → first active employee  (Ernest McKinley — extinguisher tech)
+// slot 1 → second active employee (Tyler Beaumont   — suppression lead)
+// slot 2 → third active employee  (Ephraim Osei     — sprinkler tech)
+//
+// "within 60 days" examples kept so the Expiring Soon KPI isn't zero.
+
+type SeedTemplate = {
+  slot: number;
+  type: string;
+  licenseNumber: string;
+  issuedBy: string;
+  issueDate: string;
+  expiryDate: string;
+  notes: string;
+};
+
+const SEED_TEMPLATES: SeedTemplate[] = [
+  // ── Slot 0: extinguisher tech ──────────────────────────────────────────────
+  { slot: 0, type: "MD Portable Extinguisher License",    licenseNumber: "EXT-2021-7712",  issuedBy: "State of Maryland", issueDate: "2024-10-15", expiryDate: "2026-10-15", notes: "" },
+  { slot: 0, type: "MD Exit Light Inspector Cert",        licenseNumber: "ELI-2022-3304",  issuedBy: "State of Maryland", issueDate: "2024-06-01", expiryDate: "2026-06-20", notes: "Renewal in progress" },
+
+  // ── Slot 1: suppression lead ───────────────────────────────────────────────
+  { slot: 1, type: "MD Fire Suppression License",         licenseNumber: "FSL-2019-5541",  issuedBy: "State of Maryland", issueDate: "2024-07-01", expiryDate: "2026-06-30", notes: "" },
+  { slot: 1, type: "NICET Level III Certification",       licenseNumber: "NICET-III-38821",issuedBy: "NICET",             issueDate: "2022-06-15", expiryDate: "2026-09-15", notes: "" },
+  { slot: 1, type: "Journeyman Fire Protection",          licenseNumber: "JFP-2020-0044",  issuedBy: "State of Maryland", issueDate: "2020-03-01", expiryDate: "2027-03-01", notes: "" },
+
+  // ── Slot 2: sprinkler tech ─────────────────────────────────────────────────
+  { slot: 2, type: "MD Sprinkler Fitter License",         licenseNumber: "SF-2020-4410",   issuedBy: "State of Maryland", issueDate: "2024-12-01", expiryDate: "2026-12-01", notes: "" },
+  { slot: 2, type: "NICET Level II Certification",        licenseNumber: "NICET-II-29103", issuedBy: "NICET",             issueDate: "2023-08-20", expiryDate: "2027-08-20", notes: "" },
+  { slot: 2, type: "MD Portable Extinguisher License",    licenseNumber: "EXT-2022-9921",  issuedBy: "State of Maryland", issueDate: "2025-04-01", expiryDate: "2027-04-01", notes: "" },
+  { slot: 2, type: "NICET Level I Certification",         licenseNumber: "NICET-I-51209",  issuedBy: "NICET",             issueDate: "2024-09-01", expiryDate: "2026-09-01", notes: "" },
 ];
 
-export function seedLicensesIfNeeded(): void {
+// ─── Seeding ──────────────────────────────────────────────────────────────────
+
+/**
+ * Seeds licenses into localStorage using the real employee IDs returned by
+ * the API. Safe to call multiple times — does nothing after the first call.
+ * Pass an empty array to skip seeding until real IDs are available.
+ */
+export function seedLicensesIfNeeded(empIds: string[]): void {
   if (localStorage.getItem(SEEDED_KEY)) return;
-  localStorage.setItem(LICENSES_KEY, JSON.stringify(SEED));
+  if (empIds.length === 0) return;
+
+  const licenses: License[] = SEED_TEMPLATES
+    .filter(t => t.slot < empIds.length)
+    .map((t, i) => ({
+      id:            `L-${String(i + 1).padStart(3, "0")}`,
+      empId:         empIds[t.slot],
+      type:          t.type,
+      licenseNumber: t.licenseNumber,
+      issuedBy:      t.issuedBy,
+      issueDate:     t.issueDate,
+      expiryDate:    t.expiryDate,
+      notes:         t.notes,
+    }));
+
+  localStorage.setItem(LICENSES_KEY, JSON.stringify(licenses));
   localStorage.setItem(SEEDED_KEY, "1");
 }
+
+// ─── CRUD helpers ─────────────────────────────────────────────────────────────
 
 export function loadLicenses(): License[] {
   try {
@@ -70,11 +109,11 @@ export function generateLicenseId(): string {
   return `L-${Date.now()}-${Math.floor(Math.random() * 9999)}`;
 }
 
-// ─── Expiry helpers ────────────────────────────────────────────────────────
+// ─── Expiry helpers ───────────────────────────────────────────────────────────
 
 export function daysUntilExpiry(expiryDate: string): number {
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const exp   = new Date(expiryDate); exp.setHours(0, 0, 0, 0);
+  const exp   = new Date(expiryDate + "T12:00:00");
   return Math.round((exp.getTime() - today.getTime()) / 86400000);
 }
 

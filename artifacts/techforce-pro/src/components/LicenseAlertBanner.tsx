@@ -4,30 +4,42 @@ import { AlertTriangle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { employees } from "@/lib/mockData";
+import { getEmployees, type ApiEmployee } from "@/lib/api";
 import {
   daysUntilExpiry,
   getExpiringLicenses,
   getExpiryStatus,
-  seedLicensesIfNeeded,
   type License,
 } from "@/lib/licenses";
 
 export function LicenseAlertBanner() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [expiring, setExpiring] = useState<License[]>([]);
+  const [expiring, setExpiring]   = useState<License[]>([]);
+  const [empMap,   setEmpMap]     = useState<Record<string, string>>({});
 
   useEffect(() => {
-    seedLicensesIfNeeded();
-    const role = user?.role ?? "manager";
+    const role  = user?.role ?? "manager";
     const empId = user?.id ?? "";
+    // Read licenses from localStorage (no seed call — seeding is done on the Licenses page)
     if (role === "manager" || role === "supervisor") {
-      setExpiring(getExpiringLicenses());          // all techs
+      setExpiring(getExpiringLicenses());
     } else if (role === "technician") {
-      setExpiring(getExpiringLicenses(empId));     // own only
+      setExpiring(getExpiringLicenses(empId));
     }
   }, [user]);
+
+  // Fetch employee names so the banner can display "Tyler: MD Fire Suppression…"
+  useEffect(() => {
+    if (user?.role !== "manager" && user?.role !== "supervisor") return;
+    getEmployees()
+      .then((emps: ApiEmployee[]) => {
+        const map: Record<string, string> = {};
+        emps.forEach(e => { map[String(e.id)] = e.name; });
+        setEmpMap(map);
+      })
+      .catch(() => {});
+  }, [user?.role]);
 
   if (expiring.length === 0) return null;
 
@@ -36,12 +48,11 @@ export function LicenseAlertBanner() {
     return s === "expired" || s === "critical";
   });
   const urgent = critical.length > 0;
-
-  function getEmpName(empId: string) {
-    return employees.find(e => e.id === empId)?.name ?? "Unknown";
-  }
-
   const isManagerOrSup = user?.role === "manager" || user?.role === "supervisor";
+
+  function getEmpName(id: string) {
+    return empMap[id] ?? null;
+  }
 
   return (
     <Alert
@@ -58,15 +69,16 @@ export function LicenseAlertBanner() {
       <AlertDescription className="flex items-start justify-between gap-3 flex-wrap mt-1">
         <ul className={`space-y-0.5 ${urgent ? "text-destructive/80" : "text-amber-700 dark:text-amber-300"}`}>
           {expiring.slice(0, 3).map(l => {
-            const days = daysUntilExpiry(l.expiryDate);
-            const prefix = isManagerOrSup ? `${getEmpName(l.empId)}: ` : "";
+            const days   = daysUntilExpiry(l.expiryDate);
+            const name   = isManagerOrSup ? getEmpName(l.empId) : null;
+            const prefix = name ? `${name}: ` : "";
             return (
               <li key={l.id} className="text-xs">
                 {prefix}<strong>{l.type}</strong>
                 {" — "}
                 {days < 0
-                  ? <span className="font-semibold">{Math.abs(days)} days overdue</span>
-                  : <span>{days} days left</span>}
+                  ? <span className="font-semibold">{Math.abs(days)}d overdue</span>
+                  : <span>{days}d left</span>}
               </li>
             );
           })}

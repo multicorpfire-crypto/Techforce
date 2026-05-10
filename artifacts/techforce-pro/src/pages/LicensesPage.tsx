@@ -428,9 +428,15 @@ export function LicensesPage() {
   function refresh() { setTick(t => t + 1); }
 
   useEffect(() => {
-    seedLicensesIfNeeded();
     getEmployees()
-      .then(emps => setApiEmployees(emps.filter(e => e.isActive)))
+      .then(emps => {
+        const active = emps.filter(e => e.isActive);
+        setApiEmployees(active);
+        // Seed licenses AFTER we know real employee IDs so the keys match
+        seedLicensesIfNeeded(active.map(e => String(e.id)));
+        // Force re-render so KPI stats reflect freshly-seeded data
+        refresh();
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
