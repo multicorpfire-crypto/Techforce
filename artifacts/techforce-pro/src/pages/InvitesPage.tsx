@@ -1,13 +1,13 @@
-import { useState } from "react";
-import { Link2, Copy, CheckCheck, Users, UserCircle, Shield, Wrench, ExternalLink } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Link2, Copy, CheckCheck, UserCircle, Shield, Wrench, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { employees, customers } from "@/lib/mockData";
 import { generateInviteToken } from "./InvitePage";
 import type { Role } from "@/contexts/AuthContext";
+import { getEmployees, getCustomers, type ApiEmployee, type ApiCustomer } from "@/lib/api";
 
 function getBase(): string {
   return `${window.location.origin}${import.meta.env.BASE_URL ?? "/"}`.replace(/\/$/, "");
@@ -39,15 +39,25 @@ function CopyableLink({ url }: { url: string }) {
   );
 }
 
-const ROLE_COLORS: Record<string, string> = {
-  suppression: "bg-primary",
-  sprinkler: "bg-blue-600",
-  extinguisher: "bg-emerald-600",
-  helper: "bg-amber-600",
-};
+function EmptyState({ icon, message }: { icon: React.ReactNode; message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground gap-2">
+      <div className="opacity-30">{icon}</div>
+      <p className="text-sm">{message}</p>
+    </div>
+  );
+}
 
 export function InvitesPage() {
-  const supervisorLink = buildLink("supervisor", employees[0].id, employees[0].name);
+  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
+  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+
+  useEffect(() => {
+    getEmployees().then(setEmployees).catch(() => {});
+    getCustomers().then(setCustomers).catch(() => {});
+  }, []);
+
+  const supervisorLink = buildLink("supervisor", "supervisor", "Supervisor");
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -79,29 +89,36 @@ export function InvitesPage() {
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-700 dark:text-amber-300">
             💡 Each link logs the technician directly into their personal schedule portal. Links expire in 30 days.
           </div>
-          {employees.map(emp => (
-            <Card key={emp.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
-                      {emp.avatar}
+          {employees.length === 0 ? (
+            <EmptyState
+              icon={<Wrench className="size-8" />}
+              message="No employees yet. Add employees to generate technician invite links."
+            />
+          ) : (
+            employees.map(emp => (
+              <Card key={emp.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm">
+                        {emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
+                      </div>
+                      <div>
+                        <CardTitle className="text-base">{emp.name}</CardTitle>
+                        <CardDescription className="text-xs">{emp.role}</CardDescription>
+                      </div>
                     </div>
-                    <div>
-                      <CardTitle className="text-base">{emp.name}</CardTitle>
-                      <CardDescription className="text-xs">{emp.role} · {emp.certs.join(", ")}</CardDescription>
-                    </div>
+                    <Badge variant="outline" className="text-[10px]">
+                      {emp.isActive ? "active" : "inactive"}
+                    </Badge>
                   </div>
-                  <Badge variant="outline" className={`text-[10px] ${emp.status === "on-job" ? "border-emerald-500 text-emerald-600" : ""}`}>
-                    {emp.status === "on-job" ? "Active" : emp.status === "shop" ? "Shop" : "Available"}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <CopyableLink url={buildLink("technician", emp.id, emp.name)} />
-              </CardContent>
-            </Card>
-          ))}
+                </CardHeader>
+                <CardContent>
+                  <CopyableLink url={buildLink("technician", String(emp.id), emp.name)} />
+                </CardContent>
+              </Card>
+            ))
+          )}
         </TabsContent>
 
         {/* Supervisors */}
@@ -125,24 +142,26 @@ export function InvitesPage() {
               <CopyableLink url={supervisorLink} />
             </CardContent>
           </Card>
-          {employees.filter(e => e.role.toLowerCase().includes("lead") || e.role.toLowerCase().includes("suppression")).map(emp => (
-            <Card key={emp.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
-                    {emp.avatar}
+          {employees
+            .filter(e => e.role?.toLowerCase().includes("lead") || e.role?.toLowerCase().includes("suppression"))
+            .map(emp => (
+              <Card key={emp.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center gap-3">
+                    <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm">
+                      {emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
+                    </div>
+                    <div>
+                      <CardTitle className="text-base">{emp.name} (Supervisor)</CardTitle>
+                      <CardDescription className="text-xs">{emp.role}</CardDescription>
+                    </div>
                   </div>
-                  <div>
-                    <CardTitle className="text-base">{emp.name} (Supervisor)</CardTitle>
-                    <CardDescription className="text-xs">{emp.role}</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <CopyableLink url={buildLink("supervisor", emp.id, emp.name)} />
-              </CardContent>
-            </Card>
-          ))}
+                </CardHeader>
+                <CardContent>
+                  <CopyableLink url={buildLink("supervisor", String(emp.id), emp.name)} />
+                </CardContent>
+              </Card>
+            ))}
         </TabsContent>
 
         {/* Customers */}
@@ -150,29 +169,36 @@ export function InvitesPage() {
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-300">
             💡 Customer links provide read-only access to their service history, upcoming visits, and invoices.
           </div>
-          {customers.map(cust => (
-            <Card key={cust.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center font-bold text-amber-700 dark:text-amber-300">
-                      {cust.name.charAt(0)}
+          {customers.length === 0 ? (
+            <EmptyState
+              icon={<UserCircle className="size-8" />}
+              message="No customers yet. Add customers to generate portal invite links."
+            />
+          ) : (
+            customers.map(cust => (
+              <Card key={cust.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center font-bold text-amber-700 dark:text-amber-300">
+                        {cust.name.charAt(0)}
+                      </div>
+                      <div>
+                        <CardTitle className="text-base">{cust.name}</CardTitle>
+                        <CardDescription className="text-xs">{cust.facilityType} · {cust.contactName}</CardDescription>
+                      </div>
                     </div>
-                    <div>
-                      <CardTitle className="text-base">{cust.name}</CardTitle>
-                      <CardDescription className="text-xs">{cust.type} · {cust.locations.length} location{cust.locations.length !== 1 ? "s" : ""} · {cust.contact}</CardDescription>
-                    </div>
+                    <Badge variant={cust.isActive ? "default" : "secondary"} className={`text-[10px] ${cust.isActive ? "bg-emerald-600" : ""}`}>
+                      {cust.isActive ? "active" : "inactive"}
+                    </Badge>
                   </div>
-                  <Badge variant={cust.contractStatus === "active" ? "default" : "secondary"} className={`text-[10px] ${cust.contractStatus === "active" ? "bg-emerald-600" : ""}`}>
-                    {cust.contractStatus}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <CopyableLink url={buildLink("customer", cust.id, cust.name)} />
-              </CardContent>
-            </Card>
-          ))}
+                </CardHeader>
+                <CardContent>
+                  <CopyableLink url={buildLink("customer", String(cust.id), cust.name)} />
+                </CardContent>
+              </Card>
+            ))
+          )}
         </TabsContent>
       </Tabs>
     </div>

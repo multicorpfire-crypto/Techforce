@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { monthlyRevenue, employees } from "@/lib/mockData";
+import { monthlyRevenue } from "@/lib/mockData";
 import { getInvoices, getEmployees, type ApiInvoice, type ApiEmployee } from "@/lib/api";
 
 const fmt = (n: number) =>
@@ -29,23 +29,9 @@ const STATUS_COLORS: Record<string, string> = {
   overdue: "#ef4444",
 };
 
-const SERVICE_REVENUE = [
-  { name: "Hood Suppression", revenue: 148000, jobs: 42 },
-  { name: "Sprinkler Annual", revenue: 112000, jobs: 38 },
-  { name: "Extinguisher", revenue: 84000, jobs: 95 },
-  { name: "Fire Alarm", revenue: 76000, jobs: 29 },
-  { name: "Exit Lights", revenue: 52000, jobs: 67 },
-  { name: "Standpipe Test", revenue: 42000, jobs: 18 },
-  { name: "Hood Cleaning", revenue: 38000, jobs: 24 },
-];
+const SERVICE_REVENUE: { name: string; revenue: number; jobs: number }[] = [];
 
-const EXPENSES_BREAKDOWN = [
-  { name: "Salary Burden", value: 198000, color: "#3b82f6" },
-  { name: "Fuel & Travel", value: 42000, color: "#f59e0b" },
-  { name: "Tools & Materials", value: 28000, color: "#8b5cf6" },
-  { name: "Shop Days", value: 36000, color: "#ef4444" },
-  { name: "Overhead", value: 22000, color: "#06b6d4" },
-];
+const EXPENSES_BREAKDOWN: { name: string; value: number; color: string }[] = [];
 
 export function AnalyticsPage() {
   const [period, setPeriod] = useState<"ytd" | "q1" | "q2" | "q3">("ytd");
@@ -101,17 +87,7 @@ export function AnalyticsPage() {
     }).filter(t => t.revenue > 0);
   }, [apiEmployees]);
 
-  const techFromMock = useMemo(() =>
-    employees.filter(e => e.role !== "shop").map(e => ({
-      name: e.name.split(" ")[0],
-      revenue: Math.round(e.revenueYTD / 6),
-      cost: Math.round((e.salary * 1.3) / 12),
-      profit: Math.round(e.revenueYTD / 6 - (e.salary * 1.3) / 12),
-      utilization: e.utilization,
-      shopDays: e.shopDaysUsed,
-    })), []);
-
-  const techData = techPerformance.length > 0 ? techPerformance : techFromMock;
+  const techData = techPerformance;
 
   const cashflowData = periodData.map(m => ({
     month: m.month,

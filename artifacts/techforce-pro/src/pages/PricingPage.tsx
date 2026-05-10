@@ -46,18 +46,7 @@ import {
 import { customers } from "@/lib/mockData";
 
 // Per-client rate tables matching the blueprint (Section 10)
-const clientRates = [
-  { id: "CR-1", client: "Olive Garden — Columbia", suppression: 1400, extinguisher: 600, sprinkler: null, exitLights: 400, contractType: "Annual", renewal: "Dec 2026" },
-  { id: "CR-2", client: "Lincoln Elementary (Patapsco)", suppression: null, extinguisher: 900, sprinkler: 700, exitLights: 500, contractType: "Semi-Annual", renewal: "Jun 2026" },
-  { id: "CR-3", client: "Metro Office Park", suppression: 1500, extinguisher: null, sprinkler: 1200, exitLights: 450, contractType: "Annual", renewal: "Mar 2027" },
-  { id: "CR-4", client: "Harbor Condos", suppression: 1200, extinguisher: 500, sprinkler: 900, exitLights: 600, contractType: "Annual", renewal: "Sep 2026" },
-  { id: "CR-5", client: "BCOGov (Glen Arm)", suppression: 1400, extinguisher: 900, sprinkler: 1100, exitLights: 500, contractType: "Government", renewal: "Dec 2026" },
-  { id: "CR-6", client: "Chipotle — Rt 1", suppression: 1400, extinguisher: 600, sprinkler: null, exitLights: 350, contractType: "Annual", renewal: "Aug 2026" },
-  { id: "CR-7", client: "Howard County Public Schools", suppression: 1300, extinguisher: 800, sprinkler: 1000, exitLights: 450, contractType: "Annual", renewal: "Dec 2026" },
-  { id: "CR-8", client: "Hilton BWI Airport", suppression: 1600, extinguisher: 700, sprinkler: 1200, exitLights: 500, contractType: "Annual", renewal: "Nov 2026" },
-  { id: "CR-9", client: "Wells Fargo — Columbia", suppression: 1500, extinguisher: 650, sprinkler: null, exitLights: 400, contractType: "Annual", renewal: "Feb 2027" },
-  { id: "CR-10", client: "Applebee's — Columbia", suppression: 1400, extinguisher: 600, sprinkler: null, exitLights: 350, contractType: "Annual", renewal: "Jul 2026" },
-];
+const clientRates: { id: string; client: string; suppression: number | null; extinguisher: number | null; sprinkler: number | null; exitLights: number | null; contractType: string; renewal: string }[] = [];
 
 // Service code pricing defaults
 const serviceCodePricing = [
@@ -82,33 +71,7 @@ interface CustomerProductPrice {
   lastUpdated: string;
 }
 
-const initialCustomerPrices: CustomerProductPrice[] = [
-  // BCOGov pricing
-  { id: "CPP-1", customerId: "C-005", customerName: "BCOGov (Glen Arm)", service: "6yr Maintenance", product: "ABC Dry Chemical 5lb", price: 35.00, lastUpdated: "May 1, 2026" },
-  { id: "CPP-2", customerId: "C-005", customerName: "BCOGov (Glen Arm)", service: "6yr Maintenance", product: "ABC Dry Chemical 10lb", price: 42.00, lastUpdated: "May 1, 2026" },
-  { id: "CPP-3", customerId: "C-005", customerName: "BCOGov (Glen Arm)", service: "Recharge", product: "ABC Dry Chemical 5lb", price: 20.00, lastUpdated: "May 1, 2026" },
-  { id: "CPP-4", customerId: "C-005", customerName: "BCOGov (Glen Arm)", service: "Inspection", product: "ABC Dry Chemical 5lb", price: 14.00, lastUpdated: "May 1, 2026" },
-  { id: "CPP-5", customerId: "C-005", customerName: "BCOGov (Glen Arm)", service: "Hydro Test", product: "ABC Dry Chemical 5lb", price: 38.00, lastUpdated: "May 1, 2026" },
-  { id: "CPP-6", customerId: "C-005", customerName: "BCOGov (Glen Arm)", service: "Inspection", product: "CO2 5lb", price: 18.00, lastUpdated: "Apr 15, 2026" },
-  // MoCo (Howard County Public Schools) pricing
-  { id: "CPP-7", customerId: "C-007", customerName: "Howard County Public Schools", service: "6yr Maintenance", product: "ABC Dry Chemical 5lb", price: 40.00, lastUpdated: "Apr 20, 2026" },
-  { id: "CPP-8", customerId: "C-007", customerName: "Howard County Public Schools", service: "6yr Maintenance", product: "ABC Dry Chemical 10lb", price: 48.00, lastUpdated: "Apr 20, 2026" },
-  { id: "CPP-9", customerId: "C-007", customerName: "Howard County Public Schools", service: "Recharge", product: "ABC Dry Chemical 5lb", price: 25.00, lastUpdated: "Apr 20, 2026" },
-  { id: "CPP-10", customerId: "C-007", customerName: "Howard County Public Schools", service: "Inspection", product: "ABC Dry Chemical 5lb", price: 16.79, lastUpdated: "Apr 20, 2026" },
-  { id: "CPP-11", customerId: "C-007", customerName: "Howard County Public Schools", service: "Hydro Test", product: "ABC Dry Chemical 5lb", price: 42.00, lastUpdated: "Apr 20, 2026" },
-  // Hilton BWI
-  { id: "CPP-12", customerId: "C-008", customerName: "Hilton BWI Airport", service: "6yr Maintenance", product: "ABC Dry Chemical 5lb", price: 38.00, lastUpdated: "Mar 10, 2026" },
-  { id: "CPP-13", customerId: "C-008", customerName: "Hilton BWI Airport", service: "Recharge", product: "ABC Dry Chemical 5lb", price: 22.00, lastUpdated: "Mar 10, 2026" },
-  { id: "CPP-14", customerId: "C-008", customerName: "Hilton BWI Airport", service: "6yr Maintenance", product: "Class K Wet Chemical 6L", price: 65.00, lastUpdated: "Mar 10, 2026" },
-  // Applebee's
-  { id: "CPP-15", customerId: "C-010", customerName: "Applebee's — Columbia", service: "6yr Maintenance", product: "ABC Dry Chemical 5lb", price: 36.00, lastUpdated: "Feb 1, 2026" },
-  { id: "CPP-16", customerId: "C-010", customerName: "Applebee's — Columbia", service: "Recharge", product: "ABC Dry Chemical 5lb", price: 23.00, lastUpdated: "Feb 1, 2026" },
-  { id: "CPP-17", customerId: "C-010", customerName: "Applebee's — Columbia", service: "Inspection", product: "Class K Wet Chemical 6L", price: 22.00, lastUpdated: "Feb 1, 2026" },
-  // Wells Fargo
-  { id: "CPP-18", customerId: "C-009", customerName: "Wells Fargo — Columbia", service: "6yr Maintenance", product: "ABC Dry Chemical 5lb", price: 37.00, lastUpdated: "Jan 15, 2026" },
-  { id: "CPP-19", customerId: "C-009", customerName: "Wells Fargo — Columbia", service: "Recharge", product: "CO2 5lb", price: 30.00, lastUpdated: "Jan 15, 2026" },
-  { id: "CPP-20", customerId: "C-009", customerName: "Wells Fargo — Columbia", service: "Inspection", product: "ABC Dry Chemical 5lb", price: 16.00, lastUpdated: "Jan 15, 2026" },
-];
+const initialCustomerPrices: CustomerProductPrice[] = [];
 
 const serviceOptions = ["6yr Maintenance", "Recharge", "Inspection", "Hydro Test", "Conductivity Test", "SS Inspection", "Labor"];
 const productOptions = [
@@ -117,16 +80,7 @@ const productOptions = [
   "Stored Pressure", "Cartridge", "Large Cylinder",
 ];
 
-// Rate change history
-const rateHistory = [
-  { date: "May 1, 2026", client: "BCOGov (Glen Arm)", field: "6yr Maint / 5lb ABC", oldVal: "$32.00", newVal: "$35.00", changedBy: "Admin" },
-  { date: "Apr 20, 2026", client: "Howard County Public Schools", field: "6yr Maint / 5lb ABC", oldVal: "$36.00", newVal: "$40.00", changedBy: "Admin" },
-  { date: "Apr 15, 2026", client: "BCOGov (Glen Arm)", field: "Inspection / CO2 5lb", oldVal: "$16.79", newVal: "$18.00", changedBy: "Admin" },
-  { date: "Mar 10, 2026", client: "Hilton BWI Airport", field: "6yr Maint / Class K 6L", oldVal: "$60.00", newVal: "$65.00", changedBy: "Admin" },
-  { date: "Feb 1, 2026", client: "Applebee's — Columbia", field: "Recharge / 5lb ABC", oldVal: "$20.00", newVal: "$23.00", changedBy: "Admin" },
-  { date: "Jan 15, 2026", client: "Wells Fargo — Columbia", field: "6yr Maint / 5lb ABC", oldVal: "$34.00", newVal: "$37.00", changedBy: "Admin" },
-  { date: "Jan 5, 2026", client: "Hilton BWI Airport", field: "Suppression Rate", oldVal: "$1,500", newVal: "$1,600", changedBy: "Admin" },
-];
+const rateHistory: { date: string; client: string; field: string; oldVal: string; newVal: string; changedBy: string }[] = [];
 
 export function PricingPage() {
   const [search, setSearch] = useState("");

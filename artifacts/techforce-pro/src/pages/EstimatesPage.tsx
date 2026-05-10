@@ -69,68 +69,7 @@ const STATUS_CONFIG: Record<EstimateStatus, { label: string; color: string }> = 
   converted: { label: "Converted", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300" },
 };
 
-const INIT_ESTIMATES: Estimate[] = [
-  {
-    id: "EST-1024", customerId: "1", customerName: "ABC Restaurant", contact: "Mike Chen",
-    techName: "Sarah Johnson", status: "accepted",
-    created: "2026-05-28", validUntil: "2026-06-28", sentDate: "2026-05-28", acceptedDate: "2026-06-02",
-    notes: "Multi-location suppression contract renewal", taxPct: 6,
-    lineItems: [
-      { id: "li1", service: "Hood Suppression Inspection", description: "3 locations — Columbia, Towson, Ellicott City", qty: 3, unitPrice: 450 },
-      { id: "li2", service: "Extinguisher Annual", description: "6 units per location (18 total)", qty: 18, unitPrice: 35 },
-    ],
-  },
-  {
-    id: "EST-1023", customerId: "2", customerName: "Lincoln Elementary", contact: "Paula Wright",
-    techName: "Derek Williams", status: "sent",
-    created: "2026-06-01", validUntil: "2026-07-01", sentDate: "2026-06-01",
-    notes: "Annual sprinkler + extinguisher package", taxPct: 0,
-    lineItems: [
-      { id: "li3", service: "Sprinkler Annual Test", description: "Main building + gymnasium", qty: 2, unitPrice: 850 },
-      { id: "li4", service: "Extinguisher Annual", description: "32 units across campus", qty: 32, unitPrice: 30 },
-    ],
-  },
-  {
-    id: "EST-1022", customerId: "3", customerName: "Metro Office Park", contact: "Lisa Park",
-    techName: "Angela Davis", status: "draft",
-    created: "2026-06-08", validUntil: "2026-07-08",
-    notes: "Building A, B, C full inspection package", taxPct: 6,
-    lineItems: [
-      { id: "li5", service: "Sprinkler Annual Test", description: "Buildings A, B, C", qty: 3, unitPrice: 1200 },
-      { id: "li6", service: "Exit Light Inspection", description: "All floors, 3 buildings", qty: 48, unitPrice: 8 },
-      { id: "li7", service: "Extinguisher Annual", description: "Office extinguishers", qty: 24, unitPrice: 35 },
-    ],
-  },
-  {
-    id: "EST-1021", customerId: "4", customerName: "Sunrise Group Home", contact: "James Carter",
-    techName: "Marcus Taylor", status: "declined",
-    created: "2026-05-15", validUntil: "2026-06-15", sentDate: "2026-05-15",
-    notes: "Client requested revised pricing — follow up", taxPct: 0,
-    lineItems: [
-      { id: "li8", service: "Full Fire Safety Inspection", description: "Main building + west wing", qty: 2, unitPrice: 650 },
-    ],
-  },
-  {
-    id: "EST-1020", customerId: "5", customerName: "Harbor Condos", contact: "Rachel Lee",
-    techName: "Kevin Park", status: "converted",
-    created: "2026-04-20", validUntil: "2026-05-20", sentDate: "2026-04-20", acceptedDate: "2026-04-28",
-    notes: "Converted to Job J-1007", taxPct: 6,
-    lineItems: [
-      { id: "li9", service: "Extinguisher Annual", description: "Tower A & B combined", qty: 40, unitPrice: 30 },
-      { id: "li10", service: "Exit Light Inspection", description: "All common areas", qty: 20, unitPrice: 8 },
-    ],
-  },
-  {
-    id: "EST-1019", customerId: "6", customerName: "Olive Garden", contact: "Tony Russo",
-    techName: "Sarah Johnson", status: "converted",
-    created: "2026-04-10", validUntil: "2026-05-10", sentDate: "2026-04-10", acceptedDate: "2026-04-15",
-    notes: "Converted to Job J-1001", taxPct: 6,
-    lineItems: [
-      { id: "li11", service: "Hood Suppression Inspection", description: "Columbia & Towson kitchens", qty: 2, unitPrice: 450 },
-      { id: "li12", service: "Extinguisher Annual", description: "10 units per location", qty: 20, unitPrice: 35 },
-    ],
-  },
-];
+const INIT_ESTIMATES: Estimate[] = [];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

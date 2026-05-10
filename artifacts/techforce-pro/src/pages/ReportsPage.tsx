@@ -35,32 +35,9 @@ import {
 } from "@/components/ui/tabs";
 import { employees, monthlyRevenue } from "@/lib/mockData";
 
-// ─── Per-tech profitability ─────────────────────────────────────────────
-
-const techProfitability = employees.map(emp => {
-  const monthlyCost = emp.salary * 1.3 / 12;
-  const monthlyRevenue = emp.revenueThisMonth;
-  const profit = monthlyRevenue - monthlyCost;
-  const roi = Math.round((profit / monthlyCost) * 100);
-  const shopCostPerDay = Math.round(emp.salary / 260);
-  const shopCostTotal = emp.shopDaysUsed * shopCostPerDay;
-  return { ...emp, monthlyCost, profit, roi, shopCostPerDay, shopCostTotal };
-}).sort((a, b) => b.roi - a.roi);
-
 // ─── Invoice aging data ────────────────────────────────────────────────
 
-const invoiceAging = [
-  { id: "INV-2456", client: "BCOGov (Glen Arm)", amount: 3250, issued: "May 12, 2026", due: "Jul 11, 2026", age: 25, bucket: "current" as const },
-  { id: "INV-2448", client: "Howard County Public Schools", amount: 2800, issued: "May 1, 2026", due: "Jun 30, 2026", age: 36, bucket: "30" as const },
-  { id: "INV-2435", client: "Metro Office Park", amount: 1500, issued: "Apr 15, 2026", due: "Jun 14, 2026", age: 52, bucket: "30" as const },
-  { id: "INV-2421", client: "Hilton BWI Airport", amount: 4200, issued: "Apr 2, 2026", due: "Jun 1, 2026", age: 65, bucket: "60" as const },
-  { id: "INV-2398", client: "Harbor Condos", amount: 1850, issued: "Mar 10, 2026", due: "May 9, 2026", age: 88, bucket: "60" as const },
-  { id: "INV-2376", client: "Applebee's — Columbia", amount: 600, issued: "Feb 20, 2026", due: "Apr 21, 2026", age: 106, bucket: "90" as const },
-  { id: "INV-2452", client: "Olive Garden — Columbia", amount: 1400, issued: "May 8, 2026", due: "Jul 7, 2026", age: 29, bucket: "current" as const },
-  { id: "INV-2440", client: "Chipotle — Rt 1", amount: 950, issued: "Apr 22, 2026", due: "Jun 21, 2026", age: 45, bucket: "30" as const },
-  { id: "INV-2410", client: "Wells Fargo — Columbia", amount: 2100, issued: "Mar 25, 2026", due: "May 24, 2026", age: 73, bucket: "60" as const },
-  { id: "INV-2388", client: "Lincoln Elementary", amount: 980, issued: "Mar 5, 2026", due: "May 4, 2026", age: 93, bucket: "90" as const },
-];
+const invoiceAging: { id: string; client: string; amount: number; issued: string; due: string; age: number; bucket: "current" | "30" | "60" | "90" }[] = [];
 
 const agingBuckets = {
   current: invoiceAging.filter(i => i.bucket === "current"),
@@ -71,32 +48,19 @@ const agingBuckets = {
 
 // ─── Cert tracker data ──────────────────────────────────────────────────
 
-const certTracker = [
-  { tech: "Sarah Johnson", cert: "Suppression", expiry: "Dec 2026", status: "current" as const, daysLeft: 210 },
-  { tech: "Sarah Johnson", cert: "Extinguisher", expiry: "Mar 2027", status: "current" as const, daysLeft: 300 },
-  { tech: "Derek Williams", cert: "Sprinkler", expiry: "Aug 2026", status: "expiring" as const, daysLeft: 60 },
-  { tech: "Marcus Taylor", cert: "Extinguisher", expiry: "Nov 2026", status: "current" as const, daysLeft: 180 },
-  { tech: "Kevin Park", cert: "Extinguisher", expiry: "Jul 2026", status: "expiring" as const, daysLeft: 25 },
-  { tech: "Kevin Park", cert: "Exit Lights", expiry: "Sep 2026", status: "current" as const, daysLeft: 90 },
-  { tech: "Angela Davis", cert: "Suppression", expiry: "Oct 2026", status: "current" as const, daysLeft: 150 },
-  { tech: "James Rodriguez", cert: "Extinguisher", expiry: "Jun 2026", status: "critical" as const, daysLeft: 10 },
-];
+const certTracker: { tech: string; cert: string; expiry: string; status: "current" | "expiring" | "critical"; daysLeft: number }[] = [];
 
 // ─── Returns & Reschedules Summary ──────────────────────────────────────
 
-const returnsData = [
-  { reason: "Parts Needed", count: 8, avgDays: 4.2 },
-  { reason: "Follow-Up Required", count: 5, avgDays: 7.1 },
-  { reason: "Customer Request", count: 3, avgDays: 3.5 },
-  { reason: "Failed Inspection", count: 2, avgDays: 6.0 },
-];
+const returnsData: { reason: string; count: number; avgDays: number }[] = [];
+const rescheduleData: { reason: string; count: number; pctTotal: number }[] = [];
 
-const rescheduleData = [
-  { reason: "No Access", count: 6, pctTotal: 35 },
-  { reason: "Weather", count: 4, pctTotal: 24 },
-  { reason: "Equipment Failure", count: 3, pctTotal: 18 },
-  { reason: "Customer Canceled", count: 4, pctTotal: 23 },
-];
+const techProfitability: {
+  id: string; name: string; role: string; avatar: string;
+  utilization: number; shopDaysUsed: number; shopDaysAllowed: number;
+  revenueThisMonth: number; monthlyCost: number; profit: number;
+  roi: number; shopCostPerDay: number; shopCostTotal: number;
+}[] = [];
 
 // ─── Component ──────────────────────────────────────────────────────────
 
@@ -191,7 +155,7 @@ export function ReportsPage() {
               <TrendingUp className="size-4 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold text-emerald-600">${(ytdProfit / 1000).toFixed(0)}K</div>
-            <div className="text-xs text-muted-foreground mt-1">{Math.round((ytdProfit / ytdRevenue) * 100)}% margin</div>
+            <div className="text-xs text-muted-foreground mt-1">{ytdRevenue > 0 ? Math.round((ytdProfit / ytdRevenue) * 100) : 0}% margin</div>
           </CardContent>
         </Card>
         <Card>
@@ -267,30 +231,9 @@ export function ReportsPage() {
               <CardDescription>Revenue per client vs cost to service — YTD</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                {[
-                  { client: "BCOGov (Glen Arm)", revenue: 22400, cost: 8200 },
-                  { client: "Olive Garden — Columbia", revenue: 18400, cost: 6800 },
-                  { client: "Hilton BWI Airport", revenue: 14800, cost: 5200 },
-                  { client: "Metro Office Park", revenue: 15600, cost: 6400 },
-                  { client: "Howard County Public Schools", revenue: 12200, cost: 4500 },
-                  { client: "Chipotle — Rt 1", revenue: 11200, cost: 4100 },
-                ].map(c => {
-                  const profit = c.revenue - c.cost;
-                  const margin = Math.round((profit / c.revenue) * 100);
-                  return (
-                    <div key={c.client} className="flex items-center gap-3">
-                      <span className="text-xs font-medium w-48 truncate">{c.client}</span>
-                      <div className="flex-1">
-                        <Progress value={margin} className="h-3" />
-                      </div>
-                      <div className="text-right w-28 shrink-0">
-                        <span className="text-xs font-bold text-emerald-600">${(profit / 1000).toFixed(1)}K</span>
-                        <span className="text-xs text-muted-foreground ml-1">({margin}%)</span>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground gap-2">
+                <DollarSign className="size-8 opacity-30" />
+                <p className="text-sm">No client data yet. Complete jobs to see profitability by client.</p>
               </div>
             </CardContent>
           </Card>
