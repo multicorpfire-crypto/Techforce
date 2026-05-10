@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   Building2,
   Calendar,
+  Camera,
   CheckCircle2,
   ChevronRight,
   Clock,
   Download,
   FileText,
+  FileUp,
   History,
   Mail,
   MapPin,
@@ -19,6 +22,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -135,14 +139,14 @@ function DocViewerDialog({
   const isPdf = fileName.endsWith(".pdf");
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-sm">
             <FileText className="size-4 text-red-500" />
             {fileName}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="flex-1 overflow-y-auto space-y-4">
           {/* Simulated PDF viewer */}
           <div className="rounded-lg border bg-gray-50 dark:bg-gray-900 flex flex-col items-center justify-center p-8 gap-3 min-h-40">
             <div className="size-14 rounded-xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
@@ -157,13 +161,282 @@ function DocViewerDialog({
               <ShieldCheck className="size-3" /> Official Document
             </Badge>
           </div>
-          <div className="flex gap-2 justify-end">
-            <Button variant="outline" onClick={onClose}>Close</Button>
-            <Button className="gap-1.5">
-              <Download className="size-3.5" /> Download {isPdf ? "PDF" : "File"}
-            </Button>
-          </div>
         </div>
+        <div className="flex gap-2 justify-end pt-3 border-t">
+          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button className="gap-1.5">
+            <Download className="size-3.5" /> Download {isPdf ? "PDF" : "File"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── AI Invoice Scanner ───────────────────────────────────────────────────────
+
+type ScannedService = { name: string; description: string; qty: number; unitPrice: number };
+type ScannedData = { companyName: string; address: string; services: ScannedService[]; notes: string };
+
+function ScanInvoiceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [step, setStep] = useState<"upload" | "analyzing" | "review" | "done">("upload");
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState("");
+  const [mimeType, setMimeType] = useState("image/jpeg");
+  const [scannedData, setScannedData] = useState<ScannedData | null>(null);
+  const [items, setItems] = useState<ScannedService[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function reset() {
+    setStep("upload");
+    setImagePreview(null);
+    setImageBase64("");
+    setScannedData(null);
+    setItems([]);
+  }
+
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const result = ev.target?.result as string;
+      setImagePreview(result);
+      setImageBase64(result.split(",")[1]);
+      setMimeType(file.type || "image/jpeg");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function analyze() {
+    setStep("analyzing");
+    try {
+      const resp = await fetch("/api/invoice-scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64, mimeType }),
+      });
+      const result = await resp.json();
+      if (result.success && result.data) {
+        setScannedData(result.data);
+        setItems((result.data.services ?? []).map((s: ScannedService) => ({
+          name: s.name || "",
+          description: s.description || "",
+          qty: Number(s.qty) || 1,
+          unitPrice: Number(s.unitPrice) || 0,
+        })));
+        setStep("review");
+      } else {
+        toast.error("Could not read the invoice. Please try a clearer photo.");
+        setStep("upload");
+      }
+    } catch {
+      toast.error("Analysis failed — please try again.");
+      setStep("upload");
+    }
+  }
+
+  function updateItem(i: number, field: keyof ScannedService, value: string | number) {
+    setItems(prev => prev.map((item, idx) => idx === i ? { ...item, [field]: value } : item));
+  }
+
+  function addItem() {
+    setItems(prev => [...prev, { name: "", description: "", qty: 1, unitPrice: 0 }]);
+  }
+
+  function removeItem(i: number) {
+    setItems(prev => prev.filter((_, idx) => idx !== i));
+  }
+
+  function handleSubmit() {
+    toast.success("Invoice submitted! Your team will review and process the items.");
+    setStep("done");
+  }
+
+  const total = items.reduce((sum, it) => sum + it.qty * it.unitPrice, 0);
+
+  return (
+    <Dialog open={open} onOpenChange={o => { if (!o) { onClose(); reset(); } }}>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Camera className="size-5 text-primary" /> Scan Invoice Template
+          </DialogTitle>
+        </DialogHeader>
+
+        {step === "upload" && (
+          <>
+            <div className="flex-1 overflow-y-auto space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Take a photo of your paper invoice. AI will extract the template structure so you can confirm or edit the line items before submitting.
+              </p>
+              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+              {imagePreview ? (
+                <div className="relative rounded-xl overflow-hidden border">
+                  <img src={imagePreview} alt="Invoice preview" className="w-full max-h-64 object-contain bg-muted/30" />
+                  <button
+                    className="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1 hover:bg-black/80"
+                    onClick={() => { setImagePreview(null); setImageBase64(""); if (fileRef.current) fileRef.current.value = ""; }}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="rounded-xl border-2 border-dashed border-border p-10 flex flex-col items-center gap-3 cursor-pointer hover:bg-muted/20 transition-colors"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <div className="size-14 rounded-full bg-primary/10 flex items-center justify-center">
+                    <Camera className="size-7 text-primary" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-sm font-semibold">Take a photo or upload an image</p>
+                    <p className="text-xs text-muted-foreground mt-1">JPEG, PNG, or HEIC — camera supported on mobile</p>
+                  </div>
+                  <Button variant="outline" size="sm" className="gap-1.5 mt-1" onClick={e => { e.stopPropagation(); fileRef.current?.click(); }}>
+                    <FileUp className="size-3.5" /> Choose File
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t">
+              <Button variant="outline" onClick={() => { onClose(); reset(); }}>Cancel</Button>
+              <Button disabled={!imageBase64} onClick={analyze} className="gap-1.5">
+                <Sparkles className="size-4" /> Analyze Invoice
+              </Button>
+            </div>
+          </>
+        )}
+
+        {step === "analyzing" && (
+          <div className="flex-1 flex flex-col items-center justify-center py-12 gap-5">
+            <div className="size-16 rounded-full bg-primary/10 flex items-center justify-center animate-pulse">
+              <Sparkles className="size-8 text-primary" />
+            </div>
+            <div className="text-center">
+              <p className="text-sm font-semibold">Analyzing your invoice…</p>
+              <p className="text-xs text-muted-foreground mt-1">AI is reading the template structure</p>
+            </div>
+            <div className="w-48 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div className="h-full w-3/5 bg-primary rounded-full animate-pulse" />
+            </div>
+          </div>
+        )}
+
+        {step === "review" && scannedData && (
+          <>
+            <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+              {scannedData.companyName && (
+                <div className="rounded-lg bg-primary/5 border border-primary/20 p-3">
+                  <p className="text-[10px] font-semibold text-primary uppercase tracking-wide">Template Detected</p>
+                  <p className="text-sm font-bold mt-0.5">{scannedData.companyName}</p>
+                  {scannedData.address && <p className="text-xs text-muted-foreground mt-0.5">{scannedData.address}</p>}
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <Label className="text-xs font-semibold">Line Items — Edit as Needed</Label>
+                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addItem}>
+                    <Plus className="size-3" /> Add Row
+                  </Button>
+                </div>
+                <div className="rounded-lg border overflow-hidden">
+                  <table className="w-full text-xs">
+                    <thead className="bg-muted/40 border-b">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium text-muted-foreground">Service / Item</th>
+                        <th className="text-center px-2 py-2 font-medium text-muted-foreground w-14">Qty</th>
+                        <th className="text-right px-2 py-2 font-medium text-muted-foreground w-24">Unit $</th>
+                        <th className="w-8" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {items.map((item, i) => (
+                        <tr key={i} className="hover:bg-muted/10">
+                          <td className="px-2 py-1.5">
+                            <input
+                              className="w-full text-xs bg-transparent outline-none focus:ring-1 focus:ring-primary/40 rounded px-1 py-0.5"
+                              value={item.name}
+                              onChange={e => updateItem(i, "name", e.target.value)}
+                              placeholder="Service name…"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="number"
+                              className="w-full text-xs text-center bg-transparent outline-none focus:ring-1 focus:ring-primary/40 rounded px-1 py-0.5"
+                              value={item.qty}
+                              min={1}
+                              onChange={e => updateItem(i, "qty", Number(e.target.value))}
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="number"
+                              className="w-full text-xs text-right bg-transparent outline-none focus:ring-1 focus:ring-primary/40 rounded px-1 py-0.5"
+                              value={item.unitPrice}
+                              min={0}
+                              onChange={e => updateItem(i, "unitPrice", Number(e.target.value))}
+                            />
+                          </td>
+                          <td className="px-1 py-1.5 text-center">
+                            <button onClick={() => removeItem(i)} className="text-muted-foreground hover:text-destructive transition-colors">
+                              <X className="size-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {items.length === 0 && (
+                        <tr><td colSpan={4} className="text-center py-4 text-muted-foreground text-xs">No items extracted — add them manually</td></tr>
+                      )}
+                    </tbody>
+                    <tfoot className="bg-muted/20 border-t">
+                      <tr>
+                        <td colSpan={2} className="px-3 py-2 text-right font-bold text-xs">Total</td>
+                        <td className="px-3 py-2 text-right font-extrabold text-sm text-primary">
+                          ${total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              {scannedData.notes && (
+                <div className="rounded-lg bg-muted/40 p-3 text-xs">
+                  <span className="font-semibold">Notes: </span>
+                  <span className="text-muted-foreground">{scannedData.notes}</span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-3 border-t">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={reset}>
+                <Camera className="size-3.5" /> Re-scan
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => { onClose(); reset(); }}>Cancel</Button>
+                <Button disabled={items.length === 0} onClick={handleSubmit} className="gap-1.5">
+                  <CheckCircle2 className="size-4" /> Submit Invoice
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {step === "done" && (
+          <div className="flex-1 flex flex-col items-center justify-center py-12 gap-4">
+            <div className="size-16 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+              <CheckCircle2 className="size-8 text-emerald-600" />
+            </div>
+            <div className="text-center">
+              <p className="text-base font-bold text-emerald-700 dark:text-emerald-400">Invoice Submitted!</p>
+              <p className="text-xs text-muted-foreground mt-1">Your team will review and process the invoice items.</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => { onClose(); reset(); }}>Close</Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -195,6 +468,7 @@ export function CustomerPortalPage() {
 
   // ── Overview state ──
   const [requestOpen, setRequestOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [searchLoc, setSearchLoc] = useState("");
 
@@ -439,6 +713,31 @@ export function CustomerPortalPage() {
                     </div>
                   );
                 })}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* AI Invoice Scan */}
+          <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-primary/[0.02]">
+            <CardContent className="p-5">
+              <div className="flex items-center gap-4">
+                <div className="size-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                  <Camera className="size-6 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <p className="text-sm font-bold">Submit an Invoice</p>
+                    <Badge variant="secondary" className="text-[9px] gap-0.5 bg-primary/10 text-primary border-primary/20">
+                      <Sparkles className="size-2.5" /> AI-Powered
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Have a paper invoice? Snap a photo and AI will read the template — then confirm or edit the line items before submitting.
+                  </p>
+                </div>
+                <Button size="sm" className="gap-1.5 shrink-0" onClick={() => setScanOpen(true)}>
+                  <Camera className="size-3.5" /> Scan Invoice
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -788,13 +1087,13 @@ export function CustomerPortalPage() {
 
       {/* Service Request Dialog */}
       <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus className="size-5 text-primary" /> Request Service
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="flex-1 overflow-y-auto space-y-4">
             <div>
               <Label className="text-xs">Location</Label>
               <Select>
@@ -842,23 +1141,23 @@ export function CustomerPortalPage() {
               <Label className="text-xs">Notes</Label>
               <Textarea placeholder="Any additional details..." rows={3} />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setRequestOpen(false)}>Cancel</Button>
-              <Button onClick={() => setRequestOpen(false)}>Submit Request</Button>
-            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <Button variant="outline" onClick={() => setRequestOpen(false)}>Cancel</Button>
+            <Button onClick={() => setRequestOpen(false)}>Submit Request</Button>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* Compose Dialog */}
       <Dialog open={composeOpen} onOpenChange={open => { setComposeOpen(open); if (!open) setAttachments([]); }}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Send className="size-5 text-primary" /> New Message
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="flex-1 overflow-y-auto space-y-4">
             <div>
               <Label className="text-xs">To</Label>
               <Select value={toId} onValueChange={setToId}>
@@ -913,12 +1212,12 @@ export function CustomerPortalPage() {
                 </div>
               )}
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => { setComposeOpen(false); setAttachments([]); }}>Cancel</Button>
-              <Button className="gap-1.5" disabled={!toId || !subject.trim() || !body.trim()} onClick={handleSend}>
-                <Send className="size-3.5" /> Send Message
-              </Button>
-            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <Button variant="outline" onClick={() => { setComposeOpen(false); setAttachments([]); }}>Cancel</Button>
+            <Button className="gap-1.5" disabled={!toId || !subject.trim() || !body.trim()} onClick={handleSend}>
+              <Send className="size-3.5" /> Send Message
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -929,6 +1228,9 @@ export function CustomerPortalPage() {
         fileName={viewingFile}
         onClose={() => setDocViewOpen(false)}
       />
+
+      {/* AI Invoice Scanner */}
+      <ScanInvoiceDialog open={scanOpen} onClose={() => setScanOpen(false)} />
     </div>
   );
 }

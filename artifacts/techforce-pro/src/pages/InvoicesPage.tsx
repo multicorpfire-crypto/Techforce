@@ -246,14 +246,14 @@ function CreateInvoiceDialog({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-3xl w-full">
+      <DialogContent className="max-w-3xl w-full max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Plus className="size-5 text-primary" /> New Invoice
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <div className="col-span-2 md:col-span-1">
               <Label className="text-xs font-semibold">Customer *</Label>
@@ -363,14 +363,14 @@ function DocViewerDialog({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Icon className={`size-5 ${color.split(" ")[0]}`}/>
             {doc.name}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           <div className={`rounded-xl p-6 flex flex-col items-center gap-4 ${color.split(" ").slice(1).join(" ")} border border-border`}>
             <div className={`size-16 rounded-full flex items-center justify-center ${color.split(" ")[0]} bg-white/60 dark:bg-black/20`}>
               <Icon className="size-8"/>
@@ -492,7 +492,7 @@ function InvoiceDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <FileText className="size-5 text-primary" />
@@ -503,7 +503,7 @@ function InvoiceDetailDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
             {([
               ["Customer", inv.customerName],
@@ -553,36 +553,36 @@ function InvoiceDetailDialog({
 
           {/* Documents Section */}
           <InvoiceDocumentsSection inv={inv} />
+        </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t">
-            {inv.status === "draft" && (
-              <Button
-                size="sm"
-                className="gap-1.5"
-                disabled={sending}
-                onClick={async () => {
-                  setSending(true);
-                  await onMarkSent(inv.id);
-                  setSending(false);
-                  onClose();
-                }}
-              >
-                <Send className="size-3.5" /> {sending ? "Sending…" : "Mark as Sent"}
-              </Button>
-            )}
-            {(inv.status === "sent" || inv.status === "overdue") && (
-              <Button
-                size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 gap-1.5"
-                onClick={() => { onOpenPaid(inv); onClose(); }}
-              >
-                <CheckCircle2 className="size-3.5" /> Record Payment
-              </Button>
-            )}
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <Download className="size-3.5" /> Download PDF
+        <div className="flex flex-wrap justify-end gap-2 pt-3 border-t">
+          {inv.status === "draft" && (
+            <Button
+              size="sm"
+              className="gap-1.5"
+              disabled={sending}
+              onClick={async () => {
+                setSending(true);
+                await onMarkSent(inv.id);
+                setSending(false);
+                onClose();
+              }}
+            >
+              <Send className="size-3.5" /> {sending ? "Sending…" : "Mark as Sent"}
             </Button>
-          </div>
+          )}
+          {(inv.status === "sent" || inv.status === "overdue") && (
+            <Button
+              size="sm"
+              className="bg-emerald-600 hover:bg-emerald-700 gap-1.5"
+              onClick={() => { onOpenPaid(inv); onClose(); }}
+            >
+              <CheckCircle2 className="size-3.5" /> Record Payment
+            </Button>
+          )}
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <Download className="size-3.5" /> Download PDF
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

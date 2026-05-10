@@ -1266,14 +1266,14 @@ export function JobDetailPage() {
 
       {/* ── Document Viewer ── */}
       <Dialog open={viewDocOpen} onOpenChange={setViewDocOpen}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {viewingDoc?.type==="photo" ? <Image className="size-5 text-blue-500"/> : <FileText className="size-5 text-red-500"/>}
               {viewingDoc?.name}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="flex-1 overflow-y-auto space-y-4">
             <div className="border rounded-lg bg-muted/30 overflow-hidden">
               {viewingDoc?.type === "photo"
                 ? <div className="aspect-[4/3] flex items-center justify-center bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/20"><div className="text-center"><Image className="size-16 mx-auto text-blue-400 mb-3"/><p className="text-sm font-medium text-blue-700 dark:text-blue-300">{viewingDoc?.name}</p></div></div>
@@ -1284,10 +1284,10 @@ export function JobDetailPage() {
               <div className="bg-muted/50 rounded-lg p-3"><div className="text-muted-foreground mb-0.5">Date</div><div className="font-semibold">{viewingDoc?.uploadedAt}</div></div>
               <div className="bg-muted/50 rounded-lg p-3"><div className="text-muted-foreground mb-0.5">Size</div><div className="font-semibold">{viewingDoc?.size}</div></div>
             </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" className="gap-1.5 text-xs" onClick={() => setViewDocOpen(false)}><X className="size-3"/> Close</Button>
-              <Button className="gap-1.5 text-xs"><Download className="size-3"/> Download</Button>
-            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <Button variant="outline" className="gap-1.5 text-xs" onClick={() => setViewDocOpen(false)}><X className="size-3"/> Close</Button>
+            <Button className="gap-1.5 text-xs"><Download className="size-3"/> Download</Button>
           </div>
         </DialogContent>
       </Dialog>
