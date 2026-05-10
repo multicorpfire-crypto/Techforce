@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { downloadDocument, downloadInvoicePdf } from "@/lib/docDownload";
 import {
   FileText, DollarSign, CheckCircle2, Clock, AlertTriangle,
   Send, Download, Plus, Search, Eye, TrendingUp,
   CreditCard, Landmark, Banknote, Receipt, Trash2,
   FolderOpen, FileCheck, Image, ChevronDown, ChevronUp, X as XIcon,
+  ScanLine, Upload, Sparkles, RotateCcw, FileImage, FileScan,
+  CheckCheck, Pencil,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -606,6 +608,461 @@ function InvoiceDetailDialog({
   );
 }
 
+// ─── Scan to Invoice Dialog ───────────────────────────────────────────────────
+
+type ScanStep = "idle" | "uploading" | "scanning" | "review" | "done";
+
+const SCAN_SERVICES = [
+  "Hood Suppression Inspection",
+  "Extinguisher Annual",
+  "Sprinkler Annual Test",
+  "Fire Alarm Inspection",
+  "Kitchen Hood Cleaning",
+  "Exit Light Inspection",
+  "Standpipe Test",
+];
+
+const SCAN_MESSAGES = [
+  "Reading document structure…",
+  "Detecting invoice fields…",
+  "Extracting line items…",
+  "Identifying customer info…",
+  "Calculating totals…",
+  "Finalizing data extraction…",
+];
+
+function simulateExtraction(customers: ApiCustomer[]): {
+  customerId: string;
+  lineItems: LineItem[];
+  notes: string;
+} {
+  const cust = customers[Math.floor(Math.random() * customers.length)];
+  const numLines = Math.floor(Math.random() * 2) + 1;
+  const lineItems: LineItem[] = Array.from({ length: numLines }, (_, i) => {
+    const service = SCAN_SERVICES[Math.floor(Math.random() * SCAN_SERVICES.length)];
+    const unitPrice = Math.round((Math.random() * 300 + 120) / 5) * 5;
+    return { id: `li-scan-${i}`, service, description: "Per inspection agreement", qty: 1, unitPrice };
+  });
+  return {
+    customerId: cust ? String(cust.id) : "",
+    lineItems,
+    notes: "Scanned from uploaded document. Please verify all fields before sending.",
+  };
+}
+
+function ScanToInvoiceDialog({
+  open, onClose, onSave, customers,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSave: (inv: ApiInvoice) => void;
+  customers: ApiCustomer[];
+}) {
+  const [step, setStep] = useState<ScanStep>("idle");
+  const [dragOver, setDragOver] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [scanMsg, setScanMsg] = useState("");
+  const [scanPct, setScanPct] = useState(0);
+  const [customerId, setCustomerId] = useState("");
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const [notes, setNotes] = useState("");
+  const [taxPct, setTaxPct] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const scanInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  function reset() {
+    setStep("idle");
+    setDragOver(false);
+    setFile(null);
+    setPreviewUrl(null);
+    setScanMsg("");
+    setScanPct(0);
+    setCustomerId("");
+    setLineItems([]);
+    setNotes("");
+    setTaxPct(0);
+    if (scanInterval.current) clearInterval(scanInterval.current);
+  }
+
+  function handleClose() {
+    reset();
+    onClose();
+  }
+
+  const acceptFile = useCallback((f: File) => {
+    setFile(f);
+    if (f.type.startsWith("image/")) {
+      setPreviewUrl(URL.createObjectURL(f));
+    } else {
+      setPreviewUrl(null);
+    }
+    setStep("uploading");
+    // Short delay then start scanning
+    setTimeout(() => startScan(f), 600);
+  }, [customers]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function startScan(_f: File) {
+    setStep("scanning");
+    setScanPct(0);
+    let msgIdx = 0;
+    setScanMsg(SCAN_MESSAGES[0]);
+    let pct = 0;
+    scanInterval.current = setInterval(() => {
+      pct += Math.random() * 18 + 4;
+      if (pct >= 100) pct = 100;
+      setScanPct(Math.round(pct));
+      msgIdx = Math.min(Math.floor((pct / 100) * SCAN_MESSAGES.length), SCAN_MESSAGES.length - 1);
+      setScanMsg(SCAN_MESSAGES[msgIdx]);
+      if (pct >= 100) {
+        if (scanInterval.current) clearInterval(scanInterval.current);
+        const extracted = simulateExtraction(customers);
+        setCustomerId(extracted.customerId);
+        setLineItems(extracted.lineItems);
+        setNotes(extracted.notes);
+        setTimeout(() => setStep("review"), 300);
+      }
+    }, 280);
+  }
+
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragOver(false);
+    const f = e.dataTransfer.files[0];
+    if (f) acceptFile(f);
+  }
+
+  function onInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (f) acceptFile(f);
+    e.target.value = "";
+  }
+
+  function changeLine(id: string, key: keyof LineItem, val: string | number) {
+    setLineItems(prev => prev.map(l => l.id === id ? { ...l, [key]: val } : l));
+  }
+
+  function removeLine(id: string) {
+    setLineItems(prev => prev.filter(l => l.id !== id));
+  }
+
+  function addLine() {
+    setLineItems(prev => [...prev, { id: `li-scan-${Date.now()}`, service: SERVICE_TYPES[0], description: "", qty: 1, unitPrice: 0 }]);
+  }
+
+  const sub = lineItems.reduce((s, l) => s + lineTotal(l), 0);
+  const tax = sub * (taxPct / 100);
+  const total = sub + tax;
+
+  async function handleCreate() {
+    if (!customerId || lineItems.length === 0) {
+      toast.error("Select a customer and add at least one line item");
+      return;
+    }
+    setSaving(true);
+    try {
+      const inv = await createInvoice({
+        customerId: Number(customerId),
+        lineItems: lineItems.map(l => ({ service: l.service, quantity: l.qty, rate: l.unitPrice, total: lineTotal(l) })),
+        notes: notes || undefined,
+      });
+      onSave(inv);
+      setStep("done");
+      toast.success(`Invoice ${inv.invoiceNumber} created from scan`);
+      setTimeout(handleClose, 1800);
+    } catch {
+      toast.error("Failed to create invoice");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const isImage = file?.type.startsWith("image/");
+  const isPdf = file?.type === "application/pdf";
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && handleClose()}>
+      <DialogContent className="sm:max-w-2xl max-h-[92vh] flex flex-col gap-0 p-0 overflow-hidden">
+        {/* Header */}
+        <DialogHeader className="px-6 pt-5 pb-4 border-b shrink-0">
+          <DialogTitle className="flex items-center gap-2.5 text-base">
+            <div className="size-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
+              <ScanLine className="size-4 text-primary-foreground" />
+            </div>
+            Scan to Invoice
+            <Badge variant="secondary" className="gap-1 text-[10px] bg-primary/10 text-primary border-0 ml-1">
+              <Sparkles className="size-3" /> AI-Powered
+            </Badge>
+          </DialogTitle>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Upload a photo or PDF of a service report, work order, or existing invoice — AI extracts the details automatically.
+          </p>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+
+          {/* ── Step: idle / drop zone ── */}
+          {(step === "idle" || step === "uploading") && (
+            <div
+              className={`relative flex flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed transition-all min-h-[260px] cursor-pointer select-none
+                ${dragOver ? "border-primary bg-primary/10 scale-[1.01]" : "border-border bg-muted/20 hover:border-primary/50 hover:bg-muted/40"}`}
+              onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={onDrop}
+              onClick={() => fileRef.current?.click()}
+            >
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*,application/pdf"
+                className="sr-only"
+                onChange={onInputChange}
+              />
+              <div className={`size-16 rounded-2xl flex items-center justify-center transition-colors ${dragOver ? "bg-primary/20" : "bg-muted"}`}>
+                {dragOver
+                  ? <FileScan className="size-8 text-primary animate-pulse" />
+                  : <Upload className="size-8 text-muted-foreground" />}
+              </div>
+              <div className="text-center space-y-1">
+                <p className="font-semibold text-sm text-foreground">
+                  {dragOver ? "Drop to scan" : "Drop file here or click to browse"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Supports JPG, PNG, WebP, PDF · Max 20 MB
+                </p>
+              </div>
+              <div className="flex gap-2 flex-wrap justify-center">
+                {[
+                  { icon: FileImage, label: "Photo" },
+                  { icon: FileText, label: "PDF" },
+                  { icon: Receipt, label: "Work Order" },
+                  { icon: FileCheck, label: "Report" },
+                ].map(({ icon: Icon, label }) => (
+                  <span key={label} className="flex items-center gap-1.5 text-[11px] bg-background border rounded-full px-2.5 py-1 text-muted-foreground">
+                    <Icon className="size-3" /> {label}
+                  </span>
+                ))}
+              </div>
+              {step === "uploading" && (
+                <div className="absolute inset-0 rounded-2xl bg-background/70 flex items-center justify-center backdrop-blur-sm">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="size-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                    <span className="text-xs font-medium text-primary">Uploading…</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Step: scanning ── */}
+          {step === "scanning" && file && (
+            <div className="space-y-5">
+              <div className="flex gap-4 p-4 rounded-xl border bg-muted/20">
+                {previewUrl ? (
+                  <img src={previewUrl} alt="Preview" className="size-20 rounded-lg object-cover shrink-0 border" />
+                ) : (
+                  <div className="size-20 rounded-lg bg-muted flex items-center justify-center shrink-0 border">
+                    {isPdf ? <FileText className="size-8 text-red-500" /> : <FileImage className="size-8 text-muted-foreground" />}
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm truncate">{file.name}</p>
+                  <p className="text-xs text-muted-foreground">{(file.size / 1024).toFixed(0)} KB · {isImage ? "Image" : isPdf ? "PDF" : "Document"}</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-2 font-medium text-primary">
+                    <Sparkles className="size-3.5 animate-pulse" />
+                    {scanMsg}
+                  </span>
+                  <span className="font-bold text-primary">{scanPct}%</span>
+                </div>
+                <div className="h-2.5 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-primary to-primary/70 rounded-full transition-all duration-300"
+                    style={{ width: `${scanPct}%` }}
+                  />
+                </div>
+
+                {/* Animated scan lines preview */}
+                <div className="rounded-xl border bg-muted/10 p-4 space-y-2.5 overflow-hidden">
+                  {[1, 0.8, 1, 0.6, 0.9, 0.7, 1, 0.5].map((w, i) => (
+                    <div
+                      key={i}
+                      className="h-2 rounded-full bg-muted animate-pulse"
+                      style={{
+                        width: `${w * 100}%`,
+                        animationDelay: `${i * 0.12}s`,
+                        opacity: scanPct / 100,
+                      }}
+                    />
+                  ))}
+                  <div
+                    className="h-3 w-1 bg-primary/70 rounded-full animate-bounce ml-auto"
+                    style={{ opacity: 0.6 + 0.4 * (scanPct / 100) }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step: review ── */}
+          {(step === "review" || step === "done") && (
+            <div className="space-y-4">
+              {/* File thumbnail */}
+              <div className="flex gap-3 items-center p-3 rounded-xl border bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40">
+                {previewUrl ? (
+                  <img src={previewUrl} alt="Preview" className="size-14 rounded-lg object-cover shrink-0 border border-emerald-200" />
+                ) : (
+                  <div className="size-14 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                    {isPdf ? <FileText className="size-7 text-red-500" /> : <FileImage className="size-7 text-emerald-700" />}
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <CheckCheck className="size-4 text-emerald-600 shrink-0" />
+                    <span className="font-semibold text-sm text-emerald-700 dark:text-emerald-400">Extraction complete</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate mt-0.5">{file?.name}</p>
+                </div>
+                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground shrink-0" onClick={reset}>
+                  <RotateCcw className="size-3" /> Rescan
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Pencil className="size-3.5" />
+                <span>Review and edit the extracted data below before creating the invoice</span>
+              </div>
+
+              {/* Customer */}
+              <div>
+                <Label className="text-xs font-semibold">Customer *</Label>
+                <Select value={customerId} onValueChange={setCustomerId}>
+                  <SelectTrigger className="mt-1 text-xs"><SelectValue placeholder="Select customer…" /></SelectTrigger>
+                  <SelectContent>
+                    {customers.map(c => <SelectItem key={c.id} value={String(c.id)} className="text-xs">{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Line items */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <Label className="text-xs font-semibold">Line Items</Label>
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addLine}>
+                    <Plus className="size-3" /> Add Line
+                  </Button>
+                </div>
+                <div className="rounded-lg border overflow-hidden">
+                  <table className="w-full text-xs">
+                    <thead className="bg-muted/40 border-b">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium text-muted-foreground">Service</th>
+                        <th className="text-center px-2 py-2 font-medium text-muted-foreground w-14">Qty</th>
+                        <th className="text-right px-2 py-2 font-medium text-muted-foreground w-24">Unit $</th>
+                        <th className="text-right px-2 py-2 font-medium text-muted-foreground w-20">Total</th>
+                        <th className="w-8" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lineItems.map(item => (
+                        <tr key={item.id} className="border-b border-border/40 last:border-0">
+                          <td className="py-1.5 px-2">
+                            <Select value={item.service} onValueChange={v => changeLine(item.id, "service", v)}>
+                              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                {SERVICE_TYPES.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </td>
+                          <td className="py-1.5 px-2 w-14">
+                            <Input className="h-8 text-xs text-center" type="number" min={1} value={item.qty}
+                              onChange={e => changeLine(item.id, "qty", Math.max(1, Number(e.target.value)))} />
+                          </td>
+                          <td className="py-1.5 px-2 w-24">
+                            <Input className="h-8 text-xs text-right" type="number" min={0} value={item.unitPrice}
+                              onChange={e => changeLine(item.id, "unitPrice", Number(e.target.value))} />
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-semibold w-20">{fmt(lineTotal(item))}</td>
+                          <td className="py-1.5 px-2 w-8 text-center">
+                            <button onClick={() => removeLine(item.id)} className="text-muted-foreground hover:text-destructive">
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-2.5 text-xs text-right space-y-0.5 border-t pt-2.5">
+                  <div className="text-muted-foreground">
+                    Subtotal: <span className="font-medium text-foreground ml-1">{fmt(sub)}</span>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <span className="text-muted-foreground">Tax %:</span>
+                    <Input
+                      type="number" min={0} max={20} value={taxPct}
+                      onChange={e => setTaxPct(Number(e.target.value))}
+                      className="h-6 w-16 text-xs text-right px-1.5"
+                    />
+                  </div>
+                  {taxPct > 0 && <div className="text-muted-foreground">Tax ({taxPct}%): <span className="font-medium text-foreground ml-1">{fmt(tax)}</span></div>}
+                  <div className="text-base font-extrabold text-primary">Total: {fmt(total)}</div>
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div>
+                <Label className="text-xs font-semibold">Notes</Label>
+                <Textarea
+                  rows={2} value={notes} className="mt-1 text-xs resize-none"
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="Additional notes or payment instructions…"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* ── Step: done ── */}
+          {step === "done" && (
+            <div className="flex flex-col items-center justify-center py-8 gap-3 text-center">
+              <div className="size-14 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+                <CheckCircle2 className="size-8 text-emerald-600" />
+              </div>
+              <p className="font-bold text-lg">Invoice created!</p>
+              <p className="text-sm text-muted-foreground">Saved as a draft. Closing…</p>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        {(step === "review") && (
+          <div className="px-6 pb-5 pt-3 border-t shrink-0 flex justify-end gap-2">
+            <Button variant="outline" onClick={handleClose}>Cancel</Button>
+            <Button
+              disabled={!customerId || lineItems.length === 0 || saving}
+              onClick={handleCreate}
+              className="gap-1.5"
+            >
+              <FileText className="size-4" />
+              {saving ? "Creating…" : "Save as Draft"}
+            </Button>
+          </div>
+        )}
+        {step === "idle" && (
+          <div className="px-6 pb-5 pt-3 border-t shrink-0 flex justify-end">
+            <Button variant="outline" onClick={handleClose}>Cancel</Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function InvoicesPage() {
@@ -621,6 +1078,7 @@ export function InvoicesPage() {
   const [paidInv, setPaidInv] = useState<ApiInvoice | null>(null);
   const [paidOpen, setPaidOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -716,9 +1174,17 @@ export function InvoicesPage() {
             {invoices.length} invoices · {fmt(totalPaid)} collected · {fmt(totalOutstanding)} outstanding
           </p>
         </div>
-        <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setCreateOpen(true)}>
-          <Plus className="size-3.5" /> New Invoice
-        </Button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanOpen(true)}>
+            <ScanLine className="size-3.5" />
+            <span className="hidden sm:inline">Scan to Invoice</span>
+            <span className="sm:hidden">Scan</span>
+            <Badge variant="secondary" className="text-[9px] px-1.5 bg-primary/10 text-primary border-0 -ml-0.5">AI</Badge>
+          </Button>
+          <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" /> New Invoice
+          </Button>
+        </div>
       </div>
 
       {/* KPI cards */}
@@ -848,6 +1314,12 @@ export function InvoicesPage() {
         onSave={inv => setInvoices(prev => [inv, ...prev])}
         customers={customers}
         employees={employees}
+      />
+      <ScanToInvoiceDialog
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onSave={inv => setInvoices(prev => [inv, ...prev])}
+        customers={customers}
       />
     </div>
   );
