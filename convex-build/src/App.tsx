@@ -18,6 +18,7 @@ import { AppointmentsPage } from "./pages/AppointmentsPage";
 import { RecurringSchedulesPage } from "./pages/RecurringSchedulesPage";
 import { DataManagementPage } from "./pages/DataManagementPage";
 import { ProfitabilityPage } from "./pages/ProfitabilityPage";
+import { MessagingPage } from "./pages/MessagingPage";
 
 function ManagerOnly({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -54,6 +55,7 @@ function AppRoutes() {
         <Route path="/recurring" element={<ManagerOnly><RecurringSchedulesPage /></ManagerOnly>} />
         <Route path="/profitability" element={<ManagerOnly><ProfitabilityPage /></ManagerOnly>} />
         <Route path="/data-management" element={<ManagerOnly><DataManagementPage /></ManagerOnly>} />
+        <Route path="/messages" element={<MessagingPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
