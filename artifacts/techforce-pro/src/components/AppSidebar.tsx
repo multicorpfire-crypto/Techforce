@@ -58,6 +58,7 @@ import {
 const managerMainNav = [
   { href: "/dashboard",  label: "Dashboard",           icon: LayoutDashboard },
   { href: "/schedule",   label: "Schedule",             icon: CalendarDays },
+  { href: "/calendar",   label: "Job Calendar",         icon: CalendarDays },
   { href: "/estimates",  label: "Estimates & Quotes",   icon: FileCheck },
   { href: "/jobs",       label: "Jobs",                 icon: Briefcase },
   { href: "/open-jobs",  label: "Open Jobs & AI",       icon: Zap },
@@ -94,6 +95,8 @@ const managerCommsNav = [
 const supervisorNav = [
   { href: "/supervisor",    label: "Dashboard",        icon: LayoutDashboard },
   { href: "/schedule",      label: "Schedule",         icon: CalendarDays },
+  { href: "/calendar",      label: "Job Calendar",     icon: CalendarDays },
+  { href: "/profitability", label: "P&L Engine",       icon: TrendingUp },
   { href: "/supervisor",    label: "Supervisor Portal",icon: Shield },
   { href: "/jobs",          label: "Jobs",             icon: Briefcase },
   { href: "/licenses",      label: "Licenses",         icon: FileBadge },

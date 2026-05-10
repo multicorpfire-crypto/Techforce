@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { allCustomerJobs, todayJobs, previousYearJobs, customers, serviceCategoryColors } from "@/lib/mockData";
 import type { JobDocument, PreviousYearJob } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
-import { getEmployees, initials as apiInitials, roleLabel as apiRoleLabel, type ApiEmployee } from "@/lib/api";
+import { getEmployees, createInvoice, initials as apiInitials, roleLabel as apiRoleLabel, type ApiEmployee } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -462,6 +462,11 @@ export function JobDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [jobEdits, setJobEdits] = useState<JobEditFields>(() => id ? (loadJobEdits()[id] ?? {}) : {});
 
+  // ── Create Invoice (manager, completed jobs) ──
+  const [invoiceOpen,   setInvoiceOpen]   = useState(false);
+  const [invoiceSaving, setInvoiceSaving] = useState(false);
+  const [invoiceDone,   setInvoiceDone]   = useState(false);
+
   function handleSaveEdit(fields: JobEditFields) {
     if (!id) return;
     const withMeta = { ...fields, editedAt: new Date().toISOString(), editedBy: user?.name ?? "Manager" };
@@ -645,11 +650,26 @@ export function JobDetailPage() {
           <ArrowLeft className="size-4"/> Back
         </Button>
         <h2 className="text-sm font-semibold truncate max-w-[55%] text-center">{effectiveJob.client ?? job.client}</h2>
-        {isManager
-          ? <Button variant="ghost" size="sm" className="text-primary text-xs gap-1" onClick={() => setEditOpen(true)}>
-              <Edit3 className="size-3.5"/> Edit
+        <div className="flex items-center gap-1">
+          {isManager && status === "completed" && !invoiceDone && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-emerald-600 text-xs gap-1"
+              onClick={() => setInvoiceOpen(true)}
+            >
+              <FileText className="size-3.5"/> Invoice
             </Button>
-          : <div className="w-12"/>}
+          )}
+          {isManager && status === "completed" && invoiceDone && (
+            <span className="text-[10px] text-emerald-600 font-medium">✓ Invoiced</span>
+          )}
+          {isManager
+            ? <Button variant="ghost" size="sm" className="text-primary text-xs gap-1" onClick={() => setEditOpen(true)}>
+                <Edit3 className="size-3.5"/> Edit
+              </Button>
+            : <div className="w-12"/>}
+        </div>
       </div>
 
       {/* ── Status hero ── */}
@@ -1103,6 +1123,74 @@ export function JobDetailPage() {
           onClose={() => setEditOpen(false)}
           onSave={handleSaveEdit}
         />
+      )}
+
+      {/* ── Create Invoice Dialog (manager, completed jobs) ── */}
+      {isManager && (
+        <Dialog open={invoiceOpen} onOpenChange={o => !o && setInvoiceOpen(false)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileText className="size-5 text-emerald-600"/> Create Invoice
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-1">
+              <p className="text-xs text-muted-foreground">
+                Generate a draft invoice for this completed job. You can edit line items on the Invoices page.
+              </p>
+              <div className="rounded-lg bg-muted/50 p-3 space-y-1.5 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Customer</span>
+                  <span className="font-medium">{job.client}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Service</span>
+                  <span className="font-medium">{effectiveJob.type}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Date</span>
+                  <span className="font-medium">{new Date(effectiveJob.scheduledDate).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</span>
+                </div>
+                <div className="flex justify-between border-t pt-1.5 mt-1.5">
+                  <span className="font-semibold">Amount</span>
+                  <span className="font-bold text-emerald-600">${(effectiveJob.revenue ?? job.revenue).toLocaleString()}</span>
+                </div>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button variant="outline" className="flex-1" onClick={() => setInvoiceOpen(false)}>Cancel</Button>
+                <Button
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
+                  disabled={invoiceSaving}
+                  onClick={async () => {
+                    setInvoiceSaving(true);
+                    try {
+                      await createInvoice({
+                        customerId:  job.customerId ?? 1,
+                        jobId:       null,
+                        lineItems: [{
+                          service:  effectiveJob.type ?? "Fire Inspection",
+                          quantity: 1,
+                          rate:     effectiveJob.revenue ?? job.revenue ?? 0,
+                          total:    effectiveJob.revenue ?? job.revenue ?? 0,
+                        }],
+                        totalAmount: effectiveJob.revenue ?? job.revenue ?? 0,
+                        status: "draft",
+                      });
+                      setInvoiceDone(true);
+                      setInvoiceOpen(false);
+                    } catch {
+                      // silently ignore — invoice page has full error handling
+                    } finally {
+                      setInvoiceSaving(false);
+                    }
+                  }}
+                >
+                  {invoiceSaving ? "Creating…" : "Create Draft Invoice"}
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* ── Status Picker ── */}

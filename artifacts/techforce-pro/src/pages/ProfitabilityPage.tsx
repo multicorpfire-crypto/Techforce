@@ -10,7 +10,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { getEmployees, type ApiEmployee } from "@/lib/api";
+import { getEmployees, getJobs, updateEmployee, type ApiEmployee, type ApiJob } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
@@ -95,6 +96,7 @@ function getDayCell(type: string) {
 
 function WeeklyTable({
   techRates, onRateChange, params, hourly, empSchedules, salaryData,
+  canEditShopDays, onShopDayChange, shopDaysData, initialDayRevOverrides,
 }: {
   techRates: Record<string, number>;
   onRateChange: (id: string, rate: number) => void;
@@ -102,6 +104,10 @@ function WeeklyTable({
   hourly: boolean;
   empSchedules: WeekSchedule[];
   salaryData: Array<{ id: string; salary: number }>;
+  canEditShopDays?: boolean;
+  onShopDayChange?: (techId: string, used: number) => void;
+  shopDaysData?: Record<string, { used: number; allowed: number }>;
+  initialDayRevOverrides?: Record<string, Record<number, number>>;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
@@ -111,6 +117,30 @@ function WeeklyTable({
   const [dayRevOverrides, setDayRevOverrides] = useState<Record<string, Record<number, number>>>({});
   const [editingCell, setEditingCell] = useState<{ techId: string; dayIdx: number } | null>(null);
   const [cellEditVal, setCellEditVal] = useState("");
+
+  // Shop days editing state
+  const [editingShopId, setEditingShopId] = useState<string | null>(null);
+  const [shopEditVal,   setShopEditVal]   = useState("");
+
+  // Pre-populate overrides with actual job revenue data when it arrives
+  const [overridesSeeded, setOverridesSeeded] = useState(false);
+  if (initialDayRevOverrides && !overridesSeeded && Object.keys(initialDayRevOverrides).length > 0) {
+    setDayRevOverrides(initialDayRevOverrides);
+    setOverridesSeeded(true);
+  }
+
+  function startShopEdit(techId: string, currentUsed: number) {
+    setEditingShopId(techId);
+    setShopEditVal(String(currentUsed));
+  }
+
+  function commitShopEdit(techId: string) {
+    const v = Number(shopEditVal);
+    if (!isNaN(v) && v >= 0 && onShopDayChange) {
+      onShopDayChange(techId, v);
+    }
+    setEditingShopId(null);
+  }
 
   function getDayRev(techId: string, dayIdx: number) {
     return dayRevOverrides[techId]?.[dayIdx] ?? (techRates[techId] ?? 0);
@@ -177,6 +207,9 @@ function WeeklyTable({
                 <th key={d} className="text-center px-2 py-3 font-medium text-muted-foreground text-sm">{d}</th>
               ))}
               <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Bill Rate</th>
+              {canEditShopDays && (
+                <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Shop Days</th>
+              )}
               <th className="text-right px-4 py-3 font-medium text-muted-foreground text-sm">Week Total</th>
             </tr>
           </thead>
@@ -276,6 +309,49 @@ function WeeklyTable({
                     )}
                   </td>
 
+                  {/* Shop Days column */}
+                  {canEditShopDays && (() => {
+                    const sd   = shopDaysData?.[emp.techId];
+                    const used    = sd?.used    ?? emp.shopDaysThisWeek;
+                    const allowed = sd?.allowed ?? 0;
+                    return (
+                      <td className="px-3 py-3 text-center">
+                        {editingShopId === emp.techId ? (
+                          <div className="flex items-center gap-1 justify-center">
+                            <Input
+                              className="h-8 w-16 text-sm px-1 text-center"
+                              value={shopEditVal}
+                              onChange={e => setShopEditVal(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === "Enter") commitShopEdit(emp.techId);
+                                if (e.key === "Escape") setEditingShopId(null);
+                              }}
+                              autoFocus
+                              type="number"
+                              min="0"
+                            />
+                            <button onClick={() => commitShopEdit(emp.techId)} className="text-emerald-600 hover:text-emerald-700">
+                              <Check className="size-4"/>
+                            </button>
+                            <button onClick={() => setEditingShopId(null)} className="text-muted-foreground hover:text-red-500">
+                              <X className="size-4"/>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => startShopEdit(emp.techId, used)}
+                            className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors bg-muted/50 hover:bg-primary/10 hover:text-primary"
+                          >
+                            <span className={used >= allowed && allowed > 0 ? "text-red-500" : "text-foreground"}>
+                              {used}/{allowed}
+                            </span>
+                            <Edit3 className="size-3 opacity-0 group-hover:opacity-100 text-primary"/>
+                          </button>
+                        )}
+                      </td>
+                    );
+                  })()}
+
                   <td className="px-4 py-3 text-right">
                     <span className="font-semibold text-base text-foreground">{fmt(weekTotal)}</span>
                     {emp.shopDaysThisWeek > 0 && (
@@ -309,6 +385,7 @@ function WeeklyTable({
                 );
               })}
               <td className="px-3 py-3" />
+              {canEditShopDays && <td className="px-3 py-3" />}
               <td className="px-4 py-3 text-right text-foreground text-base">{fmt(totalWeekRev)}</td>
             </tr>
           </tbody>
@@ -434,16 +511,24 @@ const DEFAULT_PARAMS: BurdenParams = {
 };
 
 export function ProfitabilityPage() {
+  const { user } = useAuth();
+  const canEditShopDays = user?.role === "manager" || user?.role === "supervisor";
+
   const [period, setPeriod]   = useState<Period>("monthly");
   const [hourly, setHourly]   = useState(false);
   const [params, setParams]   = useState<BurdenParams>(DEFAULT_PARAMS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
-  const [techRates, setTechRates] = useState<Record<string, number>>({});
+  const [apiJobs,      setApiJobs]      = useState<ApiJob[]>([]);
+  const [techRates,    setTechRates]    = useState<Record<string, number>>({});
 
   useEffect(() => {
-    getEmployees().then(emps => {
+    Promise.all([
+      getEmployees(),
+      getJobs(),
+    ]).then(([emps, jobs]) => {
       setApiEmployees(emps);
+      setApiJobs(jobs);
       setTechRates(prev =>
         Object.keys(prev).length > 0
           ? prev
@@ -452,8 +537,45 @@ export function ProfitabilityPage() {
     }).catch(() => {});
   }, []);
 
+  // Compute actual revenue from jobs scheduled in the current week (Mon–Fri)
+  const weekActualRevByEmp = useMemo(() => {
+    const now   = new Date();
+    const dow   = now.getDay(); // 0=Sun, 1=Mon…
+    const mDiff = dow === 0 ? -6 : 1 - dow;
+    const mon   = new Date(now); mon.setDate(now.getDate() + mDiff); mon.setHours(0,0,0,0);
+    const fri   = new Date(mon); fri.setDate(mon.getDate() + 4); fri.setHours(23,59,59,999);
+    const byDay: Record<string, Record<number, number>> = {};
+    apiJobs.forEach(j => {
+      if (!j.scheduledDate || j.employeeId == null) return;
+      const d = new Date(j.scheduledDate + "T12:00:00");
+      if (d < mon || d > fri) return;
+      const empKey = String(j.employeeId);
+      const dayIdx = Math.min(Math.max((d.getDay() + 6) % 7, 0), 4); // Mon=0…Fri=4
+      if (!byDay[empKey]) byDay[empKey] = {};
+      byDay[empKey][dayIdx] = (byDay[empKey][dayIdx] ?? 0) + j.revenue;
+    });
+    return byDay;
+  }, [apiJobs]);
+
+  // Total actual weekly revenue across all employees
+  const actualWeekRevenue = useMemo(() =>
+    Object.values(weekActualRevByEmp).reduce((s, days) =>
+      s + Object.values(days).reduce((a, b) => a + b, 0), 0),
+    [weekActualRevByEmp]
+  );
+
   function handleRateChange(id: string, rate: number) {
     setTechRates(prev => ({ ...prev, [id]: rate }));
+  }
+
+  async function handleShopDayChange(techId: string, used: number) {
+    const id = Number(techId);
+    try {
+      await updateEmployee(id, { shopDaysUsedYtd: used });
+      setApiEmployees(prev => prev.map(e => e.id === id ? { ...e, shopDaysUsedYtd: used } : e));
+    } catch {
+      // silently fail — the table will revert on next data load
+    }
   }
 
   const techRows: TechRow[] = apiEmployees.map(e => ({
@@ -566,8 +688,27 @@ export function ProfitabilityPage() {
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: `${periodLabel} Revenue${hourly ? " (avg/hr)" : ""}`, value: hourly ? totals.revenue / (workDays(period, params) * params.hoursPerDay) : totals.revenue, icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-900/20" },
-          { label: `${periodLabel} Net Profit${hourly ? " (avg/hr)" : ""}`, value: hourly ? totals.netProfit / (workDays(period, params) * params.hoursPerDay) : totals.netProfit, icon: totals.netProfit >= 0 ? TrendingUp : TrendingDown, color: totals.netProfit >= 0 ? "text-emerald-600" : "text-red-500", bg: totals.netProfit >= 0 ? "bg-emerald-50 dark:bg-emerald-900/20" : "bg-red-50 dark:bg-red-900/20" },
+          {
+            label: period === "weekly" && actualWeekRevenue > 0 ? "Weekly Revenue (Actual)" : `${periodLabel} Revenue${hourly ? " (avg/hr)" : ""}`,
+            value: period === "weekly" && actualWeekRevenue > 0
+              ? (hourly ? actualWeekRevenue / (params.workDaysPerWeek * params.hoursPerDay) : actualWeekRevenue)
+              : (hourly ? totals.revenue / (workDays(period, params) * params.hoursPerDay) : totals.revenue),
+            icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-900/20",
+          },
+          {
+            label: `${periodLabel} Net Profit${hourly ? " (avg/hr)" : ""}`,
+            value: (() => {
+              if (period === "weekly" && actualWeekRevenue > 0) {
+                const wCosts = totals.salaryCost / (params.workDaysPerYear / params.workDaysPerWeek) + totals.fuelCost / (params.workDaysPerYear / params.workDaysPerWeek) + totals.toolsCost / (params.workDaysPerYear / params.workDaysPerWeek);
+                const net = actualWeekRevenue - wCosts;
+                return hourly ? net / (params.workDaysPerWeek * params.hoursPerDay) : net;
+              }
+              return hourly ? totals.netProfit / (workDays(period, params) * params.hoursPerDay) : totals.netProfit;
+            })(),
+            icon: totals.netProfit >= 0 ? TrendingUp : TrendingDown,
+            color: totals.netProfit >= 0 ? "text-emerald-600" : "text-red-500",
+            bg: totals.netProfit >= 0 ? "bg-emerald-50 dark:bg-emerald-900/20" : "bg-red-50 dark:bg-red-900/20",
+          },
           { label: `Fuel Cost${unitLabel}`, value: hourly ? totals.fuelCost / (workDays(period, params) * params.hoursPerDay) : totals.fuelCost, icon: Fuel, color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20" },
           { label: `Tools Cost${unitLabel}`, value: hourly ? totals.toolsCost / (workDays(period, params) * params.hoursPerDay) : totals.toolsCost, icon: Wrench, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20" },
         ].map(kpi => {
@@ -601,6 +742,10 @@ export function ProfitabilityPage() {
           hourly={hourly}
           empSchedules={empSchedules}
           salaryData={salaryData}
+          canEditShopDays={canEditShopDays}
+          onShopDayChange={handleShopDayChange}
+          shopDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.shopDaysUsedYtd, allowed: e.allowedShopDays }]))}
+          initialDayRevOverrides={weekActualRevByEmp}
         />
       )}
 

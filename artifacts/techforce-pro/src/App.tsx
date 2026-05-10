@@ -40,6 +40,7 @@ import {
   LicensesPage,
   ClockHistoryPage,
   EstimatesPage,
+  CalendarPage,
 } from "./pages";
 
 // Guard: supervisors cannot access financial/accounting pages
@@ -92,6 +93,7 @@ function App() {
               <Route path="/jobs/:id"  element={<JobDetailPage />} />
               <Route path="/open-jobs"       element={<OpenJobsPage />} />
               <Route path="/recurring-jobs" element={<RecurringJobsPage />} />
+              <Route path="/calendar"       element={<CalendarPage />} />
 
               {/* Management — financial pages restricted from supervisors */}
               <Route path="/employees"        element={<EmployeesPage />} />
@@ -104,7 +106,7 @@ function App() {
               {/* Financial — supervisors redirected to dashboard */}
               <Route path="/invoices"         element={<ManagerOnly><InvoicesPage /></ManagerOnly>} />
               <Route path="/shop-calculator"  element={<ManagerOnly><ShopDayCalculatorPage /></ManagerOnly>} />
-              <Route path="/profitability"    element={<ManagerOnly><ProfitabilityPage /></ManagerOnly>} />
+              <Route path="/profitability"    element={<ProfitabilityPage />} />
               <Route path="/reports"          element={<ManagerOnly><ReportsPage /></ManagerOnly>} />
               <Route path="/pricing"          element={<ManagerOnly><PricingPage /></ManagerOnly>} />
 
