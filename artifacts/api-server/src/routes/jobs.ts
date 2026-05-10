@@ -141,8 +141,12 @@ router.put("/jobs/:id", async (req, res) => {
   if (body.scheduledDate !== undefined) updates.scheduledDate = body.scheduledDate ? String(body.scheduledDate) : null;
   if (body.scheduledTime !== undefined) updates.scheduledTime = body.scheduledTime ?? null;
   if (body.notes !== undefined) updates.notes = body.notes ?? null;
+  if (body.nonComplianceReason !== undefined) updates.nonComplianceReason = body.nonComplianceReason ?? null;
   if (body.status !== undefined) {
     updates.status = body.status;
+    if (body.status === "non_compliant") {
+      updates.nonComplianceReason = body.nonComplianceReason ?? updates.nonComplianceReason ?? null;
+    }
     if (body.status === "completed" && existing.status !== "completed") {
       const effectiveRevenue = body.revenue !== undefined ? body.revenue : Number(existing.revenue);
       const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, existing.customerId));

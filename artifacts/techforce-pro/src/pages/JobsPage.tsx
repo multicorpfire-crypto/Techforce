@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowUpDown, Briefcase, Plus, Search, RefreshCw, Calendar, Users, Filter, Clock,
+  ArrowUpDown, Briefcase, Plus, Search, RefreshCw, Calendar, Users, Filter, Clock, ShieldX, Send,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -13,20 +13,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  getJobs, getReturnJobs, getRescheduleJobs, getCustomers, getEmployees, createJob,
+  getJobs, getReturnJobs, getRescheduleJobs, getCustomers, getEmployees, createJob, updateJob,
   serviceTypeLabel, jobStatusIcon, roleLabel, initials,
   type ApiJob, type ApiCustomer, type ApiEmployee,
 } from "@/lib/api";
+import { saveNCNotice } from "@/lib/nonCompliance";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getStatusBadge(status: string) {
-  if (status === "completed") return <Badge variant="default" className="bg-emerald-600 text-[10px]">✅ Done</Badge>;
+  if (status === "completed")   return <Badge variant="default" className="bg-emerald-600 text-[10px]">✅ Done</Badge>;
   if (status === "in-progress" || status === "in_progress") return <Badge variant="default" className="bg-blue-600 text-[10px]">🔧 Active</Badge>;
   if (status === "return" || status === "will_return") return <Badge variant="default" className="bg-amber-600 text-[10px]">🔄 Return</Badge>;
-  if (status === "reschedule") return <Badge variant="default" className="bg-primary text-[10px]">📅 Reschd</Badge>;
-  if (status === "emergency") return <Badge variant="destructive" className="text-[10px]">🚨 Emergency</Badge>;
+  if (status === "reschedule")  return <Badge variant="default" className="bg-primary text-[10px]">📅 Reschd</Badge>;
+  if (status === "emergency")   return <Badge variant="destructive" className="text-[10px]">🚨 Emergency</Badge>;
+  if (status === "non_compliant") return <Badge variant="destructive" className="text-[10px]">🚫 Non-Compliant</Badge>;
+  if (status === "cancelled")   return <Badge variant="secondary" className="text-[10px]">❌ Cancelled</Badge>;
   return <Badge variant="secondary" className="text-[10px]">⏳ Pending</Badge>;
 }
 
@@ -247,6 +251,7 @@ const SERVICE_TYPE_OPTIONS = [
 
 export function JobsPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [allJobs, setAllJobs] = useState<ApiJob[]>([]);
   const [returnJobs, setReturnJobs] = useState<ApiJob[]>([]);
@@ -259,6 +264,12 @@ export function JobsPage() {
   const [techFilter, setTechFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [createOpen, setCreateOpen] = useState(false);
+
+  // Non-compliance dialog
+  const [ncDialog, setNcDialog] = useState<{ open: boolean; job: ApiJob | null }>({ open: false, job: null });
+  const [ncReason, setNcReason] = useState("");
+  const [ncSendNotice, setNcSendNotice] = useState(true);
+  const [ncSaving, setNcSaving] = useState(false);
 
   // Create Job form state
   const [form, setForm] = useState({
@@ -279,6 +290,44 @@ export function JobsPage() {
 
   function setField(k: string, v: string) {
     setForm(prev => ({ ...prev, [k]: v }));
+  }
+
+  async function handleMarkNonCompliant() {
+    if (!ncDialog.job || !ncReason.trim()) return;
+    setNcSaving(true);
+    try {
+      const updated = await updateJob(ncDialog.job.id, {
+        status: "non_compliant",
+        nonComplianceReason: ncReason.trim(),
+      });
+      setAllJobs(prev => prev.map(j => j.id === updated.id ? updated : j));
+
+      if (ncSendNotice) {
+        const customer = customers.find(c => c.id === ncDialog.job!.customerId);
+        saveNCNotice({
+          jobId: ncDialog.job.id,
+          customerId: ncDialog.job.customerId,
+          location: customer?.name ?? ncDialog.job.customerName,
+          address: customer?.address ?? ncDialog.job.customerAddress,
+          serviceType: ncDialog.job.serviceType,
+          reason: ncReason.trim(),
+          sentBy: user?.name ?? "Staff",
+          sentByRole: user?.role === "manager" ? "Manager" : "Supervisor",
+          scheduledDate: ncDialog.job.scheduledDate,
+        });
+        toast.success("Job marked non-compliant and notice sent to customer");
+      } else {
+        toast.success("Job marked as non-compliant");
+      }
+
+      setNcDialog({ open: false, job: null });
+      setNcReason("");
+      setNcSendNotice(true);
+    } catch {
+      toast.error("Failed to update job");
+    } finally {
+      setNcSaving(false);
+    }
   }
 
   async function handleCreateJob() {
@@ -425,6 +474,60 @@ export function JobsPage() {
         </Dialog>
       </div>
 
+      {/* Non-Compliance Dialog */}
+      <Dialog open={ncDialog.open} onOpenChange={open => { if (!open) { setNcDialog({ open: false, job: null }); setNcReason(""); setNcSendNotice(true); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <ShieldX className="size-5" /> Mark Job Non-Compliant
+            </DialogTitle>
+          </DialogHeader>
+          {ncDialog.job && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm">
+                <div className="font-semibold">{ncDialog.job.customerName}</div>
+                <div className="text-xs text-muted-foreground">{serviceTypeLabel(ncDialog.job.serviceType)} · {ncDialog.job.scheduledDate ?? "No date"}</div>
+              </div>
+              <div>
+                <Label className="text-xs">Non-Compliance Reason *</Label>
+                <Textarea
+                  placeholder="Describe the violation or compliance issue…"
+                  rows={3}
+                  className="mt-1"
+                  value={ncReason}
+                  onChange={e => setNcReason(e.target.value)}
+                />
+              </div>
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="rounded border accent-primary size-4"
+                  checked={ncSendNotice}
+                  onChange={e => setNcSendNotice(e.target.checked)}
+                />
+                <span className="text-sm">
+                  Send notice to customer portal
+                  <span className="block text-xs text-muted-foreground">Customer will see this on their Non-Compliance page</span>
+                </span>
+              </label>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="outline" onClick={() => { setNcDialog({ open: false, job: null }); setNcReason(""); setNcSendNotice(true); }}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={handleMarkNonCompliant}
+                  disabled={ncSaving || !ncReason.trim()}
+                  className="gap-1.5"
+                >
+                  {ncSaving ? "Saving…" : (<><Send className="size-3.5" /> {ncSendNotice ? "Mark & Notify Customer" : "Mark Non-Compliant"}</>)}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Tabs defaultValue="all" className="space-y-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -478,6 +581,7 @@ export function JobsPage() {
                 <SelectItem value="return" className="text-xs">Return</SelectItem>
                 <SelectItem value="reschedule" className="text-xs">Reschedule</SelectItem>
                 <SelectItem value="emergency" className="text-xs">Emergency</SelectItem>
+                <SelectItem value="non_compliant" className="text-xs">Non-Compliant</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -502,13 +606,14 @@ export function JobsPage() {
                       <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Tech</th>
                       <th className="text-right py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Revenue</th>
                       <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Status</th>
+                      <th className="py-3 px-3 w-10"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredJobs.map(job => (
                       <tr
                         key={job.id}
-                        className="border-b border-muted/50 hover:bg-muted/20 transition-colors cursor-pointer"
+                        className={`border-b border-muted/50 hover:bg-muted/20 transition-colors cursor-pointer group ${job.status === "non_compliant" ? "bg-destructive/5" : ""}`}
                         onClick={() => navigate(`/jobs/${job.id}`)}
                       >
                         <td className="py-3 px-3 text-xs text-muted-foreground">{job.scheduledDate ?? "—"}</td>
@@ -516,15 +621,33 @@ export function JobsPage() {
                         <td className="py-3 px-3">
                           <div className="font-semibold text-xs text-primary">{job.customerName}</div>
                           <div className="text-[11px] text-muted-foreground">{serviceTypeLabel(job.serviceType)}</div>
+                          {job.status === "non_compliant" && job.nonComplianceReason && (
+                            <div className="text-[10px] text-destructive mt-0.5 italic truncate max-w-[240px]">
+                              ⚠ {job.nonComplianceReason}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-xs text-muted-foreground">{job.employeeName ?? "Unassigned"}</td>
                         <td className="py-3 px-3 text-right text-xs font-bold text-emerald-600">${job.revenue.toLocaleString()}</td>
                         <td className="py-3 px-3">{getStatusBadge(job.status)}</td>
+                        <td className="py-3 px-3" onClick={e => e.stopPropagation()}>
+                          {job.status !== "non_compliant" && job.status !== "completed" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 opacity-0 group-hover:opacity-100 transition-opacity text-destructive hover:bg-destructive/10"
+                              title="Mark non-compliant"
+                              onClick={() => { setNcDialog({ open: true, job }); setNcReason(""); setNcSendNotice(true); }}
+                            >
+                              <ShieldX className="size-3.5" />
+                            </Button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                     {filteredJobs.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-12 text-center text-sm text-muted-foreground">No jobs match your filters.</td>
+                        <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">No jobs match your filters.</td>
                       </tr>
                     )}
                   </tbody>
@@ -536,7 +659,7 @@ export function JobsPage() {
                 {filteredJobs.map(job => (
                   <div
                     key={job.id}
-                    className="rounded-lg border p-3 hover:bg-muted/20 transition-colors cursor-pointer"
+                    className={`rounded-lg border p-3 hover:bg-muted/20 transition-colors cursor-pointer ${job.status === "non_compliant" ? "border-destructive/30 bg-destructive/5" : ""}`}
                     onClick={() => navigate(`/jobs/${job.id}`)}
                   >
                     <div className="flex items-start justify-between gap-2 mb-1.5">
@@ -546,10 +669,23 @@ export function JobsPage() {
                           <span className="font-bold text-sm text-primary truncate">{job.customerName}</span>
                         </div>
                         <div className="text-xs text-muted-foreground">{serviceTypeLabel(job.serviceType)}</div>
+                        {job.status === "non_compliant" && job.nonComplianceReason && (
+                          <div className="text-[10px] text-destructive mt-0.5 italic">⚠ {job.nonComplianceReason}</div>
+                        )}
                       </div>
-                      <div className="text-right shrink-0">
+                      <div className="flex flex-col items-end gap-1 shrink-0">
                         <div className="text-sm font-bold text-emerald-600">${job.revenue.toLocaleString()}</div>
                         {getPriorityBadge(job.priority)}
+                        {job.status !== "non_compliant" && job.status !== "completed" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-1.5 text-[10px] text-destructive hover:bg-destructive/10 gap-1"
+                            onClick={e => { e.stopPropagation(); setNcDialog({ open: true, job }); setNcReason(""); setNcSendNotice(true); }}
+                          >
+                            <ShieldX className="size-3" /> NC
+                          </Button>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-[10px] text-muted-foreground">

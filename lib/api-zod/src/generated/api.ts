@@ -162,6 +162,8 @@ export const GetUpcomingJobsResponseItem = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -172,6 +174,8 @@ export const GetUpcomingJobsResponseItem = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 export const GetUpcomingJobsResponse = zod.array(GetUpcomingJobsResponseItem);
 
@@ -363,6 +367,8 @@ export const GetEmployeeScheduleResponseItem = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -373,6 +379,8 @@ export const GetEmployeeScheduleResponseItem = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 export const GetEmployeeScheduleResponse = zod.array(
   GetEmployeeScheduleResponseItem,
@@ -547,6 +555,8 @@ export const GetCustomerJobsResponseItem = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -557,6 +567,8 @@ export const GetCustomerJobsResponseItem = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 export const GetCustomerJobsResponse = zod.array(GetCustomerJobsResponseItem);
 
@@ -628,6 +640,8 @@ export const ListJobsResponseItem = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -638,6 +652,8 @@ export const ListJobsResponseItem = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 export const ListJobsResponse = zod.array(ListJobsResponseItem);
 
@@ -686,6 +702,8 @@ export const GetJobResponse = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -696,6 +714,8 @@ export const GetJobResponse = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 
 /**
@@ -715,6 +735,7 @@ export const UpdateJobBody = zod.object({
   priority: zod.string().optional(),
   revenue: zod.number().optional(),
   notes: zod.string().optional(),
+  nonComplianceReason: zod.string().nullish(),
 });
 
 export const UpdateJobResponse = zod.object({
@@ -735,6 +756,8 @@ export const UpdateJobResponse = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -745,6 +768,8 @@ export const UpdateJobResponse = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 
 /**
@@ -784,6 +809,8 @@ export const GetDispatchBoardResponseItem = zod.object({
         "reschedule",
         "emergency",
         "cancelled",
+        "non_compliant",
+        "will_return",
       ]),
       priority: zod.enum(["low", "medium", "high", "critical"]),
       revenue: zod.number(),
@@ -794,6 +821,8 @@ export const GetDispatchBoardResponseItem = zod.object({
       completedAt: zod.string().nullish(),
       invoiceId: zod.number().nullish(),
       estimateId: zod.number().nullish(),
+      nonComplianceReason: zod.string().nullish(),
+      nonComplianceNotifiedAt: zod.string().nullish(),
     }),
   ),
 });
@@ -976,6 +1005,8 @@ export const ConvertEstimateToJobResponse = zod.object({
     "reschedule",
     "emergency",
     "cancelled",
+    "non_compliant",
+    "will_return",
   ]),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   revenue: zod.number(),
@@ -986,6 +1017,8 @@ export const ConvertEstimateToJobResponse = zod.object({
   completedAt: zod.string().nullish(),
   invoiceId: zod.number().nullish(),
   estimateId: zod.number().nullish(),
+  nonComplianceReason: zod.string().nullish(),
+  nonComplianceNotifiedAt: zod.string().nullish(),
 });
 
 /**

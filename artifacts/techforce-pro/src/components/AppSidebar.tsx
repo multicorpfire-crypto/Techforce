@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Settings,
   Shield,
+  ShieldX,
   Sun,
   TrendingUp,
   UserCircle,
@@ -127,7 +128,9 @@ const technicianCommsNav = [
 ];
 
 const customerNav = [
-  { href: "/customer-portal", label: "My Portal",   icon: UserCircle },
+  { href: "/customer-portal",          label: "My Portal",         icon: UserCircle },
+  { href: "/customer-jobs",            label: "My Jobs",           icon: Building2 },
+  { href: "/customer-non-compliance",  label: "Non-Compliance",    icon: ShieldX },
 ];
 
 const customerCommsNav = [

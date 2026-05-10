@@ -9,6 +9,7 @@ import {
   Paperclip,
   Plus,
   Reply,
+  Search,
   Send,
   Trash2,
   X,
@@ -29,13 +30,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -51,7 +45,6 @@ import {
 import {
   getEmployees,
   getCustomers,
-  initials,
   type ApiEmployee,
   type ApiCustomer,
 } from "@/lib/api";
@@ -95,7 +88,7 @@ function buildRecipients(
       subtitle: `${c.facilityType} · ${c.contactName}`,
     }));
 
-  // Customers can only message manager and supervisor
+  // Customers can only message manager and supervisor (both admin and suppression_lead)
   if (userRole === "customer") {
     return empList.filter(r => r.role === "manager" || r.role === "supervisor");
   }
@@ -146,6 +139,128 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// ─── Searchable Recipient Picker ──────────────────────────────────────────
+
+function RecipientPicker({
+  recipients,
+  value,
+  onChange,
+  userRole,
+}: {
+  recipients: Recipient[];
+  value: string;
+  onChange: (id: string) => void;
+  userRole: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const selected = recipients.find(r => r.id === value);
+
+  const filtered = search.trim()
+    ? recipients.filter(r =>
+        r.name.toLowerCase().includes(search.toLowerCase()) ||
+        r.subtitle.toLowerCase().includes(search.toLowerCase()) ||
+        roleLabel(r.role).toLowerCase().includes(search.toLowerCase())
+      )
+    : recipients;
+
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setSearch("");
+      }
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  function handleSelect(id: string) {
+    onChange(id);
+    setOpen(false);
+    setSearch("");
+  }
+
+  return (
+    <div ref={containerRef} className="relative">
+      {/* Trigger / selected display */}
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-md border border-input bg-background text-sm hover:bg-muted/30 transition-colors text-left"
+        >
+          {selected ? (
+            <>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ${roleBadgeColor(selected.role)}`}>
+                {roleLabel(selected.role)}
+              </span>
+              <span className="font-medium flex-1 truncate">{selected.name}</span>
+              <span className="text-muted-foreground text-xs truncate hidden sm:block">{selected.subtitle}</span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">Select recipient…</span>
+          )}
+          <Search className="size-3.5 text-muted-foreground ml-auto shrink-0" />
+        </button>
+      ) : (
+        <div className="relative">
+          <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+          <Input
+            ref={inputRef}
+            placeholder="Search by name or role…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="pl-8 text-sm"
+            onKeyDown={e => {
+              if (e.key === "Escape") { setOpen(false); setSearch(""); }
+              if (e.key === "Enter" && filtered.length === 1) handleSelect(filtered[0].id);
+            }}
+          />
+        </div>
+      )}
+
+      {/* Dropdown */}
+      {open && (
+        <div className="absolute top-full left-0 right-0 mt-1 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden max-h-56 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <div className="px-3 py-3 text-xs text-muted-foreground text-center">No recipients found</div>
+          ) : (
+            filtered.map(r => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => handleSelect(r.id)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs hover:bg-muted/50 transition-colors text-left ${r.id === value ? "bg-primary/10 font-semibold" : ""}`}
+              >
+                <div className="size-7 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary shrink-0">
+                  {r.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium truncate">{r.name}</div>
+                  <div className="text-muted-foreground text-[10px] truncate">{r.subtitle}</div>
+                </div>
+                <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ${roleBadgeColor(r.role)}`}>
+                  {roleLabel(r.role)}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
+      {userRole === "customer" && (
+        <p className="text-[10px] text-muted-foreground mt-1">
+          You can message the Manager or Supervisor directly.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ─── Component ────────────────────────────────────────────────────────────
 
 export function MessagingPage() {
@@ -169,6 +284,9 @@ export function MessagingPage() {
   const [attachments, setAttachments]  = useState<Attachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Inbox search
+  const [inboxSearch, setInboxSearch] = useState("");
+
   useEffect(() => {
     seedMessagesIfNeeded();
     setMessages(loadMessages());
@@ -186,7 +304,19 @@ export function MessagingPage() {
   const sent   = messages.filter(m => m.fromId === userId && !m.deletedBySender);
   const unread = inbox.filter(m => !m.readByRecipient).length;
 
-  // ── Delete permission ─────────────────────────────────────────────────
+  const displayListRaw = tab === "inbox" ? inbox : sent;
+  const displayList = inboxSearch.trim()
+    ? displayListRaw.filter(m => {
+        const q = inboxSearch.toLowerCase();
+        return (
+          m.subject.toLowerCase().includes(q) ||
+          m.fromName.toLowerCase().includes(q) ||
+          m.toName.toLowerCase().includes(q) ||
+          m.body.toLowerCase().includes(q)
+        );
+      })
+    : displayListRaw;
+
   function canDelete(msg: Message): boolean {
     if (userRole === "manager" || userRole === "supervisor") return true;
     return msg.fromId === userId;
@@ -232,9 +362,6 @@ export function MessagingPage() {
 
   function closeCompose() { setComposeOpen(false); setAttachments([]); }
 
-  const displayList = tab === "inbox" ? inbox : sent;
-
-  const showList   = !selected;
   const showDetail = !!selected;
 
   return (
@@ -277,17 +404,35 @@ export function MessagingPage() {
             </Tabs>
           </div>
 
+          {/* Inbox search */}
+          <div className="relative">
+            <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              placeholder="Search messages…"
+              value={inboxSearch}
+              onChange={e => setInboxSearch(e.target.value)}
+              className="pl-8 h-8 text-sm"
+            />
+            {inboxSearch && (
+              <button onClick={() => setInboxSearch("")} className="absolute right-2 top-2 text-muted-foreground hover:text-foreground">
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+
           <Card>
             <CardContent className="p-0">
               {displayList.length === 0 ? (
                 <div className="py-12 text-center">
                   <Mail className="size-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">
-                    {tab === "inbox" ? "Your inbox is empty." : "No sent messages yet."}
+                    {inboxSearch ? "No messages match your search." : tab === "inbox" ? "Your inbox is empty." : "No sent messages yet."}
                   </p>
-                  <Button variant="link" size="sm" className="mt-1 text-xs" onClick={() => setComposeOpen(true)}>
-                    Compose a message →
-                  </Button>
+                  {!inboxSearch && (
+                    <Button variant="link" size="sm" className="mt-1 text-xs" onClick={() => setComposeOpen(true)}>
+                      Compose a message →
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="divide-y">
@@ -447,27 +592,12 @@ export function MessagingPage() {
           <div className="space-y-4">
             <div>
               <Label className="text-xs">To</Label>
-              <Select value={toId} onValueChange={setToId}>
-                <SelectTrigger><SelectValue placeholder="Select recipient…" /></SelectTrigger>
-                <SelectContent>
-                  {recipients.map(r => (
-                    <SelectItem key={r.id} value={r.id}>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${roleBadgeColor(r.role)}`}>
-                          {roleLabel(r.role)}
-                        </span>
-                        <span>{r.name}</span>
-                        <span className="text-muted-foreground text-xs">· {r.subtitle}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {userRole === "customer" && (
-                <p className="text-[10px] text-muted-foreground mt-1">
-                  You can message the Manager or Supervisor directly.
-                </p>
-              )}
+              <RecipientPicker
+                recipients={recipients}
+                value={toId}
+                onChange={setToId}
+                userRole={userRole}
+              />
             </div>
             <div>
               <Label className="text-xs">Subject</Label>

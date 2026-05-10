@@ -48,6 +48,8 @@ export interface ApiJob {
   customerName: string;
   customerAddress: string;
   employeeName: string | null;
+  nonComplianceReason: string | null;
+  nonComplianceNotifiedAt: string | null;
 }
 
 export interface ApiInvoice {

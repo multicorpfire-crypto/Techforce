@@ -138,6 +138,8 @@ function openJobToApiJob(oj: ApiOpenJob, empId: number): ApiJob {
     customerName: oj.clientName,
     customerAddress: "See job details",
     employeeName: null,
+    nonComplianceReason: null,
+    nonComplianceNotifiedAt: null,
   };
 }
 

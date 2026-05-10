@@ -17,6 +17,8 @@ export const jobsTable = pgTable("jobs", {
   requiresFollowUp: boolean("requires_follow_up").notNull().default(false),
   followUpConfirmed: boolean("follow_up_confirmed").notNull().default(false),
   certificationRequired: text("certification_required").notNull().default("any"),
+  nonComplianceReason: text("non_compliance_reason"),
+  nonComplianceNotifiedAt: timestamp("non_compliance_notified_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

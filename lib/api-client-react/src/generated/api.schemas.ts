@@ -309,6 +309,8 @@ export const JobStatus = {
   reschedule: "reschedule",
   emergency: "emergency",
   cancelled: "cancelled",
+  non_compliant: "non_compliant",
+  will_return: "will_return",
 } as const;
 
 export type JobPriority = (typeof JobPriority)[keyof typeof JobPriority];
@@ -345,6 +347,10 @@ export interface Job {
   invoiceId?: number | null;
   /** @nullable */
   estimateId?: number | null;
+  /** @nullable */
+  nonComplianceReason?: string | null;
+  /** @nullable */
+  nonComplianceNotifiedAt?: string | null;
 }
 
 export interface JobInput {
@@ -379,6 +385,8 @@ export interface JobUpdate {
   priority?: string;
   revenue?: number;
   notes?: string;
+  /** @nullable */
+  nonComplianceReason?: string | null;
 }
 
 export interface DispatchRow {

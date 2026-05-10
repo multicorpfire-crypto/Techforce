@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { MessageSquare, X, Send, ChevronDown, Paperclip, ChevronDown as ChevronDownIcon } from "lucide-react";
+import { MessageSquare, X, Send, ChevronDown, Paperclip, Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -53,14 +53,17 @@ export function ChatWidget() {
   const [staff, setStaff] = useState<ApiEmployee[]>([]);
   const [recipientId, setRecipientId] = useState<string>("");
   const [recipientOpen, setRecipientOpen] = useState(false);
+  const [recipientSearch, setRecipientSearch] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const isManager = user?.role === "manager";
 
   useEffect(() => {
     if (!isManager) {
       getEmployees().then(emps => {
+        // Customers see both admin (manager) and suppression_lead (supervisor)
         const mgmt = emps.filter(e => e.role === "admin" || e.role === "suppression_lead");
         setStaff(mgmt);
         if (mgmt.length > 0 && !recipientId) setRecipientId(String(mgmt[0].id));
@@ -131,17 +134,27 @@ export function ChatWidget() {
   if (!user) return null;
 
   const selectedStaff = staff.find(e => String(e.id) === recipientId);
+  const getStaffLabel = (emp: ApiEmployee) =>
+    emp.role === "admin" ? "Manager" : emp.role === "suppression_lead" ? "Supervisor" : emp.role;
+
   const recipientLabel = selectedStaff
-    ? `${selectedStaff.name} (${selectedStaff.role === "admin" ? "Manager" : "Supervisor"})`
+    ? `${selectedStaff.name} (${getStaffLabel(selectedStaff)})`
     : "Multicorp Office";
+
+  const filteredStaff = recipientSearch.trim()
+    ? staff.filter(e =>
+        e.name.toLowerCase().includes(recipientSearch.toLowerCase()) ||
+        getStaffLabel(e).toLowerCase().includes(recipientSearch.toLowerCase())
+      )
+    : staff;
 
   return (
     <>
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
         {open && (
-          <div className="w-80 bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-2" style={{ maxHeight: 480 }}>
+          <div className="w-80 bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-2" style={{ maxHeight: 500 }}>
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 bg-primary text-primary-foreground">
+            <div className="flex items-center justify-between px-4 py-3 bg-primary text-primary-foreground shrink-0">
               <div>
                 <div className="font-semibold text-sm">
                   {isManager ? "Enquiries — All Conversations" : "Message Admin"}
@@ -157,33 +170,63 @@ export function ChatWidget() {
 
             {/* Recipient selector for non-managers */}
             {!isManager && staff.length > 0 && (
-              <div className="px-3 py-2 border-b border-border bg-muted/30">
+              <div className="px-3 py-2 border-b border-border bg-muted/30 shrink-0">
                 <div className="relative">
-                  <button
-                    onClick={() => setRecipientOpen(v => !v)}
-                    className="w-full flex items-center justify-between text-xs px-2 py-1.5 rounded border border-border bg-background hover:bg-muted/50 transition-colors"
-                  >
-                    <span className="text-muted-foreground mr-1">To:</span>
-                    <span className="font-medium flex-1 text-left truncate">{recipientLabel}</span>
-                    <ChevronDownIcon className={`size-3 text-muted-foreground transition-transform ${recipientOpen ? "rotate-180" : ""}`} />
-                  </button>
+                  {!recipientOpen ? (
+                    <button
+                      onClick={() => {
+                        setRecipientOpen(true);
+                        setRecipientSearch("");
+                        setTimeout(() => searchRef.current?.focus(), 50);
+                      }}
+                      className="w-full flex items-center justify-between text-xs px-2 py-1.5 rounded border border-border bg-background hover:bg-muted/50 transition-colors"
+                    >
+                      <span className="text-muted-foreground mr-1">To:</span>
+                      <span className="font-medium flex-1 text-left truncate">{recipientLabel}</span>
+                      <Search className="size-3 text-muted-foreground" />
+                    </button>
+                  ) : (
+                    <div className="relative">
+                      <Search className="absolute left-2 top-1.5 size-3 text-muted-foreground" />
+                      <input
+                        ref={searchRef}
+                        type="text"
+                        placeholder="Search by name or role…"
+                        value={recipientSearch}
+                        onChange={e => setRecipientSearch(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === "Escape") { setRecipientOpen(false); setRecipientSearch(""); }
+                          if (e.key === "Enter" && filteredStaff.length === 1) {
+                            setRecipientId(String(filteredStaff[0].id));
+                            setRecipientOpen(false);
+                            setRecipientSearch("");
+                          }
+                        }}
+                        className="w-full text-xs pl-6 pr-2 py-1.5 rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    </div>
+                  )}
                   {recipientOpen && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-card border border-border rounded-lg shadow-lg z-10 overflow-hidden">
-                      {staff.map(emp => (
-                        <button
-                          key={emp.id}
-                          onClick={() => { setRecipientId(String(emp.id)); setRecipientOpen(false); }}
-                          className={`w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-muted/50 transition-colors text-left ${String(emp.id) === recipientId ? "bg-primary/10 font-semibold" : ""}`}
-                        >
-                          <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary shrink-0">
-                            {emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
-                          </div>
-                          <div>
-                            <div className="font-medium">{emp.name}</div>
-                            <div className="text-muted-foreground text-[10px]">{emp.role === "admin" ? "Manager" : "Supervisor"}</div>
-                          </div>
-                        </button>
-                      ))}
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-card border border-border rounded-lg shadow-lg z-10 overflow-hidden max-h-40 overflow-y-auto">
+                      {filteredStaff.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-muted-foreground text-center">No staff found</div>
+                      ) : (
+                        filteredStaff.map(emp => (
+                          <button
+                            key={emp.id}
+                            onClick={() => { setRecipientId(String(emp.id)); setRecipientOpen(false); setRecipientSearch(""); }}
+                            className={`w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-muted/50 transition-colors text-left ${String(emp.id) === recipientId ? "bg-primary/10 font-semibold" : ""}`}
+                          >
+                            <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary shrink-0">
+                              {emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}
+                            </div>
+                            <div>
+                              <div className="font-medium">{emp.name}</div>
+                              <div className="text-muted-foreground text-[10px]">{getStaffLabel(emp)}</div>
+                            </div>
+                          </button>
+                        ))
+                      )}
                     </div>
                   )}
                 </div>
@@ -191,7 +234,7 @@ export function ChatWidget() {
             )}
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0" style={{ maxHeight: 280 }}>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
               {messages.length === 0 && (
                 <div className="text-center text-muted-foreground text-xs py-8">
                   {isManager ? "No messages yet." : "Send a message — we typically respond within the hour."}
@@ -229,7 +272,7 @@ export function ChatWidget() {
 
             {/* Pending attachments preview */}
             {pendingAttachments.length > 0 && (
-              <div className="px-3 py-1.5 border-t border-border bg-muted/20 space-y-1">
+              <div className="px-3 py-1.5 border-t border-border bg-muted/20 space-y-1 shrink-0">
                 {pendingAttachments.map((att, i) => (
                   <div key={i} className="flex items-center gap-1.5 text-xs">
                     <Paperclip className="size-3 text-muted-foreground shrink-0" />
@@ -244,7 +287,7 @@ export function ChatWidget() {
             )}
 
             {/* Input */}
-            <div className="p-3 border-t border-border flex gap-2">
+            <div className="p-3 border-t border-border flex gap-2 shrink-0">
               <Input
                 value={input}
                 onChange={e => setInput(e.target.value)}
@@ -269,7 +312,7 @@ export function ChatWidget() {
 
         <button
           onClick={() => setOpen(v => !v)}
-          className="size-13 w-13 h-13 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 transition-all relative"
+          className="rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 transition-all relative"
           style={{ width: 52, height: 52 }}
         >
           {open ? <X className="size-5" /> : <MessageSquare className="size-5" />}

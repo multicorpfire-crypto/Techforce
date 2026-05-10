@@ -1698,7 +1698,7 @@ components:
           type: string
         status:
           type: string
-          enum: [pending, in_progress, completed, return, reschedule, emergency, cancelled]
+          enum: [pending, in_progress, completed, return, reschedule, emergency, cancelled, non_compliant, will_return]
         priority:
           type: string
           enum: [low, medium, high, critical]
@@ -1718,6 +1718,10 @@ components:
           type: ["integer", "null"]
         estimateId:
           type: ["integer", "null"]
+        nonComplianceReason:
+          type: ["string", "null"]
+        nonComplianceNotifiedAt:
+          type: ["string", "null"]
 
     JobInput:
       type: object
@@ -1774,6 +1778,8 @@ components:
           type: number
         notes:
           type: string
+        nonComplianceReason:
+          type: ["string", "null"]
 
     DispatchRow:
       type: object
