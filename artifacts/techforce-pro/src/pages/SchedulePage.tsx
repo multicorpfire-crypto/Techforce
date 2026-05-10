@@ -277,16 +277,18 @@ function AssignOpenJobDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
-  const [assigneeId,    setAssigneeId]    = useState("");
-  const [scheduledTime, setScheduledTime] = useState("08:00");
-  const [saving,        setSaving]        = useState(false);
-  const [error,         setError]         = useState("");
+  const [selectedJobId,  setSelectedJobId]  = useState<number | null>(null);
+  const [assigneeId,     setAssigneeId]     = useState("");
+  const [scheduledDate,  setScheduledDate]  = useState("");
+  const [scheduledTime,  setScheduledTime]  = useState("08:00");
+  const [saving,         setSaving]         = useState(false);
+  const [error,          setError]          = useState("");
 
   useEffect(() => {
     if (target) {
       setAssigneeId(String(target.employeeId));
       setSelectedJobId(null);
+      setScheduledDate(target.date);
       setScheduledTime("08:00");
       setError("");
     }
@@ -297,13 +299,14 @@ function AssignOpenJobDialog({
 
   async function handleAssign() {
     if (!selectedJobId || !target) { setError("Please select an open job."); return; }
+    if (!scheduledDate) { setError("Please choose a date."); return; }
     setSaving(true);
     setError("");
     try {
       await updateJob(selectedJobId, {
         employeeId: Number(assigneeId) || target.employeeId,
-        scheduledDate: target.date,
-        scheduledTime: scheduledTime || null,
+        scheduledDate,
+        scheduledTime: scheduledTime || "08:00",
         status: "pending",
       });
       onSaved();
@@ -330,9 +333,6 @@ function AssignOpenJobDialog({
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant="secondary" className="gap-1 text-xs">
               <UserCheck className="size-3" /> {target.employeeName}
-            </Badge>
-            <Badge variant="outline" className="text-xs">
-              <CalendarDays className="size-3 mr-1" />{fmtDate(target.date)}
             </Badge>
           </div>
 
@@ -361,7 +361,7 @@ function AssignOpenJobDialog({
             {unassigned.length === 0 ? (
               <p className="text-xs text-muted-foreground italic py-2">No unassigned open jobs available.</p>
             ) : (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                 {unassigned.map(job => (
                   <button
                     key={job.id}
@@ -388,15 +388,29 @@ function AssignOpenJobDialog({
             )}
           </div>
 
+          {/* Date + Time — shown once a job is picked */}
           {selected && (
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Scheduled Time</Label>
-              <Input
-                className="h-9 text-sm"
-                type="time"
-                value={scheduledTime}
-                onChange={e => setScheduledTime(e.target.value)}
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold flex items-center gap-1">
+                  <CalendarDays className="size-3" /> Date
+                </Label>
+                <Input
+                  className="h-9 text-sm"
+                  type="date"
+                  value={scheduledDate}
+                  onChange={e => setScheduledDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Time</Label>
+                <Input
+                  className="h-9 text-sm"
+                  type="time"
+                  value={scheduledTime}
+                  onChange={e => setScheduledTime(e.target.value)}
+                />
+              </div>
             </div>
           )}
 
@@ -407,7 +421,7 @@ function AssignOpenJobDialog({
             <Button
               className="flex-1 gap-1.5"
               onClick={handleAssign}
-              disabled={saving || !selectedJobId}
+              disabled={saving || !selectedJobId || !scheduledDate}
             >
               {saving ? "Assigning…" : <><Check className="size-3.5" /> Assign Job</>}
             </Button>

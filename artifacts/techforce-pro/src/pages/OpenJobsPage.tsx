@@ -1,76 +1,37 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
-  Bot,
-  Briefcase,
-  Camera,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  DollarSign,
-  FileText,
-  History,
-  Image as ImageIcon,
-  MapPin,
-  RefreshCw,
-  Sparkles,
-  User,
-  UserCheck,
-  X,
-  Zap,
+  Bot, Briefcase, Camera, CheckCircle2, ChevronDown, Clock,
+  DollarSign, FileText, History, Image as ImageIcon,
+  MapPin, RefreshCw, Sparkles, User, UserCheck, X, Zap, CalendarDays,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  getOpenJobs,
-  getEmployees,
-  initials,
-  type ApiOpenJob,
-  type ApiEmployee,
+  getOpenJobs, getEmployees, updateJob, initials,
+  type ApiOpenJob, type ApiEmployee,
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
-type Priority = "high" | "medium" | "low";
+type Priority     = "high" | "medium" | "low";
 type AssignFilter = "all" | "assigned" | "unassigned";
 
-// ─── localStorage helpers ────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const ASSIGNMENTS_KEY = "tfpro_open_job_assignments";
-
-function loadAssignments(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(ASSIGNMENTS_KEY) ?? "{}") as Record<string, string>;
-  } catch { return {}; }
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
 }
-
-function saveAssignments(data: Record<string, string>) {
-  localStorage.setItem(ASSIGNMENTS_KEY, JSON.stringify(data));
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function getPriorityStyle(p: string) {
-  if (p === "high")   return { badge: "destructive" as const, bar: "bg-red-500", label: "HIGH" };
-  if (p === "medium") return { badge: "default" as const, bar: "bg-amber-500", label: "MED" };
+  if (p === "high")   return { badge: "destructive" as const, bar: "bg-red-500",   label: "HIGH" };
+  if (p === "medium") return { badge: "default"     as const, bar: "bg-amber-500", label: "MED" };
   return { badge: "secondary" as const, bar: "bg-gray-400", label: "LOW" };
 }
 
@@ -92,31 +53,171 @@ function getEligibleTechs(cert: string, emps: ApiEmployee[]): ApiEmployee[] {
   );
 }
 
-function aiPickTech(
-  job: ApiOpenJob,
-  assigned: Record<string, string>,
-  emps: ApiEmployee[],
-): ApiEmployee | undefined {
+function aiPickTech(job: ApiOpenJob, emps: ApiEmployee[]): ApiEmployee | undefined {
   const eligible = getEligibleTechs(job.certRequired, emps);
   if (eligible.length === 0) return emps[0];
-  return eligible
-    .filter(e => Object.values(assigned).filter(id => id === String(e.id)).length < 3)
-    .sort((a, b) => a.shopDaysUsedYtd - b.shopDaysUsedYtd)[0] ?? eligible[0];
+  return eligible.sort((a, b) => a.shopDaysUsedYtd - b.shopDaysUsedYtd)[0];
 }
 
-// ─── Simulated history entries for detail view ────────────────────────────
+// ─── Simulated data ───────────────────────────────────────────────────────────
 
 const SIMULATED_HISTORY = [
   { date: "Oct 12, 2025", action: "Annual inspection completed", tech: "Marcus Taylor", result: "Pass" },
   { date: "Apr 8, 2025",  action: "Semi-annual check",           tech: "Angela Davis",  result: "Pass" },
   { date: "Oct 5, 2024",  action: "Annual inspection completed", tech: "Marcus Taylor", result: "Pass — 2 deficiencies noted" },
 ];
-
 const SIMULATED_DOCS = [
   { name: "Certificate_2025.pdf",       type: "pdf",   date: "Oct 12, 2025" },
   { name: "Inspection_Report_2025.pdf", type: "pdf",   date: "Oct 12, 2025" },
   { name: "site_photo_1.jpg",           type: "image", date: "Oct 12, 2025" },
 ];
+
+// ─── Assign Schedule Dialog ───────────────────────────────────────────────────
+
+interface AssignTarget {
+  jobId: number;
+  empId: string;
+}
+
+function AssignScheduleDialog({
+  open, target, employees, jobs, onClose, onSaved,
+}: {
+  open: boolean;
+  target: AssignTarget | null;
+  employees: ApiEmployee[];
+  jobs: ApiOpenJob[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [empId,   setEmpId]   = useState("");
+  const [date,    setDate]    = useState(todayISO());
+  const [time,    setTime]    = useState("08:00");
+  const [saving,  setSaving]  = useState(false);
+  const [error,   setError]   = useState("");
+
+  useEffect(() => {
+    if (target) {
+      setEmpId(target.empId);
+      setDate(todayISO());
+      setTime("08:00");
+      setError("");
+    }
+  }, [target]);
+
+  const job = jobs.find(j => j.id === target?.jobId);
+  const emp = employees.find(e => String(e.id) === empId);
+
+  async function handleSave() {
+    if (!target || !empId || !date) { setError("Please select an employee and date."); return; }
+    setSaving(true);
+    setError("");
+    try {
+      await updateJob(target.jobId, {
+        employeeId:    Number(empId),
+        scheduledDate: date,
+        scheduledTime: time || "08:00",
+        status:        "pending",
+      });
+      onSaved();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to assign job.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!target || !job) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <Zap className="size-4 text-amber-500" /> Schedule Job
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-1">
+          {/* Job info */}
+          <div className="bg-muted/40 rounded-lg p-3 space-y-0.5">
+            <div className="text-sm font-semibold">{job.clientName}</div>
+            <div className="text-xs text-muted-foreground">{job.title}</div>
+            <Badge variant={getPriorityStyle(job.priority).badge} className="text-[10px] mt-1">
+              {job.priority.toUpperCase()}
+            </Badge>
+          </div>
+
+          {/* Assign to */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Assign To</Label>
+            <Select value={empId} onValueChange={setEmpId}>
+              <SelectTrigger className="h-9 text-sm">
+                <SelectValue placeholder="Select employee…" />
+              </SelectTrigger>
+              <SelectContent>
+                {employees.filter(e => e.isActive).map(e => (
+                  <SelectItem key={e.id} value={String(e.id)}>
+                    <span className="flex items-center gap-2">
+                      <span>{e.name}</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        ({e.certifications[0]?.replace(/_/g, " ") ?? "General"})
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Date + Time row */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold flex items-center gap-1">
+                <CalendarDays className="size-3" /> Date
+              </Label>
+              <Input
+                type="date"
+                className="h-9 text-sm"
+                value={date}
+                onChange={e => setDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold flex items-center gap-1">
+                <Clock className="size-3" /> Time
+              </Label>
+              <Input
+                type="time"
+                className="h-9 text-sm"
+                value={time}
+                onChange={e => setTime(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Preview */}
+          {emp && date && (
+            <div className="flex items-center gap-2 text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 rounded-lg p-2.5">
+              <CheckCircle2 className="size-3.5 shrink-0" />
+              <span>
+                <strong>{emp.name}</strong> · {new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} at {time}
+              </span>
+            </div>
+          )}
+
+          {error && <p className="text-xs text-destructive">{error}</p>}
+
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button className="flex-1 gap-1.5" onClick={handleSave} disabled={saving || !empId || !date}>
+              {saving ? "Saving…" : <><CheckCircle2 className="size-3.5" /> Confirm</>}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
@@ -133,58 +234,63 @@ export function OpenJobsPage() {
   const [priorityFilter, setPriorityFilter] = useState<"all" | Priority>("all");
   const [assignFilter,   setAssignFilter]   = useState<AssignFilter>("all");
 
-  // Assignments persist to localStorage
-  const [assigned, setAssigned] = useState<Record<string, string>>(loadAssignments);
-
-  const [aiRunning,  setAiRunning]  = useState<string | null>(null);
-  const [aiResult,   setAiResult]   = useState<{ jobId: string; empId: string } | null>(null);
+  const [aiRunning,   setAiRunning]   = useState<string | null>(null);
+  const [aiResult,    setAiResult]    = useState<{ jobId: string; empId: string } | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
   const [bulkDone,    setBulkDone]    = useState(false);
-  const [detailJob,  setDetailJob]  = useState<ApiOpenJob | null>(null);
-  const [detailTab,  setDetailTab]  = useState<"info" | "history" | "docs" | "photos">("info");
+  const [detailJob,   setDetailJob]   = useState<ApiOpenJob | null>(null);
+  const [detailTab,   setDetailTab]   = useState<"info" | "history" | "docs" | "photos">("info");
 
-  useEffect(() => {
-    Promise.all([getOpenJobs(), getEmployees()])
-      .then(([jobs, emps]) => {
-        setOpenJobs(jobs);
-        setEmployees(emps);
-        // Merge API assignments into localStorage state (API wins for initial load)
-        const saved = loadAssignments();
-        for (const j of jobs) {
-          if (j.assignedEmployeeId) saved[String(j.id)] = String(j.assignedEmployeeId);
-        }
-        setAssigned(saved);
-        saveAssignments(saved);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+  // Assign schedule dialog
+  const [assignDialog, setAssignDialog] = useState<AssignTarget | null>(null);
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+
+  const reload = useCallback(async () => {
+    const [jobs, emps] = await Promise.all([getOpenJobs(), getEmployees()]);
+    setOpenJobs(jobs);
+    setEmployees(emps);
   }, []);
 
-  // Persist to localStorage whenever assignments change
   useEffect(() => {
-    saveAssignments(assigned);
-  }, [assigned]);
+    reload().finally(() => setLoading(false));
+  }, [reload]);
 
-  // Filter by priority then by assign status
+  // Derive assignment status directly from API data
+  const assignedMap: Record<string, number> = {};
+  for (const j of openJobs) {
+    if (j.assignedEmployeeId) assignedMap[String(j.id)] = j.assignedEmployeeId;
+  }
+
+  const assignedCount   = Object.keys(assignedMap).length;
+  const unassignedCount = openJobs.filter(j => !j.assignedEmployeeId).length;
+  const highCount       = openJobs.filter(j => j.priority === "high").length;
+
+  // Filters
   const priorityFiltered = priorityFilter === "all"
-    ? openJobs
-    : openJobs.filter(j => j.priority === priorityFilter);
-
+    ? openJobs : openJobs.filter(j => j.priority === priorityFilter);
   const filteredJobs = assignFilter === "assigned"
-    ? priorityFiltered.filter(j => assigned[String(j.id)])
+    ? priorityFiltered.filter(j => j.assignedEmployeeId)
     : assignFilter === "unassigned"
-    ? priorityFiltered.filter(j => !assigned[String(j.id)])
+    ? priorityFiltered.filter(j => !j.assignedEmployeeId)
     : priorityFiltered;
 
-  const assignedCount   = Object.keys(assigned).length;
-  const highCount       = openJobs.filter(j => j.priority === "high").length;
-  const unassignedCount = openJobs.filter(j => !assigned[String(j.id)]).length;
+  function openAssignDialog(jobId: number, empId: string) {
+    setAssignDialog({ jobId, empId });
+    setAssignDialogOpen(true);
+  }
+
+  async function unassign(jobId: string) {
+    try {
+      await updateJob(Number(jobId), { employeeId: null, scheduledDate: null, scheduledTime: null });
+      await reload();
+    } catch { /* ignore */ }
+  }
 
   function runAI(job: ApiOpenJob) {
     setAiRunning(String(job.id));
     setAiResult(null);
     setTimeout(() => {
-      const pick = aiPickTech(job, assigned, employees);
+      const pick = aiPickTech(job, employees);
       setAiRunning(null);
       if (pick) setAiResult({ jobId: String(job.id), empId: String(pick.id) });
     }, 1200);
@@ -192,7 +298,7 @@ export function OpenJobsPage() {
 
   function acceptAI() {
     if (!aiResult) return;
-    setAssigned(prev => ({ ...prev, [aiResult.jobId]: aiResult.empId }));
+    openAssignDialog(Number(aiResult.jobId), aiResult.empId);
     setAiResult(null);
   }
 
@@ -201,32 +307,16 @@ export function OpenJobsPage() {
     if (job) { setAiResult(null); runAI(job); }
   }
 
-  function manualAssign(jobId: string, empId: string) {
-    setAssigned(prev => ({ ...prev, [jobId]: empId }));
-  }
-
-  function unassign(jobId: string) {
-    setAssigned(prev => {
-      const next = { ...prev };
-      delete next[jobId];
-      return next;
-    });
-  }
-
   function runBulkAI() {
     setBulkRunning(true);
     setBulkDone(false);
-    const unassignedHigh = openJobs.filter(j => j.priority === "high" && !assigned[String(j.id)]);
+    const unassignedHigh = openJobs.filter(j => j.priority === "high" && !j.assignedEmployeeId);
     let delay = 0;
-    const next: Record<string, string> = { ...assigned };
     for (const job of unassignedHigh) {
       delay += 400;
       setTimeout(() => {
-        const pick = aiPickTech(job, next, employees);
-        if (pick) {
-          next[String(job.id)] = String(pick.id);
-          setAssigned({ ...next });
-        }
+        const pick = aiPickTech(job, employees);
+        if (pick) openAssignDialog(job.id, String(pick.id));
       }, delay);
     }
     setTimeout(() => { setBulkRunning(false); setBulkDone(true); }, delay + 200);
@@ -241,14 +331,12 @@ export function OpenJobsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Briefcase className="size-6 text-primary shrink-0" />
-            Open Jobs
+            <Briefcase className="size-6 text-primary shrink-0" /> Open Jobs
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {isSupervisor
-              ? "Unscheduled jobs — assign technicians and update status"
-              : "Unscheduled jobs ready for dispatch — assign techs manually or with AI"
-            }
+              ? "Unscheduled jobs — assign technicians, set dates, and update status"
+              : "Unscheduled jobs ready for dispatch — assign techs with date & time, or use AI"}
           </p>
         </div>
         {isManager && (
@@ -263,20 +351,20 @@ export function OpenJobsPage() {
               {bulkRunning
                 ? <><RefreshCw className="size-3.5 animate-spin" /> Assigning…</>
                 : bulkDone
-                  ? <><CheckCircle2 className="size-3.5 text-emerald-600" /> All High Priority Assigned</>
-                  : <><Sparkles className="size-3.5" /> AI Auto-Assign All High Priority</>}
+                  ? <><CheckCircle2 className="size-3.5 text-emerald-600" /> High Priority Assigned</>
+                  : <><Sparkles className="size-3.5" /> AI Auto-Assign High Priority</>}
             </Button>
           </div>
         )}
       </div>
 
-      {/* Stats bar */}
+      {/* Stats */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-4">
             <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Total Open</div>
             <div className="text-2xl font-extrabold">{openJobs.length}</div>
-            <div className="text-[10px] text-muted-foreground">{assignedCount} assigned, {unassignedCount} unassigned</div>
+            <div className="text-[10px] text-muted-foreground">{assignedCount} scheduled, {unassignedCount} unassigned</div>
             <Progress value={openJobs.length ? (assignedCount / openJobs.length) * 100 : 0} className="h-1.5 mt-2" />
           </CardContent>
         </Card>
@@ -285,15 +373,15 @@ export function OpenJobsPage() {
             <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">High Priority</div>
             <div className="text-2xl font-extrabold text-red-600">{highCount}</div>
             <div className="text-[10px] text-muted-foreground">
-              {openJobs.filter(j => j.priority === "high" && assigned[String(j.id)]).length} assigned
+              {openJobs.filter(j => j.priority === "high" && j.assignedEmployeeId).length} scheduled
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Unassigned</div>
+            <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Unscheduled</div>
             <div className="text-2xl font-extrabold text-amber-600">{unassignedCount}</div>
-            <div className="text-[10px] text-muted-foreground">need technicians</div>
+            <div className="text-[10px] text-muted-foreground">need date & technician</div>
           </CardContent>
         </Card>
         <Card>
@@ -305,7 +393,7 @@ export function OpenJobsPage() {
         </Card>
       </div>
 
-      {/* Filter Tabs — Priority + Assign status */}
+      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
         <Tabs value={priorityFilter} onValueChange={v => setPriorityFilter(v as typeof priorityFilter)}>
           <div className="overflow-x-auto">
@@ -319,8 +407,6 @@ export function OpenJobsPage() {
             </TabsList>
           </div>
         </Tabs>
-
-        {/* Assignment filter */}
         <div className="flex gap-1.5 ml-auto">
           {(["all", "assigned", "unassigned"] as AssignFilter[]).map(f => (
             <Button
@@ -330,16 +416,13 @@ export function OpenJobsPage() {
               className="h-8 text-xs capitalize"
               onClick={() => setAssignFilter(f)}
             >
-              {f === "all" ? "All" : f === "assigned" ? `Assigned (${assignedCount})` : `Unassigned (${unassignedCount})`}
+              {f === "all" ? "All" : f === "assigned" ? `Scheduled (${assignedCount})` : `Unscheduled (${unassignedCount})`}
             </Button>
           ))}
         </div>
       </div>
 
-      {/* Loading state */}
-      {loading && (
-        <div className="text-center py-8 text-muted-foreground text-sm">Loading open jobs…</div>
-      )}
+      {loading && <div className="text-center py-8 text-muted-foreground text-sm">Loading open jobs…</div>}
 
       {/* AI Result Banner */}
       {aiResult && suggestedEmp && isManager && (
@@ -354,12 +437,10 @@ export function OpenJobsPage() {
                   <Sparkles className="size-3.5" /> AI Recommendation
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Assign <strong>{suggestedJobName}</strong> →{" "}
-                  <strong className="text-foreground">{suggestedEmp.name}</strong>{" "}
-                  <span className="text-[11px]">
-                    ({suggestedEmp.certifications.slice(0, 2).join(", ") || "General"})
-                  </span>
+                  Assign <strong>{suggestedJobName}</strong> → <strong className="text-foreground">{suggestedEmp.name}</strong>{" "}
+                  <span className="text-[11px]">({suggestedEmp.certifications.slice(0, 2).join(", ") || "General"})</span>
                 </p>
+                <p className="text-xs text-muted-foreground mt-0.5">Click "Accept" to choose date & time.</p>
               </div>
               <div className="flex gap-2 shrink-0">
                 <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700" onClick={acceptAI}>
@@ -380,12 +461,11 @@ export function OpenJobsPage() {
       {/* Job Cards */}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {filteredJobs.map(job => {
-          const pStyle = getPriorityStyle(job.priority);
-          const jobKey = String(job.id);
-          const assignedEmpId = assigned[jobKey];
-          const assignedEmp   = assignedEmpId ? employees.find(e => String(e.id) === assignedEmpId) : null;
-          const isRunningAI   = aiRunning === jobKey;
-          const eligible      = getEligibleTechs(job.certRequired, employees);
+          const pStyle       = getPriorityStyle(job.priority);
+          const jobKey       = String(job.id);
+          const assignedEmp  = job.assignedEmployeeId ? employees.find(e => e.id === job.assignedEmployeeId) : null;
+          const isRunningAI  = aiRunning === jobKey;
+          const eligible     = getEligibleTechs(job.certRequired, employees);
 
           return (
             <Card
@@ -394,7 +474,7 @@ export function OpenJobsPage() {
             >
               <div className={`h-1 ${pStyle.bar}`} />
               <CardContent className="p-4 space-y-3">
-                {/* Header row */}
+                {/* Header */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3
@@ -405,9 +485,7 @@ export function OpenJobsPage() {
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5">{job.title}</p>
                   </div>
-                  <div className="text-right shrink-0">
-                    <Badge variant={pStyle.badge} className="text-[9px]">{pStyle.label}</Badge>
-                  </div>
+                  <Badge variant={pStyle.badge} className="text-[9px] shrink-0">{pStyle.label}</Badge>
                 </div>
 
                 {/* Meta */}
@@ -424,38 +502,57 @@ export function OpenJobsPage() {
 
                 {/* Assignment area */}
                 {assignedEmp ? (
-                  <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2">
-                    <div className="flex items-center gap-2">
-                      <div className="size-7 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-[10px] font-bold text-emerald-700">
-                        {initials(assignedEmp.name)}
-                      </div>
-                      <div>
-                        <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{assignedEmp.name}</div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {assignedEmp.certifications.slice(0, 2).join(", ") || "General"}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2">
+                      <div className="flex items-center gap-2">
+                        <div className="size-7 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-[10px] font-bold text-emerald-700">
+                          {initials(assignedEmp.name)}
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{assignedEmp.name}</div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {assignedEmp.certifications.slice(0, 2).join(", ") || "General"}
+                          </div>
                         </div>
                       </div>
+                      {canAssign && (
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-[10px] text-primary hover:text-primary"
+                            onClick={() => openAssignDialog(job.id, String(assignedEmp.id))}
+                          >
+                            Reschedule
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-[10px] text-red-500 hover:text-red-700 hover:bg-red-50"
+                            onClick={() => unassign(jobKey)}
+                          >
+                            <X className="size-3 mr-1" /> Remove
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                    {canAssign && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-[10px] text-red-500 hover:text-red-700 hover:bg-red-50"
-                        onClick={() => unassign(jobKey)}
-                      >
-                        <X className="size-3 mr-1" /> Unassign
-                      </Button>
+                    {/* Show scheduled date if available */}
+                    {job.assignedEmployeeName && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground px-1">
+                        <CheckCircle2 className="size-3 text-emerald-500" />
+                        <span>Assigned to <strong>{job.assignedEmployeeName}</strong> — will appear on schedule</span>
+                      </div>
                     )}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
-                    {canAssign && (
+                    {canAssign ? (
                       <>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="outline" size="sm" className="flex-1 h-8 text-xs gap-1.5 justify-between">
                               <span className="flex items-center gap-1.5">
-                                <User className="size-3.5" /> Assign Tech
+                                <User className="size-3.5" /> Assign + Schedule
                               </span>
                               <ChevronDown className="size-3" />
                             </Button>
@@ -464,7 +561,7 @@ export function OpenJobsPage() {
                             {eligible.map(e => (
                               <DropdownMenuItem
                                 key={e.id}
-                                onClick={() => manualAssign(jobKey, String(e.id))}
+                                onClick={() => openAssignDialog(job.id, String(e.id))}
                                 className="gap-2"
                               >
                                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
@@ -498,8 +595,7 @@ export function OpenJobsPage() {
                           </Button>
                         )}
                       </>
-                    )}
-                    {!canAssign && (
+                    ) : (
                       <div className="flex-1 h-8 flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Clock className="size-3.5" /> Awaiting assignment
                       </div>
@@ -507,7 +603,6 @@ export function OpenJobsPage() {
                   </div>
                 )}
 
-                {/* View details button */}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -527,24 +622,21 @@ export function OpenJobsPage() {
           <CardContent className="py-16 text-center">
             <UserCheck className="size-10 text-muted-foreground mx-auto mb-3" />
             <p className="text-sm text-muted-foreground">
-              {assignFilter === "unassigned" ? "All jobs in this filter are assigned." : "No jobs match your filters."}
+              {assignFilter === "unassigned" ? "All jobs in this filter are scheduled." : "No jobs match your filters."}
             </p>
           </CardContent>
         </Card>
       )}
 
-      {/* ── Job Detail Dialog ─────────────────────────────────────────────── */}
+      {/* Job Detail Dialog */}
       {detailJob && (
         <Dialog open onOpenChange={o => !o && setDetailJob(null)}>
           <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
             <DialogHeader>
               <DialogTitle className="text-base flex items-center gap-2">
-                <Briefcase className="size-4 text-primary" />
-                {detailJob.clientName}
+                <Briefcase className="size-4 text-primary" /> {detailJob.clientName}
               </DialogTitle>
             </DialogHeader>
-
-            {/* Tabs */}
             <Tabs value={detailTab} onValueChange={v => setDetailTab(v as typeof detailTab)} className="flex-1 flex flex-col overflow-hidden">
               <TabsList className="w-full grid grid-cols-4 shrink-0">
                 <TabsTrigger value="info"    className="gap-1.5 text-xs"><User className="size-3" /> Info</TabsTrigger>
@@ -552,10 +644,8 @@ export function OpenJobsPage() {
                 <TabsTrigger value="docs"    className="gap-1.5 text-xs"><FileText className="size-3" /> Docs</TabsTrigger>
                 <TabsTrigger value="photos"  className="gap-1.5 text-xs"><Camera className="size-3" /> Photos</TabsTrigger>
               </TabsList>
-
               <div className="overflow-y-auto flex-1 mt-3 space-y-3">
 
-                {/* Info tab */}
                 {detailTab === "info" && (
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3 text-sm">
@@ -576,9 +666,7 @@ export function OpenJobsPage() {
                       <div className="bg-muted/40 rounded-lg p-3">
                         <div className="text-[10px] text-muted-foreground font-semibold uppercase mb-1">Assigned To</div>
                         <div className="text-sm font-medium">
-                          {assigned[String(detailJob.id)]
-                            ? employees.find(e => String(e.id) === assigned[String(detailJob.id)])?.name ?? "—"
-                            : "Unassigned"}
+                          {detailJob.assignedEmployeeName ?? "Unassigned"}
                         </div>
                       </div>
                     </div>
@@ -588,7 +676,6 @@ export function OpenJobsPage() {
                         {detailJob.notes}
                       </div>
                     )}
-                    {/* Eligible techs */}
                     <div>
                       <div className="text-xs font-semibold text-muted-foreground mb-2">Eligible Technicians</div>
                       <div className="space-y-1.5">
@@ -603,9 +690,9 @@ export function OpenJobsPage() {
                               <Button
                                 size="sm"
                                 className="ml-auto h-6 text-[10px] px-2"
-                                onClick={() => { manualAssign(String(detailJob.id), String(e.id)); setDetailJob(null); }}
+                                onClick={() => { openAssignDialog(detailJob.id, String(e.id)); setDetailJob(null); }}
                               >
-                                Assign
+                                Schedule
                               </Button>
                             )}
                           </div>
@@ -615,7 +702,6 @@ export function OpenJobsPage() {
                   </div>
                 )}
 
-                {/* History tab */}
                 {detailTab === "history" && (
                   <div className="space-y-2">
                     {SIMULATED_HISTORY.map((h, i) => (
@@ -643,7 +729,6 @@ export function OpenJobsPage() {
                   </div>
                 )}
 
-                {/* Docs tab */}
                 {detailTab === "docs" && (
                   <div className="space-y-2">
                     {SIMULATED_DOCS.map((doc, i) => (
@@ -668,7 +753,6 @@ export function OpenJobsPage() {
                   </div>
                 )}
 
-                {/* Photos tab */}
                 {detailTab === "photos" && (
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
@@ -694,6 +778,20 @@ export function OpenJobsPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Assign Schedule Dialog */}
+      <AssignScheduleDialog
+        open={assignDialogOpen}
+        target={assignDialog}
+        employees={employees}
+        jobs={openJobs}
+        onClose={() => { setAssignDialogOpen(false); setAssignDialog(null); }}
+        onSaved={async () => {
+          setAssignDialogOpen(false);
+          setAssignDialog(null);
+          await reload();
+        }}
+      />
     </div>
   );
 }
