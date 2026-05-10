@@ -1,5 +1,5 @@
 import {
-  AlertCircle, Building2, ChevronRight, DollarSign, MapPin, Plus, Search,
+  AlertCircle, Building2, ChevronRight, DollarSign, MapPin, Plus, Search, Trash2,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -10,7 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getCustomers, createCustomer, type ApiCustomer } from "@/lib/api";
+import { getCustomers, createCustomer, deleteCustomer, type ApiCustomer } from "@/lib/api";
+import { DialogDescription } from "@/components/ui/dialog";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -64,6 +66,10 @@ export function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ApiCustomer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
 
   // Add form state
   const [addForm, setAddForm] = useState({
@@ -86,6 +92,21 @@ export function CustomersPage() {
   );
 
   const activeCount = customers.filter(c => c.isActive).length;
+
+  async function handleDeleteCustomer() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteCustomer(deleteTarget.id);
+      setCustomers(prev => prev.filter(c => c.id !== deleteTarget.id));
+      toast.success(`${deleteTarget.name} removed`);
+      setDeleteTarget(null);
+    } catch {
+      toast.error("Failed to delete customer");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function handleAddCustomer() {
     if (!addForm.name.trim() || !addForm.address.trim() || !addForm.contactName.trim()) {
@@ -293,11 +314,23 @@ export function CustomersPage() {
                     <td className="py-3 px-2 text-xs text-muted-foreground capitalize">{cust.inspectionFrequency}</td>
                     <td className="py-3 px-2">{getStatusBadge(cust.isActive)}</td>
                     <td className="py-3 px-2">
-                      <Link to={`/customers/${cust.id}`}>
-                        <Button variant="ghost" size="sm" className="text-xs h-7 gap-1">
-                          View <ChevronRight className="size-3" />
-                        </Button>
-                      </Link>
+                      <div className="flex items-center gap-1">
+                        <Link to={`/customers/${cust.id}`}>
+                          <Button variant="ghost" size="sm" className="text-xs h-7 gap-1">
+                            View <ChevronRight className="size-3" />
+                          </Button>
+                        </Link>
+                        {isManager && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                            onClick={e => { e.stopPropagation(); setDeleteTarget(cust); }}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -314,19 +347,33 @@ export function CustomersPage() {
       <div className="lg:hidden space-y-3">
         {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {filtered.map(cust => (
-          <Link key={cust.id} to={`/customers/${cust.id}`}>
-            <Card className="hover:border-primary/30 transition-colors cursor-pointer mb-3">
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div>
-                    <div className="font-bold text-sm text-primary">{cust.name}</div>
-                    <div className="flex items-center gap-2 mt-1">
-                      {getTypeBadge(cust.facilityType)}
-                      {getStatusBadge(cust.isActive)}
-                    </div>
+          <Card key={cust.id} className="hover:border-primary/30 transition-colors mb-3">
+            <CardContent className="p-4">
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <Link to={`/customers/${cust.id}`} className="flex-1">
+                  <div className="font-bold text-sm text-primary">{cust.name}</div>
+                  <div className="flex items-center gap-2 mt-1">
+                    {getTypeBadge(cust.facilityType)}
+                    {getStatusBadge(cust.isActive)}
                   </div>
-                  <ChevronRight className="size-4 text-muted-foreground shrink-0 mt-1" />
+                </Link>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Link to={`/customers/${cust.id}`}>
+                    <ChevronRight className="size-4 text-muted-foreground mt-1" />
+                  </Link>
+                  {isManager && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
+                      onClick={() => setDeleteTarget(cust)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  )}
                 </div>
+              </div>
+              <Link to={`/customers/${cust.id}`}>
                 <div className="text-xs text-muted-foreground mb-2">
                   <span>{cust.contactName} · {cust.contactPhone}</span>
                 </div>
@@ -337,11 +384,31 @@ export function CustomersPage() {
                   <span>Frequency: {cust.inspectionFrequency}</span>
                   <span className="text-primary font-medium">View Details →</span>
                 </div>
-              </CardContent>
-            </Card>
-          </Link>
+              </Link>
+            </CardContent>
+          </Card>
         ))}
       </div>
+
+      {/* Delete Confirmation */}
+      <Dialog open={!!deleteTarget} onOpenChange={o => !o && setDeleteTarget(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="size-4" /> Remove Customer
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently remove <strong>{deleteTarget?.name}</strong>? This will also remove their locations and associated records.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDeleteCustomer} disabled={deleting}>
+              {deleting ? "Removing…" : "Remove Customer"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

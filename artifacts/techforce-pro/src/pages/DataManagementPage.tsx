@@ -243,7 +243,7 @@ function ExportTab() {
       catch { toast.error("Export failed"); setExporting(false); return; }
       finally { setExporting(false); }
     }
-    const rows = source.data[key] as Record<string, unknown>[];
+    const rows = source.data[key] as unknown as Record<string, unknown>[];
     if (!rows?.length) { toast("No data to export for this entity"); return; }
     downloadCsv(rows, filename);
     toast.success(`${filename} downloaded`);

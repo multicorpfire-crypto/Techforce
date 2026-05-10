@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
   Award, Calendar, ChevronDown, ChevronUp,
-  DollarSign, Pencil, Plus, TrendingUp, Users, Wrench,
+  DollarSign, Pencil, Plus, Trash2, TrendingUp, Users, Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,10 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-  getEmployees, createEmployee, updateEmployee, roleLabel, initials,
+  getEmployees, createEmployee, updateEmployee, deleteEmployee, roleLabel, initials,
   type ApiEmployee,
 } from "@/lib/api";
+import { DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -269,6 +270,8 @@ export function EmployeesPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ApiEmployee | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ApiEmployee | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [showHourly, setShowHourly] = useState(false);
   const [extraDaysMap, setExtraDaysMap] = useState<Record<number, ExtraDays>>({});
 
@@ -288,6 +291,21 @@ export function EmployeesPage() {
     setEmployees(prev => prev.map(e => e.id === updated.id ? updated : e));
     setExtraDaysMap(loadExtraDays());
     setEditTarget(null);
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteEmployee(deleteTarget.id);
+      setEmployees(prev => prev.filter(e => e.id !== deleteTarget.id));
+      toast.success(`${deleteTarget.name} removed`);
+      setDeleteTarget(null);
+    } catch {
+      toast.error("Failed to delete employee");
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -411,14 +429,24 @@ export function EmployeesPage() {
                       </div>
                     </div>
                     {isManager && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-[10px] gap-1 text-muted-foreground hover:text-primary"
-                        onClick={() => setEditTarget(emp)}
-                      >
-                        <Pencil className="size-3" /> Edit
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-[10px] gap-1 text-muted-foreground hover:text-primary"
+                          onClick={() => setEditTarget(emp)}
+                        >
+                          <Pencil className="size-3" /> Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-[10px] gap-1 text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleteTarget(emp)}
+                        >
+                          <Trash2 className="size-3" />
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </CardHeader>
@@ -547,6 +575,26 @@ export function EmployeesPage() {
       {editTarget && (
         <EditEmployeeDialog emp={editTarget} onSave={handleSaveEdit} onClose={() => setEditTarget(null)} />
       )}
+
+      {/* Delete Confirmation */}
+      <Dialog open={!!deleteTarget} onOpenChange={o => !o && setDeleteTarget(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="size-4" /> Remove Employee
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently remove <strong>{deleteTarget?.name}</strong>? This will also remove their associated jobs and records.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+              {deleting ? "Removing…" : "Remove Employee"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
