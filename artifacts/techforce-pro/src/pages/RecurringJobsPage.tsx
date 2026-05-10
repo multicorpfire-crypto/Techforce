@@ -7,9 +7,13 @@ import {
   ChevronDown,
   Clock,
   MapPin,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  Star,
+  StarOff,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   getJobs,
   getCustomers,
@@ -40,6 +50,21 @@ interface RecurringEntry {
   customer: ApiCustomer | undefined;
   dueMonth: string; // "YYYY-MM"
   zip: string;
+}
+
+// ─── Recurring IDs localStorage ───────────────────────────────────────────────
+
+const RECURRING_KEY = "tfpro_recurring_ids";
+
+function loadRecurringIds(): Set<number> {
+  try {
+    const arr = JSON.parse(localStorage.getItem(RECURRING_KEY) ?? "[]") as number[];
+    return new Set(arr);
+  } catch { return new Set(); }
+}
+
+function saveRecurringIds(ids: Set<number>) {
+  localStorage.setItem(RECURRING_KEY, JSON.stringify([...ids]));
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -89,39 +114,70 @@ export function RecurringJobsPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
 
-  const [jobs, setJobs] = useState<ApiJob[]>([]);
+  const [jobs,      setJobs]      = useState<ApiJob[]>([]);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [sortKey, setSortKey] = useState<SortKey>("dueMonth");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [search, setSearch] = useState("");
-  const [filterMonth, setFilterMonth] = useState<string>("");
+  const [loading,   setLoading]   = useState(true);
+  const [sortKey,   setSortKey]   = useState<SortKey>("dueMonth");
+  const [sortDir,   setSortDir]   = useState<"asc" | "desc">("asc");
+  const [search,    setSearch]    = useState("");
+  const [filterMonth,    setFilterMonth]    = useState<string>("");
   const [filterCustomer, setFilterCustomer] = useState<string>("");
+
+  // Recurring IDs managed by manager
+  const [recurringIds, setRecurringIds] = useState<Set<number>>(loadRecurringIds);
+
+  // "Add job" dialog
+  const [addOpen, setAddOpen] = useState(false);
+  const [addSearch, setAddSearch] = useState("");
 
   useEffect(() => {
     Promise.all([getJobs(), getCustomers()])
-      .then(([j, c]) => { setJobs(j); setCustomers(c); })
+      .then(([j, c]) => {
+        setJobs(j);
+        setCustomers(c);
+        // Seed all existing jobs as recurring on first load if none set
+        const ids = loadRecurringIds();
+        if (ids.size === 0 && j.length > 0) {
+          const all = new Set(j.map(job => job.id));
+          setRecurringIds(all);
+          saveRecurringIds(all);
+        } else {
+          setRecurringIds(ids);
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
-  // Build recurring entries — include all jobs that have a scheduledDate (treat as recurring)
-  const entries: RecurringEntry[] = jobs.map(job => ({
+  function toggleRecurring(jobId: number) {
+    setRecurringIds(prev => {
+      const next = new Set(prev);
+      if (next.has(jobId)) next.delete(jobId);
+      else next.add(jobId);
+      saveRecurringIds(next);
+      return next;
+    });
+  }
+
+  // Only show jobs marked as recurring
+  const recurringJobs = jobs.filter(j => recurringIds.has(j.id));
+
+  // Build recurring entries
+  const entries: RecurringEntry[] = recurringJobs.map(job => ({
     job,
     customer: customers.find(c => c.id === job.customerId),
     dueMonth: getDueMonth(job),
     zip: extractZip(job.customerAddress),
   }));
 
-  // Unique months for filter
-  const allMonths = [...new Set(entries.map(e => e.dueMonth))].sort();
-  // Unique customers for filter
+  // Unique months & customers for filter
+  const allMonths    = [...new Set(entries.map(e => e.dueMonth))].sort();
   const allCustomers = [...new Set(entries.map(e => e.job.customerName))].sort();
 
   // Filter
   const filtered = entries.filter(e => {
     const term = search.toLowerCase();
     const matchSearch = !term || [e.job.customerName, e.job.customerAddress, e.job.serviceType, e.zip].some(v => v?.toLowerCase().includes(term));
-    const matchMonth = !filterMonth || e.dueMonth === filterMonth;
+    const matchMonth    = !filterMonth    || e.dueMonth        === filterMonth;
     const matchCustomer = !filterCustomer || e.job.customerName === filterCustomer;
     return matchSearch && matchMonth && matchCustomer;
   });
@@ -130,11 +186,11 @@ export function RecurringJobsPage() {
   const sorted = [...filtered].sort((a, b) => {
     let av = "";
     let bv = "";
-    if (sortKey === "customer")     { av = a.job.customerName; bv = b.job.customerName; }
-    if (sortKey === "location")     { av = a.job.customerAddress; bv = b.job.customerAddress; }
-    if (sortKey === "dueMonth")     { av = a.dueMonth; bv = b.dueMonth; }
-    if (sortKey === "zip")          { av = a.zip; bv = b.zip; }
-    if (sortKey === "serviceType")  { av = a.job.serviceType; bv = b.job.serviceType; }
+    if (sortKey === "customer")    { av = a.job.customerName;    bv = b.job.customerName; }
+    if (sortKey === "location")    { av = a.job.customerAddress; bv = b.job.customerAddress; }
+    if (sortKey === "dueMonth")    { av = a.dueMonth;            bv = b.dueMonth; }
+    if (sortKey === "zip")         { av = a.zip;                 bv = b.zip; }
+    if (sortKey === "serviceType") { av = a.job.serviceType;     bv = b.job.serviceType; }
     const cmp = av.localeCompare(bv);
     return sortDir === "asc" ? cmp : -cmp;
   });
@@ -160,8 +216,15 @@ export function RecurringJobsPage() {
     );
   }
 
-  const completedCount  = sorted.filter(e => e.job.status === "completed").length;
-  const scheduledCount  = sorted.filter(e => e.job.status === "pending" || e.job.status === "scheduled").length;
+  const completedCount = sorted.filter(e => e.job.status === "completed").length;
+  const scheduledCount = sorted.filter(e => e.job.status === "pending" || e.job.status === "scheduled").length;
+
+  // Jobs NOT in recurring list (for "Add" dialog)
+  const nonRecurringJobs = jobs.filter(j => !recurringIds.has(j.id));
+  const addFiltered = nonRecurringJobs.filter(j => {
+    const term = addSearch.toLowerCase();
+    return !term || [j.customerName, j.customerAddress, j.serviceType].some(v => v?.toLowerCase().includes(term));
+  });
 
   return (
     <div className="space-y-6">
@@ -172,16 +235,21 @@ export function RecurringJobsPage() {
             <RotateCcw className="size-6 text-primary shrink-0" /> Recurring Jobs
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            All scheduled & recurring service jobs — sort, filter, and track
+            Scheduled & recurring service jobs — sort, filter, and track
           </p>
         </div>
+        {isManager && (
+          <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setAddOpen(true)}>
+            <Plus className="size-3.5" /> Add Job to Recurring
+          </Button>
+        )}
       </div>
 
       {/* Stats */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Total Jobs</div>
-          <div className="text-2xl font-extrabold">{jobs.length}</div>
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Recurring Jobs</div>
+          <div className="text-2xl font-extrabold">{recurringJobs.length}</div>
           <div className="text-[10px] text-muted-foreground">{filtered.length} shown</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
@@ -256,10 +324,10 @@ export function RecurringJobsPage() {
 
               <div className="ml-auto flex flex-wrap gap-1.5">
                 <span className="text-xs text-muted-foreground self-center">Sort:</span>
-                <SortBtn k="customer" label="Customer" />
-                <SortBtn k="location" label="Location" />
-                <SortBtn k="dueMonth" label="Month" />
-                <SortBtn k="zip" label="Zip" />
+                <SortBtn k="customer"    label="Customer" />
+                <SortBtn k="location"    label="Location" />
+                <SortBtn k="dueMonth"    label="Month" />
+                <SortBtn k="zip"         label="Zip" />
                 <SortBtn k="serviceType" label="Service" />
               </div>
             </div>
@@ -274,7 +342,9 @@ export function RecurringJobsPage() {
         <Card>
           <CardContent className="py-16 text-center">
             <RotateCcw className="size-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">No jobs match your filters.</p>
+            <p className="text-sm text-muted-foreground">
+              {recurringJobs.length === 0 ? "No recurring jobs yet. Add jobs using the button above." : "No jobs match your filters."}
+            </p>
           </CardContent>
         </Card>
       ) : (
@@ -299,9 +369,20 @@ export function RecurringJobsPage() {
                       <p className="text-sm font-bold">{job.customerName}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">{serviceTypeLabel(job.serviceType)}</p>
                     </div>
-                    <Badge className={`text-[9px] shrink-0 ${statusColor(job.status)} text-white border-0`}>
-                      {statusLabel(job.status)}
-                    </Badge>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Badge className={`text-[9px] ${statusColor(job.status)} text-white border-0`}>
+                        {statusLabel(job.status)}
+                      </Badge>
+                      {isManager && (
+                        <button
+                          onClick={() => toggleRecurring(job.id)}
+                          className="text-muted-foreground hover:text-amber-500 transition-colors"
+                          title="Remove from recurring"
+                        >
+                          <StarOff className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1"><MapPin className="size-3" /> {job.customerAddress}</span>
@@ -349,12 +430,19 @@ export function RecurringJobsPage() {
                     </Badge>
                   </div>
                   {isManager && (
-                    <div className="col-span-1 text-right">
+                    <div className="col-span-1 text-right flex items-center justify-end gap-2">
                       {job.revenue > 0 ? (
                         <span className="text-xs font-semibold text-emerald-600">${job.revenue.toLocaleString()}</span>
                       ) : (
                         <span className="text-[10px] text-muted-foreground">—</span>
                       )}
+                      <button
+                        onClick={() => toggleRecurring(job.id)}
+                        className="text-amber-500 hover:text-muted-foreground transition-colors"
+                        title="Remove from recurring"
+                      >
+                        <StarOff className="size-3.5" />
+                      </button>
                     </div>
                   )}
                 </div>
@@ -362,6 +450,54 @@ export function RecurringJobsPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {/* ── Add Job to Recurring Dialog ──────────────────────────────────── */}
+      {isManager && (
+        <Dialog open={addOpen} onOpenChange={o => !o && setAddOpen(false)}>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Star className="size-4 text-amber-500" /> Add Jobs to Recurring
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+                <Input
+                  className="pl-9 text-sm"
+                  placeholder="Search jobs to add…"
+                  value={addSearch}
+                  onChange={e => setAddSearch(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                {addFiltered.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">
+                    {nonRecurringJobs.length === 0 ? "All jobs are already in the recurring list." : "No jobs match your search."}
+                  </p>
+                ) : (
+                  addFiltered.map(job => (
+                    <div key={job.id} className="flex items-center gap-3 p-2.5 rounded-lg border hover:bg-accent/30 transition-colors">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{job.customerName}</p>
+                        <p className="text-[11px] text-muted-foreground">{serviceTypeLabel(job.serviceType)} · {job.scheduledDate ?? "No date"}</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="h-7 text-xs gap-1 shrink-0"
+                        onClick={() => toggleRecurring(job.id)}
+                      >
+                        <Plus className="size-3" /> Add
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+              <Button variant="outline" className="w-full" onClick={() => setAddOpen(false)}>Done</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

@@ -55,6 +55,9 @@ const ROLE_OPTIONS: RoleOption[] = [
   },
 ];
 
+const HERO_IMAGE =
+  "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1400&q=80";
+
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -62,11 +65,20 @@ export function LoginPage() {
   const [pickedId, setPickedId] = useState<string>("");
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     getEmployees().then(setEmployees).catch(() => {});
     getCustomers().then(setCustomers).catch(() => {});
   }, []);
+
+  function getRedirectPath(role: string) {
+    if (role === "technician") return "/tech-portal";
+    if (role === "customer") return "/customer-portal";
+    if (role === "supervisor") return "/supervisor";
+    return "/dashboard";
+  }
 
   function handleEnter(option: RoleOption) {
     if (option.requiresPicker === null) {
@@ -76,13 +88,6 @@ export function LoginPage() {
     }
     setSelected(option);
     setPickedId("");
-  }
-
-  function getRedirectPath(role: string) {
-    if (role === "technician") return "/tech-portal";
-    if (role === "customer") return "/customer-portal";
-    if (role === "supervisor") return "/supervisor";
-    return "/dashboard";
   }
 
   function handleConfirm() {
@@ -101,21 +106,48 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center p-4 relative min-h-screen">
+    <div className="flex-1 flex flex-col items-center justify-center p-4 relative min-h-screen">
       <div className="absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute top-0 left-1/4 size-96 rounded-full bg-primary/10 blur-3xl" />
         <div className="absolute bottom-0 right-1/4 size-96 rounded-full bg-primary/5 blur-3xl" />
       </div>
 
-      <div className="w-full max-w-xl space-y-6">
-        {/* Logo */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto size-14 rounded-xl bg-primary flex items-center justify-center mb-4">
-            <Flame className="size-7 text-primary-foreground" />
+      <div className="w-full max-w-xl space-y-5">
+        {/* ── Hero Image ─────────────────────────────────────────── */}
+        <div className="relative rounded-2xl overflow-hidden h-44 sm:h-52 shadow-lg">
+          {!imgError && (
+            <img
+              src={HERO_IMAGE}
+              alt="Fire protection technician at work"
+              className={`w-full h-full object-cover transition-opacity duration-500 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
+              onLoad={() => setImgLoaded(true)}
+              onError={() => setImgError(true)}
+            />
+          )}
+          {/* Gradient overlay — always rendered */}
+          <div
+            className={`absolute inset-0 flex flex-col justify-end p-5 ${
+              imgError
+                ? "bg-gradient-to-br from-primary/90 via-primary/70 to-red-900"
+                : "bg-gradient-to-t from-black/80 via-black/40 to-transparent"
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="size-11 rounded-xl bg-primary shadow-lg flex items-center justify-center shrink-0">
+                <Flame className="size-6 text-primary-foreground" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-white leading-tight">TechForce Pro</h1>
+                <p className="text-xs text-white/80 mt-0.5">Multicorp Fire Protection Services</p>
+              </div>
+            </div>
+            <p className="text-[11px] text-white/60 mt-2 ml-0.5">
+              Keeping facilities safe — scheduling, inspections &amp; compliance
+            </p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">TechForce Pro</h1>
-          <p className="text-muted-foreground text-sm">Multicorp Fire Protection Services — Select your portal to continue</p>
         </div>
+
+        <p className="text-center text-sm text-muted-foreground">Select your portal to continue</p>
 
         {!selected ? (
           <div className="grid gap-3">

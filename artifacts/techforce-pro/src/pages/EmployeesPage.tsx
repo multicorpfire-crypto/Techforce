@@ -34,6 +34,26 @@ function toHourly(salary: number): string {
   return (salary / 2080).toFixed(2);
 }
 
+// ─── Extra Day Types (localStorage) ──────────────────────────────────────────
+
+const EXTRA_DAYS_KEY = "tfpro_employee_extra_days";
+
+type ExtraDays = { trainingDays: number; maintenanceDays: number };
+
+function loadExtraDays(): Record<number, ExtraDays> {
+  try {
+    return JSON.parse(localStorage.getItem(EXTRA_DAYS_KEY) ?? "{}") as Record<number, ExtraDays>;
+  } catch { return {}; }
+}
+
+function saveExtraDays(data: Record<number, ExtraDays>) {
+  localStorage.setItem(EXTRA_DAYS_KEY, JSON.stringify(data));
+}
+
+function getExtra(empId: number): ExtraDays {
+  return loadExtraDays()[empId] ?? { trainingDays: 0, maintenanceDays: 0 };
+}
+
 // ─── Edit Employee Dialog ─────────────────────────────────────────────────────
 
 function EditEmployeeDialog({
@@ -43,6 +63,7 @@ function EditEmployeeDialog({
   onSave: (updated: ApiEmployee) => void;
   onClose: () => void;
 }) {
+  const extra = getExtra(emp.id);
   const [form, setForm] = useState({
     name: emp.name,
     role: emp.role,
@@ -51,6 +72,8 @@ function EditEmployeeDialog({
     billRate: String(emp.billableRate),
     homeZip: emp.homeZip ?? "",
     shopDaysAllowed: String(emp.allowedShopDays),
+    trainingDays: String(extra.trainingDays),
+    maintenanceDays: String(extra.maintenanceDays),
   });
   const [saving, setSaving] = useState(false);
 
@@ -70,6 +93,13 @@ function EditEmployeeDialog({
         homeZip: form.homeZip.trim() || emp.homeZip,
         allowedShopDays: Number(form.shopDaysAllowed) || emp.allowedShopDays,
       });
+      // Save training/maintenance days to localStorage
+      const all = loadExtraDays();
+      all[emp.id] = {
+        trainingDays: Math.max(0, Number(form.trainingDays) || 0),
+        maintenanceDays: Math.max(0, Number(form.maintenanceDays) || 0),
+      };
+      saveExtraDays(all);
       onSave(updated);
       toast.success("Employee updated");
     } catch {
@@ -121,10 +151,26 @@ function EditEmployeeDialog({
               <Input type="number" value={form.billRate} onChange={e => setField("billRate", e.target.value)} />
             </div>
           </div>
-          <div>
-            <Label className="text-xs">Allowed Shop Days / Year</Label>
-            <Input type="number" value={form.shopDaysAllowed} onChange={e => setField("shopDaysAllowed", e.target.value)} />
+
+          {/* Day allocations */}
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Day Allocations / Year</Label>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label className="text-[10px]">Shop Days</Label>
+                <Input type="number" value={form.shopDaysAllowed} onChange={e => setField("shopDaysAllowed", e.target.value)} />
+              </div>
+              <div>
+                <Label className="text-[10px]">Training Days</Label>
+                <Input type="number" value={form.trainingDays} onChange={e => setField("trainingDays", e.target.value)} />
+              </div>
+              <div>
+                <Label className="text-[10px]">Maintenance Days</Label>
+                <Input type="number" value={form.maintenanceDays} onChange={e => setField("maintenanceDays", e.target.value)} />
+              </div>
+            </div>
           </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
@@ -224,8 +270,10 @@ export function EmployeesPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ApiEmployee | null>(null);
   const [showHourly, setShowHourly] = useState(false);
+  const [extraDaysMap, setExtraDaysMap] = useState<Record<number, ExtraDays>>({});
 
   useEffect(() => {
+    setExtraDaysMap(loadExtraDays());
     getEmployees()
       .then(setEmployees)
       .finally(() => setLoading(false));
@@ -238,6 +286,7 @@ export function EmployeesPage() {
 
   function handleSaveEdit(updated: ApiEmployee) {
     setEmployees(prev => prev.map(e => e.id === updated.id ? updated : e));
+    setExtraDaysMap(loadExtraDays());
     setEditTarget(null);
   }
 
@@ -338,6 +387,7 @@ export function EmployeesPage() {
             const utilColor = emp.utilizationPct >= 90 ? "text-emerald-600" : emp.utilizationPct >= 85 ? "text-amber-600" : "text-red-600";
             const isExpanded = expandedId === emp.id;
             const shopPct = emp.allowedShopDays > 0 ? (emp.shopDaysUsedYtd / emp.allowedShopDays) * 100 : 0;
+            const extra = extraDaysMap[emp.id] ?? { trainingDays: 0, maintenanceDays: 0 };
 
             return (
               <Card key={emp.id} className="hover:shadow-md transition-shadow overflow-hidden">
@@ -422,32 +472,53 @@ export function EmployeesPage() {
                     <Progress value={emp.utilizationPct} className="h-2.5" />
                   </div>
 
-                  {/* Shop Day Usage (collapsible) */}
+                  {/* Day Usage (collapsible) */}
                   <div>
                     <button
                       className="flex items-center gap-1.5 text-xs font-semibold text-primary w-full justify-between hover:underline"
                       onClick={() => setExpandedId(isExpanded ? null : emp.id)}
                     >
-                      <span className="flex items-center gap-1"><Wrench className="size-3" /> Shop Day Usage</span>
+                      <span className="flex items-center gap-1"><Wrench className="size-3" /> Day Allocations</span>
                       {isExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                     </button>
                     {isExpanded && (
-                      <div className="mt-2">
-                        <div className="flex items-center justify-between text-xs mb-1">
-                          <span className="text-muted-foreground">Used YTD</span>
-                          <span className={`font-bold ${shopPct >= 100 ? "text-red-600" : shopPct >= 80 ? "text-amber-600" : "text-foreground"}`}>
-                            {emp.shopDaysUsedYtd} / {emp.allowedShopDays} days
-                          </span>
+                      <div className="mt-2 space-y-2">
+                        {/* Shop Days */}
+                        <div>
+                          <div className="flex items-center justify-between text-xs mb-1">
+                            <span className="text-muted-foreground">Shop Days Used</span>
+                            <span className="font-semibold text-foreground">
+                              {emp.shopDaysUsedYtd} / {emp.allowedShopDays} days
+                            </span>
+                          </div>
+                          <Progress value={Math.min(shopPct, 100)} className="h-1.5" />
+                          <p className="text-[10px] text-muted-foreground mt-0.5">
+                            {emp.allowedShopDays - emp.shopDaysUsedYtd > 0
+                              ? `${emp.allowedShopDays - emp.shopDaysUsedYtd} remaining`
+                              : "All shop days used this year"}
+                          </p>
                         </div>
-                        <Progress
-                          value={Math.min(shopPct, 100)}
-                          className={`h-2 ${shopPct >= 100 ? "[&>div]:bg-red-600" : shopPct >= 80 ? "[&>div]:bg-amber-500" : ""}`}
-                        />
-                        <p className="text-[10px] text-muted-foreground mt-1">
-                          {emp.allowedShopDays - emp.shopDaysUsedYtd > 0
-                            ? `${emp.allowedShopDays - emp.shopDaysUsedYtd} days remaining`
-                            : "Shop day limit reached"}
-                        </p>
+                        {/* Training Days */}
+                        <div>
+                          <div className="flex items-center justify-between text-xs mb-1">
+                            <span className="text-muted-foreground">Training Days Allotted</span>
+                            <span className="font-semibold text-foreground">{extra.trainingDays} days</span>
+                          </div>
+                          <Progress value={extra.trainingDays > 0 ? 50 : 0} className="h-1.5 [&>div]:bg-purple-500" />
+                        </div>
+                        {/* Maintenance Days */}
+                        <div>
+                          <div className="flex items-center justify-between text-xs mb-1">
+                            <span className="text-muted-foreground">Maintenance Days Allotted</span>
+                            <span className="font-semibold text-foreground">{extra.maintenanceDays} days</span>
+                          </div>
+                          <Progress value={extra.maintenanceDays > 0 ? 50 : 0} className="h-1.5 [&>div]:bg-amber-500" />
+                        </div>
+                        {isManager && (
+                          <p className="text-[10px] text-primary/70 mt-1">
+                            Edit employee to update day allocations.
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

@@ -52,6 +52,22 @@ import { useAuth } from "@/contexts/AuthContext";
 type Priority = "high" | "medium" | "low";
 type AssignFilter = "all" | "assigned" | "unassigned";
 
+// ─── localStorage helpers ────────────────────────────────────────────────────
+
+const ASSIGNMENTS_KEY = "tfpro_open_job_assignments";
+
+function loadAssignments(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(ASSIGNMENTS_KEY) ?? "{}") as Record<string, string>;
+  } catch { return {}; }
+}
+
+function saveAssignments(data: Record<string, string>) {
+  localStorage.setItem(ASSIGNMENTS_KEY, JSON.stringify(data));
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
 function getPriorityStyle(p: string) {
   if (p === "high")   return { badge: "destructive" as const, bar: "bg-red-500", label: "HIGH" };
   if (p === "medium") return { badge: "default" as const, bar: "bg-amber-500", label: "MED" };
@@ -92,15 +108,17 @@ function aiPickTech(
 
 const SIMULATED_HISTORY = [
   { date: "Oct 12, 2025", action: "Annual inspection completed", tech: "Marcus Taylor", result: "Pass" },
-  { date: "Apr 8, 2025", action: "Semi-annual check", tech: "Angela Davis", result: "Pass" },
-  { date: "Oct 5, 2024", action: "Annual inspection completed", tech: "Marcus Taylor", result: "Pass — 2 deficiencies noted" },
+  { date: "Apr 8, 2025",  action: "Semi-annual check",           tech: "Angela Davis",  result: "Pass" },
+  { date: "Oct 5, 2024",  action: "Annual inspection completed", tech: "Marcus Taylor", result: "Pass — 2 deficiencies noted" },
 ];
 
 const SIMULATED_DOCS = [
-  { name: "Certificate_2025.pdf", type: "pdf", date: "Oct 12, 2025" },
-  { name: "Inspection_Report_2025.pdf", type: "pdf", date: "Oct 12, 2025" },
-  { name: "site_photo_1.jpg", type: "image", date: "Oct 12, 2025" },
+  { name: "Certificate_2025.pdf",       type: "pdf",   date: "Oct 12, 2025" },
+  { name: "Inspection_Report_2025.pdf", type: "pdf",   date: "Oct 12, 2025" },
+  { name: "site_photo_1.jpg",           type: "image", date: "Oct 12, 2025" },
 ];
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
 
 export function OpenJobsPage() {
   const { user } = useAuth();
@@ -108,33 +126,44 @@ export function OpenJobsPage() {
   const isSupervisor = user?.role === "supervisor";
   const canAssign    = isManager || isSupervisor;
 
-  const [openJobs, setOpenJobs] = useState<ApiOpenJob[]>([]);
+  const [openJobs,  setOpenJobs]  = useState<ApiOpenJob[]>([]);
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading,   setLoading]   = useState(true);
+
   const [priorityFilter, setPriorityFilter] = useState<"all" | Priority>("all");
-  const [assignFilter, setAssignFilter] = useState<AssignFilter>("all");
-  const [assigned, setAssigned] = useState<Record<string, string>>({}); // jobId → empId (strings)
-  const [aiRunning, setAiRunning] = useState<string | null>(null);
-  const [aiResult, setAiResult] = useState<{ jobId: string; empId: string } | null>(null);
+  const [assignFilter,   setAssignFilter]   = useState<AssignFilter>("all");
+
+  // Assignments persist to localStorage
+  const [assigned, setAssigned] = useState<Record<string, string>>(loadAssignments);
+
+  const [aiRunning,  setAiRunning]  = useState<string | null>(null);
+  const [aiResult,   setAiResult]   = useState<{ jobId: string; empId: string } | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
-  const [bulkDone, setBulkDone] = useState(false);
-  const [detailJob, setDetailJob] = useState<ApiOpenJob | null>(null);
-  const [detailTab, setDetailTab] = useState<"info" | "history" | "docs" | "photos">("info");
+  const [bulkDone,    setBulkDone]    = useState(false);
+  const [detailJob,  setDetailJob]  = useState<ApiOpenJob | null>(null);
+  const [detailTab,  setDetailTab]  = useState<"info" | "history" | "docs" | "photos">("info");
 
   useEffect(() => {
     Promise.all([getOpenJobs(), getEmployees()])
       .then(([jobs, emps]) => {
         setOpenJobs(jobs);
         setEmployees(emps);
-        const init: Record<string, string> = {};
+        // Merge API assignments into localStorage state (API wins for initial load)
+        const saved = loadAssignments();
         for (const j of jobs) {
-          if (j.assignedEmployeeId) init[String(j.id)] = String(j.assignedEmployeeId);
+          if (j.assignedEmployeeId) saved[String(j.id)] = String(j.assignedEmployeeId);
         }
-        setAssigned(init);
+        setAssigned(saved);
+        saveAssignments(saved);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  // Persist to localStorage whenever assignments change
+  useEffect(() => {
+    saveAssignments(assigned);
+  }, [assigned]);
 
   // Filter by priority then by assign status
   const priorityFiltered = priorityFilter === "all"
@@ -147,8 +176,8 @@ export function OpenJobsPage() {
     ? priorityFiltered.filter(j => !assigned[String(j.id)])
     : priorityFiltered;
 
-  const assignedCount = Object.keys(assigned).length;
-  const highCount     = openJobs.filter(j => j.priority === "high").length;
+  const assignedCount   = Object.keys(assigned).length;
+  const highCount       = openJobs.filter(j => j.priority === "high").length;
   const unassignedCount = openJobs.filter(j => !assigned[String(j.id)]).length;
 
   function runAI(job: ApiOpenJob) {
@@ -276,7 +305,7 @@ export function OpenJobsPage() {
         </Card>
       </div>
 
-      {/* Filter Tabs — Priority */}
+      {/* Filter Tabs — Priority + Assign status */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
         <Tabs value={priorityFilter} onValueChange={v => setPriorityFilter(v as typeof priorityFilter)}>
           <div className="overflow-x-auto">
@@ -328,7 +357,7 @@ export function OpenJobsPage() {
                   Assign <strong>{suggestedJobName}</strong> →{" "}
                   <strong className="text-foreground">{suggestedEmp.name}</strong>{" "}
                   <span className="text-[11px]">
-                    ({suggestedEmp.certifications.slice(0, 2).join(", ") || "General"} · {suggestedEmp.allowedShopDays - suggestedEmp.shopDaysUsedYtd} shop days left)
+                    ({suggestedEmp.certifications.slice(0, 2).join(", ") || "General"})
                   </span>
                 </p>
               </div>
@@ -354,9 +383,9 @@ export function OpenJobsPage() {
           const pStyle = getPriorityStyle(job.priority);
           const jobKey = String(job.id);
           const assignedEmpId = assigned[jobKey];
-          const assignedEmp = assignedEmpId ? employees.find(e => String(e.id) === assignedEmpId) : null;
-          const isRunningAI = aiRunning === jobKey;
-          const eligible = getEligibleTechs(job.certRequired, employees);
+          const assignedEmp   = assignedEmpId ? employees.find(e => String(e.id) === assignedEmpId) : null;
+          const isRunningAI   = aiRunning === jobKey;
+          const eligible      = getEligibleTechs(job.certRequired, employees);
 
           return (
             <Card
@@ -418,136 +447,164 @@ export function OpenJobsPage() {
                       </Button>
                     )}
                   </div>
-                ) : canAssign ? (
-                  <div className="flex gap-2">
-                    {isManager && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 gap-1.5 text-xs"
-                        disabled={isRunningAI}
-                        onClick={() => runAI(job)}
-                      >
-                        {isRunningAI
-                          ? <><RefreshCw className="size-3 animate-spin" /> Thinking…</>
-                          : <><Sparkles className="size-3" /> AI Assign</>}
-                      </Button>
-                    )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="sm" variant="outline" className="gap-1.5 text-xs flex-1">
-                          <User className="size-3" /> Manual <ChevronDown className="size-3" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {eligible.length === 0 ? (
-                          <DropdownMenuItem disabled>No eligible techs</DropdownMenuItem>
-                        ) : (
-                          eligible.map(emp => (
-                            <DropdownMenuItem key={emp.id} onClick={() => manualAssign(jobKey, String(emp.id))}>
-                              <div className="flex items-center gap-2">
-                                <span className="size-5 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary">
-                                  {initials(emp.name)}
-                                </span>
-                                <div>
-                                  <div className="text-xs font-medium">{emp.name}</div>
-                                  <div className="text-[10px] text-muted-foreground">
-                                    {emp.allowedShopDays - emp.shopDaysUsedYtd} shop days left
+                ) : (
+                  <div className="flex items-center gap-2">
+                    {canAssign && (
+                      <>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="outline" size="sm" className="flex-1 h-8 text-xs gap-1.5 justify-between">
+                              <span className="flex items-center gap-1.5">
+                                <User className="size-3.5" /> Assign Tech
+                              </span>
+                              <ChevronDown className="size-3" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start" className="w-56 max-h-64 overflow-y-auto">
+                            {eligible.map(e => (
+                              <DropdownMenuItem
+                                key={e.id}
+                                onClick={() => manualAssign(jobKey, String(e.id))}
+                                className="gap-2"
+                              >
+                                <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                                  {initials(e.name)}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-medium truncate">{e.name}</div>
+                                  <div className="text-[10px] text-muted-foreground truncate">
+                                    {e.certifications.slice(0, 2).join(", ") || "General"}
                                   </div>
                                 </div>
-                              </div>
-                            </DropdownMenuItem>
-                          ))
+                              </DropdownMenuItem>
+                            ))}
+                            {eligible.length === 0 && (
+                              <DropdownMenuItem disabled>No eligible techs</DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        {isManager && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-2.5 text-xs gap-1.5 shrink-0"
+                            disabled={isRunningAI}
+                            onClick={() => runAI(job)}
+                          >
+                            {isRunningAI
+                              ? <RefreshCw className="size-3.5 animate-spin" />
+                              : <><Sparkles className="size-3.5" /> AI</>}
+                          </Button>
                         )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-muted-foreground italic text-center py-1">
-                    Pending assignment
+                      </>
+                    )}
+                    {!canAssign && (
+                      <div className="flex-1 h-8 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Clock className="size-3.5" /> Awaiting assignment
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* View Details link */}
-                <button
-                  className="w-full text-[11px] text-primary hover:underline text-left flex items-center gap-1"
+                {/* View details button */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full h-7 text-[10px] text-muted-foreground hover:text-primary gap-1.5"
                   onClick={() => { setDetailJob(job); setDetailTab("info"); }}
                 >
-                  <History className="size-3" /> View history & documents →
-                </button>
+                  View History, Docs & Photos
+                </Button>
               </CardContent>
             </Card>
           );
         })}
       </div>
 
-      {/* ── Job Detail Dialog ── */}
-      <Dialog open={!!detailJob} onOpenChange={open => { if (!open) setDetailJob(null); }}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Briefcase className="size-5 text-primary" />
-              {detailJob?.clientName}
-            </DialogTitle>
-          </DialogHeader>
-          {detailJob && (
-            <div className="space-y-4">
-              {/* Tab strip */}
-              <Tabs value={detailTab} onValueChange={v => setDetailTab(v as typeof detailTab)}>
-                <TabsList className="w-full">
-                  <TabsTrigger value="info" className="flex-1 text-xs gap-1.5"><User className="size-3.5" /> Info</TabsTrigger>
-                  <TabsTrigger value="history" className="flex-1 text-xs gap-1.5"><History className="size-3.5" /> History</TabsTrigger>
-                  <TabsTrigger value="docs" className="flex-1 text-xs gap-1.5"><FileText className="size-3.5" /> Docs</TabsTrigger>
-                  <TabsTrigger value="photos" className="flex-1 text-xs gap-1.5"><Camera className="size-3.5" /> Photos</TabsTrigger>
-                </TabsList>
-              </Tabs>
+      {!loading && filteredJobs.length === 0 && (
+        <Card>
+          <CardContent className="py-16 text-center">
+            <UserCheck className="size-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground">
+              {assignFilter === "unassigned" ? "All jobs in this filter are assigned." : "No jobs match your filters."}
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
-              {/* Info tab */}
-              {detailTab === "info" && (
-                <div className="space-y-3 text-sm">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="bg-muted/50 rounded-lg p-3">
-                      <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Job Title</div>
-                      <div className="font-medium">{detailJob.title}</div>
+      {/* ── Job Detail Dialog ─────────────────────────────────────────────── */}
+      {detailJob && (
+        <Dialog open onOpenChange={o => !o && setDetailJob(null)}>
+          <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="text-base flex items-center gap-2">
+                <Briefcase className="size-4 text-primary" />
+                {detailJob.clientName}
+              </DialogTitle>
+            </DialogHeader>
+
+            {/* Tabs */}
+            <Tabs value={detailTab} onValueChange={v => setDetailTab(v as typeof detailTab)} className="flex-1 flex flex-col overflow-hidden">
+              <TabsList className="w-full grid grid-cols-4 shrink-0">
+                <TabsTrigger value="info"    className="gap-1.5 text-xs"><User className="size-3" /> Info</TabsTrigger>
+                <TabsTrigger value="history" className="gap-1.5 text-xs"><History className="size-3" /> History</TabsTrigger>
+                <TabsTrigger value="docs"    className="gap-1.5 text-xs"><FileText className="size-3" /> Docs</TabsTrigger>
+                <TabsTrigger value="photos"  className="gap-1.5 text-xs"><Camera className="size-3" /> Photos</TabsTrigger>
+              </TabsList>
+
+              <div className="overflow-y-auto flex-1 mt-3 space-y-3">
+
+                {/* Info tab */}
+                {detailTab === "info" && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="bg-muted/40 rounded-lg p-3">
+                        <div className="text-[10px] text-muted-foreground font-semibold uppercase mb-1">Job Title</div>
+                        <div className="font-medium">{detailJob.title}</div>
+                      </div>
+                      <div className="bg-muted/40 rounded-lg p-3">
+                        <div className="text-[10px] text-muted-foreground font-semibold uppercase mb-1">Priority</div>
+                        <Badge variant={getPriorityStyle(detailJob.priority).badge} className="text-[10px]">
+                          {detailJob.priority.toUpperCase()}
+                        </Badge>
+                      </div>
+                      <div className="bg-muted/40 rounded-lg p-3">
+                        <div className="text-[10px] text-muted-foreground font-semibold uppercase mb-1">Cert Required</div>
+                        <div className="text-sm font-medium">{detailJob.certRequired || "Any"}</div>
+                      </div>
+                      <div className="bg-muted/40 rounded-lg p-3">
+                        <div className="text-[10px] text-muted-foreground font-semibold uppercase mb-1">Assigned To</div>
+                        <div className="text-sm font-medium">
+                          {assigned[String(detailJob.id)]
+                            ? employees.find(e => String(e.id) === assigned[String(detailJob.id)])?.name ?? "—"
+                            : "Unassigned"}
+                        </div>
+                      </div>
                     </div>
-                    <div className="bg-muted/50 rounded-lg p-3">
-                      <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Priority</div>
-                      <Badge variant={getPriorityStyle(detailJob.priority).badge} className="text-[9px]">
-                        {detailJob.priority.toUpperCase()}
-                      </Badge>
-                    </div>
-                    <div className="bg-muted/50 rounded-lg p-3 col-span-2">
-                      <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Cert Required</div>
-                      <div className="font-medium">{detailJob.certRequired || "Any"}</div>
-                    </div>
-                  </div>
-                  {detailJob.notes && (
-                    <div className="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-3">
-                      <div className="text-[10px] font-semibold text-amber-600 uppercase mb-1">Notes</div>
-                      <div className="text-muted-foreground">{detailJob.notes}</div>
-                    </div>
-                  )}
-                  {canAssign && (
+                    {detailJob.notes && (
+                      <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 text-sm text-blue-800 dark:text-blue-200">
+                        <div className="text-[10px] font-semibold uppercase mb-1">Notes</div>
+                        {detailJob.notes}
+                      </div>
+                    )}
+                    {/* Eligible techs */}
                     <div>
-                      <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-2">Eligible Technicians</div>
-                      <div className="space-y-2">
-                        {getEligibleTechs(detailJob.certRequired, employees).map(emp => (
-                          <div key={emp.id} className="flex items-center justify-between rounded-lg border p-2.5">
-                            <div className="flex items-center gap-2">
-                              <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                                {initials(emp.name)}
-                              </div>
-                              <div>
-                                <div className="text-xs font-semibold">{emp.name}</div>
-                                <div className="text-[10px] text-muted-foreground">
-                                  {emp.certifications.slice(0, 2).join(", ") || "General"} · {emp.allowedShopDays - emp.shopDaysUsedYtd} shop days left
-                                </div>
-                              </div>
+                      <div className="text-xs font-semibold text-muted-foreground mb-2">Eligible Technicians</div>
+                      <div className="space-y-1.5">
+                        {getEligibleTechs(detailJob.certRequired, employees).map(e => (
+                          <div key={e.id} className="flex items-center gap-2 p-2 rounded-lg bg-muted/30 text-xs">
+                            <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                              {initials(e.name)}
                             </div>
-                            {assigned[String(detailJob.id)] === String(emp.id) ? (
-                              <Badge className="text-[9px] bg-emerald-600"><UserCheck className="size-3 mr-1" />Assigned</Badge>
-                            ) : (
-                              <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { manualAssign(String(detailJob.id), String(emp.id)); setDetailJob(null); }}>
+                            <span className="font-medium">{e.name}</span>
+                            <span className="text-muted-foreground">— {e.certifications.slice(0, 2).join(", ") || "General"}</span>
+                            {canAssign && (
+                              <Button
+                                size="sm"
+                                className="ml-auto h-6 text-[10px] px-2"
+                                onClick={() => { manualAssign(String(detailJob.id), String(e.id)); setDetailJob(null); }}
+                              >
                                 Assign
                               </Button>
                             )}
@@ -555,96 +612,87 @@ export function OpenJobsPage() {
                         ))}
                       </div>
                     </div>
-                  )}
-                </div>
-              )}
+                  </div>
+                )}
 
-              {/* History tab */}
-              {detailTab === "history" && (
-                <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground">Past service visits for this account</p>
-                  {SIMULATED_HISTORY.map((h, i) => (
-                    <div key={i} className="rounded-lg border p-3 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold">{h.action}</span>
-                        <Badge variant="default" className="text-[9px] bg-emerald-600 shrink-0">
-                          {h.result.startsWith("Pass") ? "Pass" : "Fail"}
-                        </Badge>
-                      </div>
-                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                        <span className="flex items-center gap-1"><Clock className="size-3" /> {h.date}</span>
-                        <span className="flex items-center gap-1"><User className="size-3" /> {h.tech}</span>
-                      </div>
-                      {h.result.includes("deficiencies") && (
-                        <p className="text-[10px] text-amber-600 mt-0.5">{h.result.split("—")[1]?.trim()}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Docs tab */}
-              {detailTab === "docs" && (
-                <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground">Documents associated with this account</p>
-                  {SIMULATED_DOCS.map((doc, i) => (
-                    <div key={i} className="flex items-center gap-3 p-3 rounded-lg border bg-muted/20">
-                      <div className="size-9 rounded-lg bg-background border flex items-center justify-center shrink-0">
-                        {doc.type === "image"
-                          ? <ImageIcon className="size-4 text-blue-500" />
-                          : <FileText className="size-4 text-red-500" />
-                        }
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium truncate">{doc.name}</p>
-                        <p className="text-[10px] text-muted-foreground">{doc.date}</p>
-                      </div>
-                      <Button variant="outline" size="sm" className="h-7 text-xs gap-1 shrink-0">
-                        <FileText className="size-3" /> View
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Photos tab */}
-              {detailTab === "photos" && (
-                <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground">Site photos from past visits</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[1, 2, 3, 4].map(n => (
-                      <div key={n} className="aspect-square rounded-lg bg-muted/40 border flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-muted/60 transition-colors">
-                        <Camera className="size-6 text-muted-foreground" />
-                        <span className="text-[10px] text-muted-foreground">Photo {n}</span>
-                        <span className="text-[9px] text-muted-foreground">Oct 12, 2025</span>
+                {/* History tab */}
+                {detailTab === "history" && (
+                  <div className="space-y-2">
+                    {SIMULATED_HISTORY.map((h, i) => (
+                      <div key={i} className="flex items-start gap-3 p-3 rounded-lg border bg-muted/20">
+                        <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                          <History className="size-4 text-primary" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold">{h.action}</span>
+                            <Badge
+                              variant={h.result.startsWith("Pass") ? "default" : "destructive"}
+                              className={`text-[9px] shrink-0 ${h.result.startsWith("Pass") ? "bg-emerald-600" : ""}`}
+                            >
+                              {h.result.startsWith("Pass") ? "PASS" : "FAIL"}
+                            </Badge>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5">{h.date} · {h.tech}</div>
+                          {h.result.includes("deficiencie") && (
+                            <div className="text-[11px] text-amber-600 mt-0.5">{h.result.split("—")[1]?.trim()}</div>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
-                  <p className="text-[10px] text-muted-foreground text-center">4 photos from last visit</p>
-                </div>
-              )}
+                )}
 
-              <div className="flex justify-end gap-2 pt-2 border-t">
-                <Button variant="outline" onClick={() => setDetailJob(null)}>Close</Button>
-                {isManager && !assigned[String(detailJob.id)] && (
-                  <Button className="gap-1.5" onClick={() => { runAI(detailJob); setDetailJob(null); }}>
-                    <Sparkles className="size-3.5" /> AI Auto-Assign
-                  </Button>
+                {/* Docs tab */}
+                {detailTab === "docs" && (
+                  <div className="space-y-2">
+                    {SIMULATED_DOCS.map((doc, i) => (
+                      <div key={i} className="flex items-center gap-3 p-3 rounded-lg border bg-muted/20">
+                        <div className="size-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center shrink-0">
+                          {doc.type === "pdf"
+                            ? <FileText className="size-4 text-blue-600" />
+                            : <ImageIcon className="size-4 text-emerald-600" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-medium truncate">{doc.name}</div>
+                          <div className="text-[10px] text-muted-foreground">{doc.date}</div>
+                        </div>
+                        <Button size="sm" variant="outline" className="h-7 text-[10px] gap-1 shrink-0">
+                          <FileText className="size-3" /> View
+                        </Button>
+                      </div>
+                    ))}
+                    <p className="text-[10px] text-muted-foreground text-center pt-1">
+                      Documents are attached to completed inspection records.
+                    </p>
+                  </div>
+                )}
+
+                {/* Photos tab */}
+                {detailTab === "photos" && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { label: "Suppression panel", color: "bg-slate-200 dark:bg-slate-700" },
+                        { label: "Sprinkler heads",   color: "bg-zinc-200 dark:bg-zinc-700" },
+                        { label: "Extinguisher rack",  color: "bg-stone-200 dark:bg-stone-700" },
+                        { label: "Exit signs",         color: "bg-neutral-200 dark:bg-neutral-700" },
+                      ].map((p, i) => (
+                        <div key={i} className={`rounded-xl ${p.color} h-28 flex flex-col items-center justify-center gap-1 text-center`}>
+                          <Camera className="size-6 text-muted-foreground/60" />
+                          <span className="text-[10px] text-muted-foreground">{p.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground text-center">
+                      Site photos uploaded by technicians during inspection.
+                    </p>
+                  </div>
                 )}
               </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Empty state */}
-      {!loading && filteredJobs.length === 0 && (
-        <Card>
-          <CardContent className="py-16 text-center">
-            <Zap className="size-10 text-muted-foreground mx-auto mb-3" />
-            <div className="text-muted-foreground text-sm">No {priorityFilter === "all" ? "" : priorityFilter + " priority"} open jobs{assignFilter !== "all" ? ` (${assignFilter})` : ""}.</div>
-          </CardContent>
-        </Card>
+            </Tabs>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

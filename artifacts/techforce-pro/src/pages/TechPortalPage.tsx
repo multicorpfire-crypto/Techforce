@@ -32,7 +32,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import { getJobs, getEmployees, initials, serviceTypeLabel, type ApiJob, type ApiEmployee } from "@/lib/api";
+import { getJobs, getOpenJobs, getEmployees, initials, serviceTypeLabel, type ApiJob, type ApiEmployee, type ApiOpenJob } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
 import {
@@ -64,6 +64,17 @@ function jobStatusToTechStatus(s: string): TechStatus {
   if (s === "completed") return "completed";
   if (s === "in-progress" || s === "in_progress") return "in-progress";
   return "pending";
+}
+
+// ─── Open job assignments from localStorage ──────────────────────────────
+
+const ASSIGNMENTS_KEY = "tfpro_open_job_assignments";
+
+function loadAssignedOpenJobIds(empId: string): Set<string> {
+  try {
+    const data = JSON.parse(localStorage.getItem(ASSIGNMENTS_KEY) ?? "{}") as Record<string, string>;
+    return new Set(Object.entries(data).filter(([, v]) => v === empId).map(([k]) => k));
+  } catch { return new Set(); }
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -106,6 +117,30 @@ function getStatusStripColor(status: TechStatus) {
   return map[status];
 }
 
+// ─── Synthesize ApiJob from ApiOpenJob ───────────────────────────────────
+
+function openJobToApiJob(oj: ApiOpenJob, empId: number): ApiJob {
+  return {
+    id: -(oj.id),            // negative IDs for open jobs to avoid collision
+    customerId: 0,
+    employeeId: empId,
+    serviceType: oj.certRequired ?? "inspection",
+    status: "pending",
+    priority: oj.priority,
+    scheduledDate: null,
+    scheduledTime: null,
+    revenue: 0,
+    quantity: 1,
+    notes: oj.notes,
+    requiresFollowUp: false,
+    followUpConfirmed: false,
+    certificationRequired: oj.certRequired,
+    customerName: oj.clientName,
+    customerAddress: "See job details",
+    employeeName: null,
+  };
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function TechPortalPage() {
@@ -113,20 +148,39 @@ export function TechPortalPage() {
   const { user } = useAuth();
 
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
-  const [jobs, setJobs] = useState<ApiJob[]>([]);
+  const [jobs,      setJobs]      = useState<ApiJob[]>([]);
+  const [openJobs,  setOpenJobs]  = useState<ApiOpenJob[]>([]);
 
   useEffect(() => {
     getEmployees().then(setEmployees).catch(() => {});
     getJobs().then(setJobs).catch(() => {});
+    getOpenJobs().then(setOpenJobs).catch(() => {});
   }, []);
 
   const currentTech = employees.find(e => String(e.id) === user?.id) ?? employees[0];
 
-  // Filter jobs assigned to this tech; fall back to first 4 if none assigned
-  const myJobs: ApiJob[] = (() => {
+  // Filter regular jobs assigned to this tech
+  const regularJobs: ApiJob[] = (() => {
     if (!currentTech) return [];
     const filtered = jobs.filter(j => j.employeeId === currentTech.id);
-    return filtered.length > 0 ? filtered : jobs.slice(0, 4);
+    return filtered;
+  })();
+
+  // Read open job assignments from localStorage
+  const assignedOpenJobKeys = currentTech
+    ? loadAssignedOpenJobIds(String(currentTech.id))
+    : new Set<string>();
+
+  const assignedOpenJobs: ApiJob[] = openJobs
+    .filter(oj => assignedOpenJobKeys.has(String(oj.id)))
+    .map(oj => openJobToApiJob(oj, currentTech?.id ?? 0));
+
+  // Combine regular jobs + assigned open jobs; fallback to first 4 jobs if none
+  const myJobs: ApiJob[] = (() => {
+    const combined = [...regularJobs, ...assignedOpenJobs];
+    if (combined.length > 0) return combined;
+    // Fallback: show first few jobs so the tech portal isn't empty in demo
+    return jobs.slice(0, 4);
   })();
 
   // Status state backed by localStorage (keys are String(job.id))
@@ -184,7 +238,7 @@ export function TechPortalPage() {
     setCompleteOpen(false);
   }
 
-  const techName = currentTech?.name ?? user?.name ?? "Technician";
+  const techName     = currentTech?.name ?? user?.name ?? "Technician";
   const techInitials = currentTech ? initials(currentTech.name) : "?";
 
   return (
@@ -269,11 +323,11 @@ export function TechPortalPage() {
         </Card>
         <Card>
           <CardContent className="p-4">
-            <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Shop Days Left</div>
+            <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Shop Days</div>
             <div className="text-lg font-extrabold text-amber-600">
-              {currentTech ? Math.max(0, currentTech.allowedShopDays - currentTech.shopDaysUsedYtd) : "—"}
+              {currentTech ? `${currentTech.shopDaysUsedYtd}/${currentTech.allowedShopDays}` : "—"}
             </div>
-            <div className="text-[10px] text-muted-foreground">of {currentTech?.allowedShopDays ?? 0} allowed</div>
+            <div className="text-[10px] text-muted-foreground">used this year</div>
           </CardContent>
         </Card>
       </div>
@@ -282,6 +336,9 @@ export function TechPortalPage() {
       <div className="space-y-3">
         <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider">
           Today's Route — {myJobs.length} job{myJobs.length !== 1 ? "s" : ""}
+          {assignedOpenJobs.length > 0 && (
+            <span className="ml-2 text-primary">({assignedOpenJobs.length} newly assigned)</span>
+          )}
         </h2>
 
         {myJobs.length === 0 && (
@@ -296,13 +353,14 @@ export function TechPortalPage() {
         )}
 
         {myJobs.map((job, idx) => {
-          const status = statuses[String(job.id)] ?? jobStatusToTechStatus(job.status);
+          const status   = statuses[String(job.id)] ?? jobStatusToTechStatus(job.status);
           const nextLabel = getNextLabel(status);
+          const isOpenJob = job.id < 0; // open jobs have negative synthetic IDs
           return (
             <Card
               key={job.id}
-              className={`overflow-hidden transition-all cursor-pointer ${status === "completed" ? "opacity-70" : "hover:shadow-md"}`}
-              onClick={() => navigate(`/jobs/${job.id}`)}
+              className={`overflow-hidden transition-all ${isOpenJob ? "ring-1 ring-primary/30" : ""} ${status === "completed" ? "opacity-70" : "hover:shadow-md cursor-pointer"}`}
+              onClick={() => !isOpenJob && navigate(`/jobs/${job.id}`)}
             >
               {/* Status stripe */}
               <div className={`h-1.5 ${getStatusStripColor(status)}`} />
@@ -318,102 +376,115 @@ export function TechPortalPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-primary truncate">{job.customerName}</h3>
-                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <MapPin className="size-3 shrink-0" /> {job.customerAddress}
-                        </p>
+                        <div className="font-semibold text-sm truncate">
+                          {job.customerName}
+                          {isOpenJob && (
+                            <Badge className="ml-2 text-[9px] bg-primary/20 text-primary border-0">Newly Assigned</Badge>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          {serviceTypeLabel(job.serviceType)}
+                        </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-sm font-bold">{job.scheduledTime ?? "—"}</div>
-                        <div className="text-[10px] text-muted-foreground">{job.priority} priority</div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <Badge variant="outline" className="text-[10px]">{serviceTypeLabel(job.serviceType)}</Badge>
-                      <Badge
-                        className={`text-[10px] ${getStatusBg(status)}`}
-                        variant="secondary"
-                      >
-                        {status.replace(/-/g, " ")}
+                      <Badge className={`text-[9px] shrink-0 ${getStatusBg(status)}`}>
+                        {status.replace("-", " ")}
                       </Badge>
                     </div>
 
-                    {job.notes && (
-                      <p className="text-xs text-muted-foreground mt-2 bg-muted/50 rounded p-2">
-                        <MessageSquare className="size-3 inline mr-1" />{job.notes}
-                      </p>
+                    {/* Address */}
+                    <div className="flex items-center gap-1.5 mt-2 text-xs text-muted-foreground">
+                      <MapPin className="size-3 shrink-0" />
+                      <span className="truncate">{job.customerAddress}</span>
+                    </div>
+
+                    {job.scheduledTime && (
+                      <div className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground">
+                        <Clock className="size-3 shrink-0" />
+                        <span>{job.scheduledTime}</span>
+                      </div>
                     )}
 
-                    {/* Action row */}
-                    <div className="flex items-center gap-2 mt-3" onClick={e => e.stopPropagation()}>
-                      <Button
-                        size="sm"
-                        className="gap-1.5 text-xs"
-                        onClick={() => navigate(`/jobs/${job.id}`)}
-                      >
-                        <ChevronRight className="size-3" /> Open Job
-                      </Button>
-                      {status !== "completed" && nextLabel && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="gap-1.5 text-xs"
-                          onClick={() => advanceStatus(job)}
-                        >
-                          <Check className="size-3" /> {nextLabel}
-                        </Button>
-                      )}
-                      {status === "completed" && (
-                        <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
-                          <CheckCircle2 className="size-3" /> Done
-                        </span>
-                      )}
-                    </div>
+                    {job.notes && (
+                      <div className="mt-2 text-[11px] text-muted-foreground italic bg-muted/40 rounded px-2 py-1">
+                        {job.notes}
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                {/* Action buttons */}
+                {status !== "completed" && nextLabel && (
+                  <div className="flex gap-2 mt-3 pt-3 border-t">
+                    <Button
+                      size="sm"
+                      className="flex-1 gap-1.5 h-8"
+                      onClick={e => { e.stopPropagation(); advanceStatus(job); }}
+                    >
+                      <Check className="size-3.5" /> {nextLabel}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5 h-8 px-3"
+                      onClick={e => { e.stopPropagation(); navigate("/messages"); }}
+                    >
+                      <MessageSquare className="size-3.5" />
+                    </Button>
+                    {!isOpenJob && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5 h-8 px-3"
+                        onClick={e => { e.stopPropagation(); navigate(`/jobs/${job.id}`); }}
+                      >
+                        <ChevronRight className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {status === "completed" && (
+                  <div className="flex items-center gap-1.5 mt-3 pt-3 border-t text-xs text-emerald-600 font-medium">
+                    <CheckCircle2 className="size-3.5" /> Completed
+                  </div>
+                )}
               </CardContent>
             </Card>
           );
         })}
       </div>
 
-      {/* Weekly Summary */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Weekly Summary</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-            <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-3">
-              <div className="text-2xl font-extrabold text-emerald-600">
-                {completedCount + 12}
-              </div>
-              <div className="text-xs text-muted-foreground">Jobs This Week</div>
+      {/* Quick Links */}
+      <div className="grid grid-cols-2 gap-3">
+        <Card
+          className="cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => navigate("/clock-history")}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <Clock className="size-5 text-primary" />
+            <div>
+              <div className="text-sm font-semibold">Clock History</div>
+              <div className="text-xs text-muted-foreground">View your time records</div>
             </div>
-            <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3">
-              <div className="text-2xl font-extrabold text-blue-600">
-                {myJobs.filter(j => (statuses[String(j.id)] ?? jobStatusToTechStatus(j.status)) !== "completed").length}
-              </div>
-              <div className="text-xs text-muted-foreground">Remaining Today</div>
+          </CardContent>
+        </Card>
+        <Card
+          className="cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => navigate("/messages")}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <MessageSquare className="size-5 text-primary" />
+            <div>
+              <div className="text-sm font-semibold">Messages</div>
+              <div className="text-xs text-muted-foreground">Contact your supervisor</div>
             </div>
-            <div className="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-3">
-              <div className="text-2xl font-extrabold text-amber-600">94%</div>
-              <div className="text-xs text-muted-foreground">On-Time Rate</div>
-            </div>
-            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-3">
-              <div className="text-2xl font-extrabold text-purple-600">
-                {Math.round((completedCount / Math.max(myJobs.length, 1)) * 100)}%
-              </div>
-              <div className="text-xs text-muted-foreground">Completion Rate</div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
 
-      {/* Job Completion Dialog */}
-      <Dialog open={completeOpen} onOpenChange={setCompleteOpen}>
-        <DialogContent className="sm:max-w-lg">
+      {/* Complete Job Dialog */}
+      <Dialog open={completeOpen} onOpenChange={o => !o && setCompleteOpen(false)}>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CheckCircle2 className="size-5 text-emerald-600" />
@@ -421,49 +492,38 @@ export function TechPortalPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="rounded-xl border border-border p-3 text-sm space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Type</span>
-                <span className="font-medium">{completingJob ? serviceTypeLabel(completingJob.serviceType) : ""}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Address</span>
-                <span className="font-medium text-right max-w-[60%]">{completingJob?.customerAddress}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Scheduled</span>
-                <span className="font-medium">{completingJob?.scheduledTime ?? "—"}</span>
-              </div>
-            </div>
             <div>
-              <Label className="text-xs">Work Notes</Label>
+              <Label className="text-xs font-semibold">Completion Notes</Label>
               <Textarea
-                placeholder="Describe work performed, units serviced, findings..."
+                className="mt-1 text-sm resize-none"
                 rows={3}
+                placeholder="Describe what was done, any issues encountered…"
                 value={compNotes}
                 onChange={e => setCompNotes(e.target.value)}
               />
             </div>
             <div>
-              <Label className="text-xs">Deficiencies Found</Label>
+              <Label className="text-xs font-semibold">Deficiencies Found (optional)</Label>
               <Textarea
-                placeholder="Any issues found (optional)..."
+                className="mt-1 text-sm resize-none"
                 rows={2}
+                placeholder="List any code violations or items needing follow-up…"
                 value={compDeficiencies}
                 onChange={e => setCompDeficiencies(e.target.value)}
               />
             </div>
-            <div className="border border-dashed border-muted-foreground/30 rounded-lg p-4 text-center">
-              <Upload className="size-6 mx-auto text-muted-foreground mb-2" />
-              <p className="text-xs text-muted-foreground">Drop photos here or click to upload</p>
-              <Button variant="outline" size="sm" className="mt-2 gap-1.5 text-xs">
-                <Camera className="size-3" /> Take Photo
-              </Button>
+            <div className="bg-muted/40 rounded-lg p-3 text-xs text-muted-foreground space-y-1">
+              <div className="flex items-center gap-2">
+                <Upload className="size-3.5" /> <span>Photo upload: available in full desktop portal</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Camera className="size-3.5" /> <span>Certificate will be auto-generated</span>
+              </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setCompleteOpen(false)}>Cancel</Button>
-              <Button className="gap-1.5 bg-emerald-600 hover:bg-emerald-700" onClick={confirmComplete}>
-                <CheckCircle2 className="size-3.5" /> Mark Complete
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setCompleteOpen(false)}>Cancel</Button>
+              <Button className="flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700" onClick={confirmComplete}>
+                <CheckCircle2 className="size-4" /> Mark Complete
               </Button>
             </div>
           </div>
