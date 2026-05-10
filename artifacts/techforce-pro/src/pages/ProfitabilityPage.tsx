@@ -96,7 +96,9 @@ function getDayCell(type: string) {
 
 function WeeklyTable({
   techRates, onRateChange, params, hourly, empSchedules, salaryData,
-  canEditShopDays, onShopDayChange, shopDaysData, initialDayRevOverrides,
+  canEditShopDays, onShopDayChange, shopDaysData,
+  onTrainingDayChange, trainingDaysData,
+  initialDayRevOverrides,
 }: {
   techRates: Record<string, number>;
   onRateChange: (id: string, rate: number) => void;
@@ -107,6 +109,8 @@ function WeeklyTable({
   canEditShopDays?: boolean;
   onShopDayChange?: (techId: string, used: number) => void;
   shopDaysData?: Record<string, { used: number; allowed: number }>;
+  onTrainingDayChange?: (techId: string, used: number) => void;
+  trainingDaysData?: Record<string, { used: number; allowed: number }>;
   initialDayRevOverrides?: Record<string, Record<number, number>>;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -121,6 +125,10 @@ function WeeklyTable({
   // Shop days editing state
   const [editingShopId, setEditingShopId] = useState<string | null>(null);
   const [shopEditVal,   setShopEditVal]   = useState("");
+
+  // Training days editing state
+  const [editingTrainId, setEditingTrainId] = useState<string | null>(null);
+  const [trainEditVal,   setTrainEditVal]   = useState("");
 
   // Pre-populate overrides with actual job revenue data when it arrives
   const [overridesSeeded, setOverridesSeeded] = useState(false);
@@ -142,6 +150,19 @@ function WeeklyTable({
       onShopDayChange(techId, v);
     }
     setEditingShopId(null);
+  }
+
+  function startTrainEdit(techId: string, currentUsed: number) {
+    setEditingTrainId(techId);
+    setTrainEditVal(String(currentUsed));
+  }
+
+  function commitTrainEdit(techId: string) {
+    const v = Number(trainEditVal);
+    if (!isNaN(v) && v >= 0 && onTrainingDayChange) {
+      onTrainingDayChange(techId, v);
+    }
+    setEditingTrainId(null);
   }
 
   function getDayRev(techId: string, dayIdx: number) {
@@ -211,6 +232,9 @@ function WeeklyTable({
               <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Bill Rate</th>
               {canEditShopDays && (
                 <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Shop Days</th>
+              )}
+              {canEditShopDays && (
+                <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Train Days</th>
               )}
               <th className="text-right px-4 py-3 font-medium text-muted-foreground text-sm">Week Total</th>
             </tr>
@@ -354,6 +378,49 @@ function WeeklyTable({
                     );
                   })()}
 
+                  {/* Training Days column */}
+                  {canEditShopDays && (() => {
+                    const td   = trainingDaysData?.[emp.techId];
+                    const used    = td?.used    ?? 0;
+                    const allowed = td?.allowed ?? 3;
+                    return (
+                      <td className="px-3 py-3 text-center">
+                        {editingTrainId === emp.techId ? (
+                          <div className="flex items-center gap-1 justify-center">
+                            <Input
+                              className="h-8 w-16 text-sm px-1 text-center"
+                              value={trainEditVal}
+                              onChange={e => setTrainEditVal(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === "Enter") commitTrainEdit(emp.techId);
+                                if (e.key === "Escape") setEditingTrainId(null);
+                              }}
+                              autoFocus
+                              type="number"
+                              min="0"
+                            />
+                            <button onClick={() => commitTrainEdit(emp.techId)} className="text-emerald-600 hover:text-emerald-700">
+                              <Check className="size-4"/>
+                            </button>
+                            <button onClick={() => setEditingTrainId(null)} className="text-muted-foreground hover:text-red-500">
+                              <X className="size-4"/>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => startTrainEdit(emp.techId, used)}
+                            className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors bg-muted/50 hover:bg-amber-500/10 hover:text-amber-600"
+                          >
+                            <span className={used >= allowed && allowed > 0 ? "text-amber-600" : "text-foreground"}>
+                              {used}/{allowed}
+                            </span>
+                            <Edit3 className="size-3 opacity-0 group-hover:opacity-100 text-amber-500"/>
+                          </button>
+                        )}
+                      </td>
+                    );
+                  })()}
+
                   <td className="px-4 py-3 text-right">
                     <span className="font-semibold text-base text-foreground">{fmt(weekTotal)}</span>
                     {emp.shopDaysThisWeek > 0 && (
@@ -387,6 +454,7 @@ function WeeklyTable({
                 );
               })}
               <td className="px-3 py-3" />
+              {canEditShopDays && <td className="px-3 py-3" />}
               {canEditShopDays && <td className="px-3 py-3" />}
               <td className="px-4 py-3 text-right text-foreground text-base">{fmt(totalWeekRev)}</td>
             </tr>
@@ -580,6 +648,16 @@ export function ProfitabilityPage() {
     }
   }
 
+  async function handleTrainingDayChange(techId: string, used: number) {
+    const id = Number(techId);
+    try {
+      await updateEmployee(id, { trainingDaysUsedYtd: used });
+      setApiEmployees(prev => prev.map(e => e.id === id ? { ...e, trainingDaysUsedYtd: used } : e));
+    } catch {
+      // silently fail
+    }
+  }
+
   const techRows: TechRow[] = apiEmployees.map(e => ({
     id: String(e.id),
     name: e.name,
@@ -716,15 +794,15 @@ export function ProfitabilityPage() {
         ].map(kpi => {
           const Icon = kpi.icon;
           return (
-            <Card key={kpi.label}>
+            <Card key={kpi.label} className="overflow-hidden">
               <CardContent className="pt-4 pb-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className={`size-10 rounded-lg ${kpi.bg} flex items-center justify-center shrink-0`}>
                     <Icon className={`size-5 ${kpi.color}`}/>
                   </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground">{kpi.label}</div>
-                    <div className={`text-xl font-bold ${kpi.color}`}>{fmt(kpi.value, true)}</div>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <div className="text-xs text-muted-foreground truncate">{kpi.label}</div>
+                    <div className={`text-xl font-bold ${kpi.color} truncate`}>{fmt(kpi.value, true)}</div>
                   </div>
                 </div>
               </CardContent>
@@ -747,6 +825,8 @@ export function ProfitabilityPage() {
           canEditShopDays={canEditShopDays}
           onShopDayChange={handleShopDayChange}
           shopDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.shopDaysUsedYtd, allowed: e.allowedShopDays }]))}
+          onTrainingDayChange={handleTrainingDayChange}
+          trainingDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.trainingDaysUsedYtd, allowed: e.allowedTrainingDays }]))}
           initialDayRevOverrides={weekActualRevByEmp}
         />
       )}

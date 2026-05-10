@@ -12,6 +12,8 @@ export interface ApiEmployee {
   certifications: string[];
   allowedShopDays: number;
   shopDaysUsedYtd: number;
+  allowedTrainingDays: number;
+  trainingDaysUsedYtd: number;
   utilizationPct: number;
   isActive: boolean;
 }
@@ -53,6 +55,8 @@ export interface ApiInvoice {
   invoiceNumber: string;
   customerId: number;
   jobId: number | null;
+  techId: number | null;
+  techName: string | null;
   lineItems: Array<{ service: string; quantity: number; rate: number; total: number }>;
   totalAmount: number;
   status: string;
@@ -150,7 +154,7 @@ export const updateJob = (id: number, body: Record<string, unknown>) =>
 export const getInvoices = () => request<ApiInvoice[]>("/invoices");
 export const createInvoice = (body: Record<string, unknown>) =>
   request<ApiInvoice>("/invoices", { method: "POST", body: JSON.stringify(body) });
-export const updateInvoice = (id: number, body: { status: string }) =>
+export const updateInvoice = (id: number, body: { status?: string; techId?: number | null }) =>
   request<ApiInvoice>(`/invoices/${id}`, { method: "PUT", body: JSON.stringify(body) });
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────

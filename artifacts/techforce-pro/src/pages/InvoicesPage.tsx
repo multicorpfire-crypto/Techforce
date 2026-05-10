@@ -191,6 +191,7 @@ function CreateInvoiceDialog({
   employees: ApiEmployee[];
 }) {
   const [customerId, setCustomerId] = useState("");
+  const [techId, setTechId] = useState("__none__");
   const [notes, setNotes] = useState("");
   const [taxPct, setTaxPct] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -229,12 +230,13 @@ function CreateInvoiceDialog({
       }));
       const inv = await createInvoice({
         customerId: Number(customerId),
+        techId: techId === "__none__" ? null : Number(techId),
         lineItems: apiLineItems,
         notes: notes || undefined,
       });
       onSave(inv);
       onClose();
-      setCustomerId(""); setNotes(""); setTaxPct(0);
+      setCustomerId(""); setTechId("__none__"); setNotes(""); setTaxPct(0);
       setLineItems([{ id: "li-new", service: SERVICE_TYPES[0], description: "", qty: 1, unitPrice: 0 }]);
       toast.success(`Invoice ${inv.invoiceNumber} created`);
     } catch {
@@ -261,6 +263,18 @@ function CreateInvoiceDialog({
                 <SelectTrigger className="mt-1 text-xs"><SelectValue placeholder="Select customer…" /></SelectTrigger>
                 <SelectContent>
                   {customers.map(c => <SelectItem key={c.id} value={String(c.id)} className="text-xs">{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold">Technician</Label>
+              <Select value={techId} onValueChange={setTechId}>
+                <SelectTrigger className="mt-1 text-xs"><SelectValue placeholder="Assign technician…" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__" className="text-xs text-muted-foreground">Open / Unassigned</SelectItem>
+                  {employees.filter(e => e.isActive).map(e => (
+                    <SelectItem key={e.id} value={String(e.id)} className="text-xs">{e.name}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -511,6 +525,7 @@ function InvoiceDetailDialog({
               ["Date", fmtDate(inv.generatedAt)],
               ["Amount", fmt(inv.totalAmount)],
               ["Status", cfg.label],
+              ["Technician", inv.techName ?? "Open / Unassigned"],
             ] as [string, string][]).map(([k, v]) => (
               <div key={k} className="bg-muted/40 rounded-lg p-2.5">
                 <div className="text-muted-foreground mb-0.5">{k}</div>
@@ -753,7 +768,9 @@ export function InvoicesPage() {
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">{inv.customerName}</p>
-                  <p className="text-[11px] text-muted-foreground">{fmtDate(inv.generatedAt)}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {fmtDate(inv.generatedAt)} · {inv.techName ?? <span className="italic">Open</span>}
+                  </p>
                 </div>
               </div>
 

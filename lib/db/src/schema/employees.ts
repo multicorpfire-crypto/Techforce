@@ -12,6 +12,8 @@ export const employeesTable = pgTable("employees", {
   certifications: jsonb("certifications").$type<string[]>().notNull().default([]),
   allowedShopDays: integer("allowed_shop_days").notNull().default(5),
   shopDaysUsedYtd: integer("shop_days_used_ytd").notNull().default(0),
+  allowedTrainingDays: integer("allowed_training_days").notNull().default(3),
+  trainingDaysUsedYtd: integer("training_days_used_ytd").notNull().default(0),
   utilizationPct: decimal("utilization_pct", { precision: 5, scale: 2 }).notNull().default("0"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),

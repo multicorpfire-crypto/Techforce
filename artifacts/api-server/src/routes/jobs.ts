@@ -152,6 +152,7 @@ router.put("/jobs/:id", async (req, res) => {
           invoiceNumber,
           customerId: existing.customerId,
           jobId: id,
+          techId: existing.employeeId ?? null,
           lineItems: [{ service: existing.serviceType, quantity: 1, rate: effectiveRevenue, total: effectiveRevenue }],
           totalAmount: String(effectiveRevenue),
           status: "draft",

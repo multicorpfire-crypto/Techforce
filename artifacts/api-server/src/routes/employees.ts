@@ -57,6 +57,8 @@ router.put("/employees/:id", async (req, res) => {
   if (allowedShopDays !== undefined) updates.allowedShopDays = allowedShopDays;
   if (body.isActive !== undefined) updates.isActive = body.isActive;
   if (body.shopDaysUsedYtd !== undefined) updates.shopDaysUsedYtd = body.shopDaysUsedYtd;
+  if (body.trainingDaysUsedYtd !== undefined) updates.trainingDaysUsedYtd = body.trainingDaysUsedYtd;
+  if (body.allowedTrainingDays !== undefined) updates.allowedTrainingDays = body.allowedTrainingDays;
   if (body.utilizationPct !== undefined) updates.utilizationPct = String(body.utilizationPct);
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No fields to update" });
   const [employee] = await db.update(employeesTable).set(updates).where(eq(employeesTable.id, id)).returning();

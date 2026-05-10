@@ -1,15 +1,37 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { invoicesTable, customersTable, invoiceTemplateTable } from "@workspace/db";
+import { invoicesTable, customersTable, invoiceTemplateTable, employeesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
 const router = Router();
 
+async function enrichInvoice(invoice: typeof invoicesTable.$inferSelect) {
+  const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
+  let techName: string | null = null;
+  if (invoice.techId) {
+    const [emp] = await db.select().from(employeesTable).where(eq(employeesTable.id, invoice.techId));
+    techName = emp?.name ?? null;
+  }
+  return {
+    ...invoice,
+    totalAmount: Number(invoice.totalAmount),
+    customerName: customer?.name ?? "Unknown",
+    techName,
+  };
+}
+
 router.get("/invoices", async (_req, res) => {
   const invoices = await db.select().from(invoicesTable).orderBy(invoicesTable.generatedAt);
   const customers = await db.select().from(customersTable);
+  const employees = await db.select().from(employeesTable);
   const customerMap = Object.fromEntries(customers.map(c => [c.id, c]));
-  res.json(invoices.map(i => ({ ...i, totalAmount: Number(i.totalAmount), customerName: customerMap[i.customerId]?.name ?? "Unknown" })));
+  const employeeMap = Object.fromEntries(employees.map(e => [e.id, e]));
+  res.json(invoices.map(i => ({
+    ...i,
+    totalAmount: Number(i.totalAmount),
+    customerName: customerMap[i.customerId]?.name ?? "Unknown",
+    techName: i.techId ? (employeeMap[i.techId]?.name ?? null) : null,
+  })));
 });
 
 router.post("/invoices", async (req, res) => {
@@ -20,29 +42,31 @@ router.post("/invoices", async (req, res) => {
     invoiceNumber,
     customerId: body.customerId,
     jobId: body.jobId ?? null,
+    techId: body.techId ?? null,
     lineItems: body.lineItems ?? [],
     totalAmount: String(totalAmount),
     status: "draft",
   }).returning();
-  const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, body.customerId));
-  res.status(201).json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
+  res.status(201).json(await enrichInvoice(invoice));
 });
 
 router.get("/invoices/:id", async (req, res) => {
   const id = Number(req.params.id);
   const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
-  const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
-  return res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
+  return res.json(await enrichInvoice(invoice));
 });
 
 router.put("/invoices/:id", async (req, res) => {
   const id = Number(req.params.id);
   const body = req.body;
-  const [invoice] = await db.update(invoicesTable).set({ status: body.status }).where(eq(invoicesTable.id, id)).returning();
+  const updates: Record<string, unknown> = {};
+  if (body.status !== undefined) updates.status = body.status;
+  if (body.techId !== undefined) updates.techId = body.techId === "__none__" ? null : (body.techId ? Number(body.techId) : null);
+  if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No fields to update" });
+  const [invoice] = await db.update(invoicesTable).set(updates).where(eq(invoicesTable.id, id)).returning();
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
-  const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
-  return res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
+  return res.json(await enrichInvoice(invoice));
 });
 
 router.get("/invoice-template", async (_req, res) => {

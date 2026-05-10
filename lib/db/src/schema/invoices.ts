@@ -7,6 +7,7 @@ export const invoicesTable = pgTable("invoices", {
   invoiceNumber: text("invoice_number").notNull(),
   customerId: integer("customer_id").notNull(),
   jobId: integer("job_id"),
+  techId: integer("tech_id"),
   lineItems: jsonb("line_items").$type<Array<{ service: string; quantity: number; rate: number; total: number }>>().notNull().default([]),
   totalAmount: decimal("total_amount", { precision: 10, scale: 2 }).notNull().default("0"),
   status: text("status").notNull().default("draft"),

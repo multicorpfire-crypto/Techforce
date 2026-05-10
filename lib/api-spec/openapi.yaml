@@ -1364,6 +1364,10 @@ components:
           type: integer
         shopDaysUsedYtd:
           type: integer
+        allowedTrainingDays:
+          type: integer
+        trainingDaysUsedYtd:
+          type: integer
         utilizationPct:
           type: number
         status:
@@ -1420,6 +1424,10 @@ components:
         shopDaysAllowed:
           type: integer
         shopDaysUsedYtd:
+          type: integer
+        allowedTrainingDays:
+          type: integer
+        trainingDaysUsedYtd:
           type: integer
         utilizationPct:
           type: number
@@ -1754,7 +1762,7 @@ components:
 
     Invoice:
       type: object
-      required: [id, customerId, customerName, techName, status, issued, due, lineItems, subtotal, total, notes]
+      required: [id, customerId, customerName, status, issued, due, lineItems, subtotal, total, notes]
       properties:
         id:
           type: integer
@@ -1762,8 +1770,10 @@ components:
           type: integer
         customerName:
           type: string
+        techId:
+          type: ["integer", "null"]
         techName:
-          type: string
+          type: ["string", "null"]
         jobId:
           type: ["integer", "null"]
         estimateId:
@@ -1796,12 +1806,12 @@ components:
 
     InvoiceInput:
       type: object
-      required: [customerId, techName, due, lineItems]
+      required: [customerId, due, lineItems]
       properties:
         customerId:
           type: integer
-        techName:
-          type: string
+        techId:
+          type: ["integer", "null"]
         jobId:
           type: ["integer", "null"]
         estimateId:
@@ -1822,6 +1832,8 @@ components:
       properties:
         status:
           type: string
+        techId:
+          type: ["integer", "null"]
         due:
           type: string
         notes:
