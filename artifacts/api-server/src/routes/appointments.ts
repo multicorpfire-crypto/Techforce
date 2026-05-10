@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { appointments } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { z } from "zod/v4";
 
 const router = Router();
@@ -17,13 +17,26 @@ const CreateBody = z.object({
   location: z.string().optional(),
   notes: z.string().optional(),
   createdBy: z.string().optional(),
+  calendarOwner: z.enum(["manager", "supervisor", "shared"]).default("manager"),
 });
 
 const UpdateBody = CreateBody.partial();
 
 router.get("/appointments", async (req, res) => {
   try {
-    const rows = await db.select().from(appointments).orderBy(appointments.date, appointments.startTime);
+    const owner = req.query.owner as string | undefined;
+    let rows;
+    if (owner === "manager") {
+      rows = await db.select().from(appointments)
+        .where(or(eq(appointments.calendarOwner, "manager"), eq(appointments.calendarOwner, "shared")))
+        .orderBy(appointments.date, appointments.startTime);
+    } else if (owner === "supervisor") {
+      rows = await db.select().from(appointments)
+        .where(or(eq(appointments.calendarOwner, "supervisor"), eq(appointments.calendarOwner, "shared")))
+        .orderBy(appointments.date, appointments.startTime);
+    } else {
+      rows = await db.select().from(appointments).orderBy(appointments.date, appointments.startTime);
+    }
     res.json(rows);
   } catch (err) {
     req.log.error(err, "Failed to list appointments");

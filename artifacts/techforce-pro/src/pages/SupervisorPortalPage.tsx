@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowUpDown,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -12,6 +13,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  Search,
   Shield,
   UserCheck,
   Wrench,
@@ -42,6 +44,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { getEmployees, getJobs, initials, serviceTypeLabel, type ApiEmployee, type ApiJob } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -180,6 +183,30 @@ export function SupervisorPortalPage() {
 
   const [reassignOpen, setReassignOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [jobSearch, setJobSearch] = useState("");
+
+  // Supervisor's own appointments
+  interface SupApt { id: number; title: string; date: string; startTime: string; endTime: string | null; type: string; location: string | null; }
+  const [supApts, setSupApts] = useState<SupApt[]>([]);
+  useEffect(() => {
+    fetch("/api/appointments?owner=supervisor")
+      .then(r => r.ok ? r.json() : [])
+      .then(setSupApts)
+      .catch(() => {});
+  }, []);
+
+  const todayApts = supApts.filter(a => a.date === new Date().toISOString().slice(0, 10))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const upcomingApts = supApts
+    .filter(a => a.date > new Date().toISOString().slice(0, 10))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
+    .slice(0, 5);
+
+  function fmt12Sup(t: string) {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+  }
 
   // Supervisor's own clock in/out
   const { user } = useAuth();
@@ -550,6 +577,71 @@ export function SupervisorPortalPage() {
         </CardContent>
       </Card>
 
+      {/* Supervisor Appointments */}
+      {(todayApts.length > 0 || upcomingApts.length > 0) && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Calendar className="size-4 text-primary" />
+                  My Appointments
+                </CardTitle>
+                <CardDescription>Sent to your calendar by the manager</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {todayApts.length > 0 && (
+              <div className="mb-4">
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Today</p>
+                <div className="space-y-2">
+                  {todayApts.map(apt => (
+                    <div key={apt.id} className="flex items-start gap-3 rounded-lg border bg-primary/5 border-primary/20 p-3">
+                      <Calendar className="size-4 text-primary shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold truncate">{apt.title}</p>
+                        <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                          <span className="text-xs text-muted-foreground flex items-center gap-1">
+                            <Clock className="size-3" /> {fmt12Sup(apt.startTime)}{apt.endTime ? ` – ${fmt12Sup(apt.endTime)}` : ""}
+                          </span>
+                          {apt.location && (
+                            <span className="text-xs text-muted-foreground flex items-center gap-1">
+                              <MapPin className="size-3" /> {apt.location}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {upcomingApts.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Upcoming</p>
+                <div className="space-y-2">
+                  {upcomingApts.map(apt => (
+                    <div key={apt.id} className="flex items-start gap-3 rounded-lg border p-2.5 hover:bg-muted/20">
+                      <div className="size-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                        <Calendar className="size-3.5 text-muted-foreground" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">{apt.title}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {new Date(apt.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                          {" · "}{fmt12Sup(apt.startTime)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Operational Alerts */}
       {operationalAlerts.length > 0 && (
         <Card className="border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20">
@@ -594,14 +686,36 @@ export function SupervisorPortalPage() {
           <div className="space-y-4">
             <div>
               <Label className="text-xs">Select Job</Label>
+              <div className="relative mt-1 mb-1.5">
+                <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  className="pl-8 h-8 text-sm"
+                  placeholder="Search by customer or service type…"
+                  value={jobSearch}
+                  onChange={e => setJobSearch(e.target.value)}
+                />
+              </div>
               <Select>
                 <SelectTrigger><SelectValue placeholder="Choose a job..." /></SelectTrigger>
                 <SelectContent>
-                  {jobs.map(j => (
-                    <SelectItem key={String(j.id)} value={String(j.id)}>
-                      {j.customerName} — {serviceTypeLabel(j.serviceType)}
-                    </SelectItem>
-                  ))}
+                  {jobs
+                    .filter(j =>
+                      jobSearch === "" ||
+                      (j.customerName ?? "").toLowerCase().includes(jobSearch.toLowerCase()) ||
+                      serviceTypeLabel(j.serviceType).toLowerCase().includes(jobSearch.toLowerCase())
+                    )
+                    .map(j => (
+                      <SelectItem key={String(j.id)} value={String(j.id)}>
+                        {j.customerName} — {serviceTypeLabel(j.serviceType)}
+                      </SelectItem>
+                    ))}
+                  {jobs.filter(j =>
+                    jobSearch === "" ||
+                    (j.customerName ?? "").toLowerCase().includes(jobSearch.toLowerCase()) ||
+                    serviceTypeLabel(j.serviceType).toLowerCase().includes(jobSearch.toLowerCase())
+                  ).length === 0 && (
+                    <div className="px-3 py-4 text-center text-xs text-muted-foreground">No jobs match "{jobSearch}"</div>
+                  )}
                 </SelectContent>
               </Select>
             </div>

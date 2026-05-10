@@ -185,35 +185,7 @@ export function LandingPage() {
   const ep = { editing, isManager, onStartEdit: startEdit, onSave: handleSave, onCancel: handleCancel };
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b">
-        <div className="container flex h-16 items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="size-9 rounded-lg bg-primary flex items-center justify-center">
-              <Flame className="size-5 text-primary-foreground" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-lg leading-tight">TechForce Pro</span>
-              <span className="text-[11px] text-muted-foreground leading-tight">by Multicorp Fire Protection</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {isManager && (
-              <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-1 rounded-full flex items-center gap-1">
-                <Edit3 className="size-3" /> Click text to edit
-              </span>
-            )}
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/login">Sign in</Link>
-            </Button>
-            <Button size="sm" asChild>
-              <Link to="/signup">Get Started</Link>
-            </Button>
-          </div>
-        </div>
-      </header>
-
+    <div className="bg-background">
       {/* Hero — split layout with kitchen suppression image */}
       <section className="border-b overflow-hidden">
         <div className="container grid lg:grid-cols-2 min-h-[480px] md:min-h-[520px]">

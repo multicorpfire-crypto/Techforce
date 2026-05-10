@@ -14,6 +14,7 @@ export const appointments = pgTable("appointments", {
   location: text("location"),
   notes: text("notes"),
   createdBy: text("created_by"),
+  calendarOwner: text("calendar_owner").notNull().default("manager"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   ChevronLeft, ChevronRight, Plus, Calendar, Clock, MapPin,
-  Users, Trash2, Pencil, Phone, Video, Building2, Briefcase,
+  Users, Trash2, Pencil, Phone, Video, Building2, Briefcase, Share2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,15 +28,16 @@ interface Appointment {
   location: string | null;
   notes: string | null;
   createdBy: string | null;
+  calendarOwner: string;
   createdAt: string;
 }
 
 const TYPE_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ElementType }> = {
-  meeting:    { label: "Meeting",    color: "text-blue-700",   bg: "bg-blue-50 border-blue-200",   icon: Users },
+  meeting:      { label: "Meeting",    color: "text-blue-700",    bg: "bg-blue-50 border-blue-200",     icon: Users },
   "site-visit": { label: "Site Visit", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", icon: Building2 },
-  call:       { label: "Call",       color: "text-violet-700", bg: "bg-violet-50 border-violet-200", icon: Phone },
-  internal:   { label: "Internal",  color: "text-amber-700",  bg: "bg-amber-50 border-amber-200",  icon: Briefcase },
-  other:      { label: "Other",     color: "text-slate-700",  bg: "bg-slate-50 border-slate-200",  icon: Calendar },
+  call:         { label: "Call",       color: "text-violet-700",  bg: "bg-violet-50 border-violet-200", icon: Phone },
+  internal:     { label: "Internal",   color: "text-amber-700",   bg: "bg-amber-50 border-amber-200",   icon: Briefcase },
+  other:        { label: "Other",      color: "text-slate-700",   bg: "bg-slate-50 border-slate-200",   icon: Calendar },
 };
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -60,6 +62,7 @@ function getFirstDow(year: number, month: number) {
 const EMPTY_FORM = {
   title: "", description: "", date: "", startTime: "09:00", endTime: "10:00",
   type: "meeting", participants: "", location: "", notes: "",
+  sendToSupervisor: false,
 };
 
 export function AppointmentCalendarPage() {
@@ -73,10 +76,11 @@ export function AppointmentCalendarPage() {
   const [editTarget, setEditTarget] = useState<Appointment | null>(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
+  const [sendingId, setSendingId] = useState<number | null>(null);
 
   async function loadAppointments() {
     try {
-      const r = await fetch(`${API}/appointments`);
+      const r = await fetch(`${API}/appointments?owner=manager`);
       if (r.ok) setAppointments(await r.json());
     } catch { /* silent */ }
     finally { setLoading(false); }
@@ -92,7 +96,10 @@ export function AppointmentCalendarPage() {
     if (month === 11) { setYear(y => y + 1); setMonth(0); }
     else setMonth(m => m + 1);
   }
-  function goToday() { setYear(now.getFullYear()); setMonth(now.getMonth()); setSelected(now.toISOString().slice(0,10)); }
+  function goToday() {
+    setYear(now.getFullYear()); setMonth(now.getMonth());
+    setSelected(now.toISOString().slice(0, 10));
+  }
 
   const daysInMonth = getDaysInMonth(year, month);
   const firstDow = getFirstDow(year, month);
@@ -127,6 +134,7 @@ export function AppointmentCalendarPage() {
       participants: apt.participants ?? "",
       location: apt.location ?? "",
       notes: apt.notes ?? "",
+      sendToSupervisor: apt.calendarOwner === "shared",
     });
     setDialogOpen(true);
   }
@@ -148,6 +156,7 @@ export function AppointmentCalendarPage() {
         participants: form.participants || undefined,
         location: form.location || undefined,
         notes: form.notes || undefined,
+        calendarOwner: form.sendToSupervisor ? "shared" : "manager",
       };
       if (editTarget) {
         const r = await fetch(`${API}/appointments/${editTarget.id}`, {
@@ -182,6 +191,33 @@ export function AppointmentCalendarPage() {
     }
   }
 
+  async function handleSendToSupervisor(apt: Appointment) {
+    setSendingId(apt.id);
+    try {
+      const payload = {
+        title: apt.title,
+        description: apt.description ?? undefined,
+        date: apt.date,
+        startTime: apt.startTime,
+        endTime: apt.endTime ?? undefined,
+        type: apt.type,
+        participants: apt.participants ?? undefined,
+        location: apt.location ?? undefined,
+        notes: apt.notes ?? undefined,
+        calendarOwner: "supervisor",
+      };
+      const r = await fetch(`${API}/appointments`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      if (!r.ok) throw new Error();
+      toast.success("Sent to Supervisor's calendar.");
+    } catch {
+      toast.error("Failed to send to supervisor.");
+    } finally {
+      setSendingId(null);
+    }
+  }
+
   const selectedApts = aptsForDate(selected);
   const todayStr = now.toISOString().slice(0, 10);
   const upcomingToday = appointments.filter(a => a.date === todayStr).sort((a, b) => a.startTime.localeCompare(b.startTime));
@@ -194,7 +230,9 @@ export function AppointmentCalendarPage() {
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Calendar className="size-6 text-primary" /> Appointment Calendar
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Schedule and manage meetings, site visits, and calls</p>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manager's calendar — toggle "Share with Supervisor" when creating to push to their view
+          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={goToday}>Today</Button>
@@ -218,13 +256,11 @@ export function AppointmentCalendarPage() {
               </div>
             </CardHeader>
             <CardContent>
-              {/* DOW headers */}
               <div className="grid grid-cols-7 mb-1">
                 {DOW_SHORT.map(d => (
                   <div key={d} className="text-center text-[11px] font-semibold text-muted-foreground py-1">{d}</div>
                 ))}
               </div>
-              {/* Cells */}
               <div className="grid grid-cols-7 gap-0.5">
                 {cells.map((day, idx) => {
                   if (day === null) return <div key={idx} />;
@@ -235,7 +271,7 @@ export function AppointmentCalendarPage() {
                   return (
                     <div
                       key={idx}
-                      onClick={() => { setSelected(ds); }}
+                      onClick={() => setSelected(ds)}
                       className={`min-h-[64px] rounded-lg p-1 cursor-pointer border transition-all
                         ${isSelected ? "border-primary bg-primary/5" : "border-transparent hover:border-border hover:bg-muted/30"}
                       `}
@@ -289,13 +325,21 @@ export function AppointmentCalendarPage() {
                   {selectedApts.map(apt => {
                     const cfg = TYPE_CONFIG[apt.type] ?? TYPE_CONFIG.other;
                     const Icon = cfg.icon;
+                    const isShared = apt.calendarOwner === "shared";
                     return (
                       <div key={apt.id} className={`rounded-xl border p-3 ${cfg.bg}`}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2.5 min-w-0">
                             <Icon className={`size-4 mt-0.5 shrink-0 ${cfg.color}`} />
                             <div className="min-w-0">
-                              <div className={`font-semibold text-sm ${cfg.color}`}>{apt.title}</div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`font-semibold text-sm ${cfg.color}`}>{apt.title}</span>
+                                {isShared && (
+                                  <Badge variant="secondary" className="text-[9px] gap-1 px-1.5 py-0">
+                                    <Share2 className="size-2.5" /> Shared
+                                  </Badge>
+                                )}
+                              </div>
                               <div className="flex items-center gap-3 mt-1 flex-wrap">
                                 <span className="text-xs text-muted-foreground flex items-center gap-1">
                                   <Clock className="size-3" /> {fmt12(apt.startTime)}{apt.endTime ? ` – ${fmt12(apt.endTime)}` : ""}
@@ -316,6 +360,16 @@ export function AppointmentCalendarPage() {
                             </div>
                           </div>
                           <div className="flex gap-1 shrink-0">
+                            {!isShared && (
+                              <Button
+                                variant="ghost" size="icon" className="size-7"
+                                title="Send to Supervisor's calendar"
+                                disabled={sendingId === apt.id}
+                                onClick={() => handleSendToSupervisor(apt)}
+                              >
+                                <Share2 className="size-3.5 text-primary" />
+                              </Button>
+                            )}
                             <Button variant="ghost" size="icon" className="size-7" onClick={() => openEdit(apt)}>
                               <Pencil className="size-3.5" />
                             </Button>
@@ -354,6 +408,7 @@ export function AppointmentCalendarPage() {
                       <div key={apt.id} className={`rounded-lg border p-2.5 ${cfg.bg} cursor-pointer`} onClick={() => openEdit(apt)}>
                         <div className={`text-xs font-semibold ${cfg.color} flex items-center gap-1.5`}>
                           <Icon className="size-3" /> {apt.title}
+                          {apt.calendarOwner === "shared" && <Share2 className="size-2.5 ml-auto opacity-60" />}
                         </div>
                         <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1">
                           <Clock className="size-3" /> {fmt12(apt.startTime)}{apt.endTime ? ` – ${fmt12(apt.endTime)}` : ""}
@@ -397,8 +452,11 @@ export function AppointmentCalendarPage() {
                           <div className={`size-7 rounded-lg ${cfg.bg} ${cfg.color} flex items-center justify-center shrink-0 border`}>
                             <Icon className="size-3.5" />
                           </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold truncate">{apt.title}</div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs font-semibold truncate">{apt.title}</span>
+                              {apt.calendarOwner === "shared" && <Share2 className="size-2.5 shrink-0 text-muted-foreground" />}
+                            </div>
                             <div className="text-[11px] text-muted-foreground">
                               {aptDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · {fmt12(apt.startTime)}
                             </div>
@@ -428,6 +486,10 @@ export function AppointmentCalendarPage() {
                     </div>
                   );
                 })}
+                <div className="flex items-center gap-2 text-xs rounded-md px-2 py-1.5 border bg-slate-50 border-slate-200 text-slate-700 mt-2">
+                  <Share2 className="size-3.5 shrink-0" />
+                  <span className="font-medium">Shared with Supervisor</span>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -487,6 +549,19 @@ export function AppointmentCalendarPage() {
             <div className="space-y-1.5">
               <Label>Notes</Label>
               <Textarea placeholder="Any additional notes..." rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+            </div>
+            <div className="flex items-center justify-between rounded-lg border px-3 py-2.5 bg-muted/30">
+              <div className="flex items-center gap-2">
+                <Share2 className="size-4 text-primary" />
+                <div>
+                  <p className="text-sm font-medium">Share with Supervisor</p>
+                  <p className="text-xs text-muted-foreground">Adds this to the supervisor's calendar view</p>
+                </div>
+              </div>
+              <Switch
+                checked={form.sendToSupervisor}
+                onCheckedChange={v => setForm(f => ({ ...f, sendToSupervisor: v }))}
+              />
             </div>
           </div>
           <DialogFooter>
