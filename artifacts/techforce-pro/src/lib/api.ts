@@ -260,7 +260,7 @@ export function getWeekDates(weekOffset: number): { label: string; date: string 
   const daysToMon = day === 0 ? -6 : 1 - day;
   const monday = new Date(now);
   monday.setDate(now.getDate() + daysToMon + weekOffset * 7);
-  const labels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   return labels.map((label, i) => {
     const d = new Date(monday);
     d.setDate(monday.getDate() + i);
@@ -277,5 +277,5 @@ export function formatWeekLabel(weekOffset: number): string {
     return `${months[Number(m) - 1]} ${Number(day)}`;
   };
   const year = dates[0].date.split("-")[0];
-  return `${fmt(dates[0].date)} – ${fmt(dates[4].date)}, ${year}`;
+  return `${fmt(dates[0].date)} – ${fmt(dates[6].date)}, ${year}`;
 }

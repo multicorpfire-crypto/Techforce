@@ -467,7 +467,7 @@ export function DashboardPage() {
                 <tbody>
                   {weekScheduleRows.length === 0 && !loading && (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center text-xs text-muted-foreground">
+                      <td colSpan={8} className="py-6 text-center text-xs text-muted-foreground">
                         No scheduled jobs for this week.
                       </td>
                     </tr>

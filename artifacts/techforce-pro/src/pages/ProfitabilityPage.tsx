@@ -122,7 +122,7 @@ function WeeklyTable({
   trainingDaysData?: Record<string, { used: number; allowed: number }>;
   initialDayRevOverrides?: Record<string, Record<number, number>>;
 }) {
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState("");
@@ -687,20 +687,20 @@ export function ProfitabilityPage() {
     }).catch(() => {});
   }, []);
 
-  // Compute actual revenue from jobs scheduled in the current week (Mon–Fri)
+  // Compute actual revenue from jobs scheduled in the current week (Mon–Sun)
   const weekActualRevByEmp = useMemo(() => {
     const now   = new Date();
     const dow   = now.getDay(); // 0=Sun, 1=Mon…
     const mDiff = dow === 0 ? -6 : 1 - dow;
     const mon   = new Date(now); mon.setDate(now.getDate() + mDiff); mon.setHours(0,0,0,0);
-    const fri   = new Date(mon); fri.setDate(mon.getDate() + 4); fri.setHours(23,59,59,999);
+    const sun   = new Date(mon); sun.setDate(mon.getDate() + 6); sun.setHours(23,59,59,999);
     const byDay: Record<string, Record<number, number>> = {};
     apiJobs.forEach(j => {
       if (!j.scheduledDate || j.employeeId == null) return;
       const d = new Date(j.scheduledDate + "T12:00:00");
-      if (d < mon || d > fri) return;
+      if (d < mon || d > sun) return;
       const empKey = String(j.employeeId);
-      const dayIdx = Math.min(Math.max((d.getDay() + 6) % 7, 0), 4); // Mon=0…Fri=4
+      const dayIdx = (d.getDay() + 6) % 7; // Mon=0…Sat=5, Sun=6
       if (!byDay[empKey]) byDay[empKey] = {};
       byDay[empKey][dayIdx] = (byDay[empKey][dayIdx] ?? 0) + j.revenue;
     });

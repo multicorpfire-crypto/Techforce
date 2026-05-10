@@ -676,7 +676,7 @@ export function SchedulePage() {
 
                 {/* Day Grid */}
                 <TooltipProvider delayDuration={300}>
-                <div className="grid grid-cols-5 gap-1 sm:gap-2">
+                <div className="grid grid-cols-7 gap-1 sm:gap-2">
                   {weekDates.map((d, di) => {
                     const entries = row.byDate[d.date] ?? [];
                     const hasJobs = entries.length > 0;
