@@ -5,6 +5,7 @@ import {
   Calculator,
   CalendarDays,
   CalendarOff,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   DollarSign,
@@ -14,6 +15,7 @@ import {
   Flame,
   LayoutDashboard,
   Link as LinkIcon,
+  ListTodo,
   LogOut,
   Mail,
   MessageSquare,
@@ -68,13 +70,15 @@ const managerMainNav = [
   { href: "/estimates",       label: "Estimates & Quotes",   icon: FileCheck },
   { href: "/jobs",            label: "Jobs",                 icon: Briefcase },
   { href: "/open-jobs",       label: "Open Jobs & AI",       icon: Zap },
+  { href: "/tasks",           label: "Team Tasks",           icon: ListTodo },
 ];
 
 const managerManageNav = [
-  { href: "/employees",       label: "Employees",          icon: Users },
-  { href: "/customers",       label: "Customers",          icon: Building2 },
-  { href: "/licenses",        label: "Licenses",           icon: FileBadge },
-  { href: "/time-off",        label: "Time-Off Approvals", icon: CalendarOff },
+  { href: "/employees",         label: "Employees",           icon: Users },
+  { href: "/customers",         label: "Customers",           icon: Building2 },
+  { href: "/customer-requests", label: "Customer Requests",   icon: ClipboardCheck },
+  { href: "/licenses",          label: "Licenses",            icon: FileBadge },
+  { href: "/time-off",          label: "Time-Off Approvals",  icon: CalendarOff },
 ];
 
 const managerFinanceNav = [
@@ -106,6 +110,7 @@ const supervisorNav = [
   { href: "/appointments",  label: "Appointments",     icon: CalendarOff },
   { href: "/supervisor",    label: "Supervisor Portal",icon: Shield },
   { href: "/jobs",          label: "Jobs",             icon: Briefcase },
+  { href: "/tasks",         label: "Team Tasks",       icon: ListTodo },
   { href: "/licenses",      label: "Licenses",         icon: FileBadge },
   { href: "/clock-history", label: "Clock History",    icon: Clock },
   { href: "/gps-tracking",  label: "GPS Tracking",     icon: Navigation },
@@ -118,6 +123,7 @@ const supervisorCommsNav = [
 
 const technicianNav = [
   { href: "/tech-portal",   label: "My Schedule",    icon: ClipboardList },
+  { href: "/tasks",         label: "Team Tasks",     icon: ListTodo },
   { href: "/licenses",      label: "My Licenses",    icon: FileBadge },
   { href: "/clock-history", label: "Clock History",  icon: Clock },
   { href: "/time-off",      label: "Time-Off & Shop",icon: CalendarOff },

@@ -8,6 +8,7 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
   Clock,
   Download,
   FileText,
@@ -604,26 +605,50 @@ export function CustomerPortalPage() {
 
   const locationCommsData = historyLocation ? (locationComms[historyLocation] ?? []) : [];
 
+  // ── My service requests (from real API) ──
+  const [myRequests, setMyRequests] = useState<Array<{
+    id: number; serviceType: string; location: string | null; preferredDate: string | null;
+    urgency: string; status: string; managerMessage: string | null; createdAt: string;
+  }>>([]);
+
+  function loadMyRequests() {
+    fetch(`/api/service-requests?customerId=${customerId}`)
+      .then(r => r.ok ? r.json() : []).then(setMyRequests).catch(() => {});
+  }
+
+  useEffect(() => { loadMyRequests(); }, [customerId]);
+
+  const requestStatusConfig: Record<string, { label: string; color: string }> = {
+    pending:    { label: "Pending",    color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" },
+    "in-review":{ label: "In Review", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" },
+    scheduled:  { label: "Scheduled", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300" },
+    completed:  { label: "Completed", color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" },
+    declined:   { label: "Declined",  color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" },
+  };
+
   // ── Handle service request submission ──
   async function handleServiceRequest() {
     if (!reqServiceType) return;
     setReqSaving(true);
     try {
-      await createJob({
-        customerId,
-        serviceType: reqServiceType,
-        status: "pending",
-        priority: reqUrgency === "emergency" ? "high" : reqUrgency === "urgent" ? "high" : "medium",
-        scheduledDate: reqDate || new Date().toISOString().split("T")[0],
-        scheduledTime: "08:00",
-        certRequired: "any",
-        notes: [reqLocation ? `Location: ${reqLocation}` : "", reqNotes].filter(Boolean).join(" — ") || "Customer service request",
-        revenue: 0,
+      const urgencyMap: Record<string, string> = { routine: "normal", soon: "normal", urgent: "urgent", emergency: "urgent" };
+      await fetch("/api/service-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerId,
+          customerName: userName,
+          serviceType: reqServiceType,
+          description: reqNotes || null,
+          location: reqLocation || null,
+          preferredDate: reqDate || null,
+          urgency: urgencyMap[reqUrgency] ?? "normal",
+        }),
       });
       toast.success("Service request submitted! We'll be in touch shortly.");
       setRequestOpen(false);
       setReqLocation(""); setReqServiceType(""); setReqUrgency(""); setReqDate(""); setReqNotes("");
-      getJobs().then(setApiJobs);
+      loadMyRequests();
     } catch {
       toast.error("Failed to submit request. Please try again.");
     } finally {
@@ -713,6 +738,15 @@ export function CustomerPortalPage() {
               Messages
               {unread > 0 && (
                 <Badge className="text-[9px] h-4 min-w-4 px-1 bg-primary">{unread}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="requests" className="text-xs gap-1.5">
+              <ClipboardList className="size-3.5" />
+              My Requests
+              {myRequests.filter(r => r.status === "in-review" || r.status === "scheduled").length > 0 && (
+                <Badge className="text-[9px] h-4 min-w-4 px-1 bg-primary">
+                  {myRequests.filter(r => r.status === "in-review" || r.status === "scheduled").length}
+                </Badge>
               )}
             </TabsTrigger>
           </TabsList>
@@ -1271,6 +1305,70 @@ export function CustomerPortalPage() {
               )}
             </div>
           </div>
+        </TabsContent>
+
+        {/* ── Tab: My Requests ── */}
+        <TabsContent value="requests" className="mt-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold">My Service Requests</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Track the status of requests you've submitted</p>
+            </div>
+            <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setRequestOpen(true)}>
+              <Plus className="size-3.5" /> New Request
+            </Button>
+          </div>
+
+          {myRequests.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <ClipboardList className="size-10 text-muted-foreground mx-auto mb-3" />
+                <p className="text-sm text-muted-foreground">No requests submitted yet.</p>
+                <Button variant="link" size="sm" className="text-xs mt-1" onClick={() => setRequestOpen(true)}>
+                  Submit a service request →
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {myRequests.map(req => {
+                const cfg = requestStatusConfig[req.status] ?? { label: req.status, color: "bg-gray-100 text-gray-600" };
+                return (
+                  <Card key={req.id} className="overflow-hidden">
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-3 flex-wrap">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-semibold">{req.serviceType.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}</p>
+                            <Badge variant="secondary" className={`text-[10px] ${cfg.color}`}>{cfg.label}</Badge>
+                            {req.urgency === "urgent" && (
+                              <Badge variant="secondary" className="text-[10px] bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">Urgent</Badge>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-3 mt-1.5 text-xs text-muted-foreground">
+                            {req.location && <span className="flex items-center gap-1"><MapPin className="size-3" />{req.location}</span>}
+                            {req.preferredDate && <span className="flex items-center gap-1"><Calendar className="size-3" />Preferred: {req.preferredDate}</span>}
+                            <span>Submitted {new Date(req.createdAt).toLocaleDateString()}</span>
+                          </div>
+                          {req.managerMessage && (
+                            <div className="mt-3 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2.5">
+                              <p className="text-xs font-semibold text-primary mb-1 flex items-center gap-1.5">
+                                <MessageSquare className="size-3" /> Message from Multicorp:
+                              </p>
+                              <p className="text-sm">{req.managerMessage}</p>
+                            </div>
+                          )}
+                          {!req.managerMessage && req.status === "pending" && (
+                            <p className="text-xs text-muted-foreground mt-2 italic">Awaiting review from our team…</p>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 

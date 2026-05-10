@@ -90,15 +90,17 @@ function AssignScheduleDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [empId,   setEmpId]   = useState("");
-  const [date,    setDate]    = useState(todayISO());
-  const [time,    setTime]    = useState("08:00");
-  const [saving,  setSaving]  = useState(false);
-  const [error,   setError]   = useState("");
+  const [empId,      setEmpId]      = useState("");
+  const [coTechIds,  setCoTechIds]  = useState<number[]>([]);
+  const [date,       setDate]       = useState(todayISO());
+  const [time,       setTime]       = useState("08:00");
+  const [saving,     setSaving]     = useState(false);
+  const [error,      setError]      = useState("");
 
   useEffect(() => {
     if (target) {
       setEmpId(target.empId);
+      setCoTechIds([]);
       setDate(todayISO());
       setTime("08:00");
       setError("");
@@ -107,6 +109,10 @@ function AssignScheduleDialog({
 
   const job = jobs.find(j => j.id === target?.jobId);
   const emp = employees.find(e => String(e.id) === empId);
+
+  function toggleCoTech(id: number) {
+    setCoTechIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  }
 
   async function handleSave() {
     if (!target || !empId || !date) { setError("Please select an employee and date."); return; }
@@ -118,6 +124,12 @@ function AssignScheduleDialog({
         scheduledDate: date,
         scheduledTime: time || "08:00",
         status:        "pending",
+      });
+      // Also store co-technicians on the open job record
+      await fetch(`/api/open-jobs/${target.jobId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignedEmployeeId: Number(empId), coTechnicianIds: coTechIds }),
       });
       onSaved();
       onClose();
@@ -148,9 +160,9 @@ function AssignScheduleDialog({
             </Badge>
           </div>
 
-          {/* Assign to */}
+          {/* Primary tech */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Assign To</Label>
+            <Label className="text-xs font-semibold">Primary Technician</Label>
             <Select value={empId} onValueChange={setEmpId}>
               <SelectTrigger className="h-9 text-sm">
                 <SelectValue placeholder="Select employee…" />
@@ -168,6 +180,28 @@ function AssignScheduleDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          {/* Co-technicians */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Additional Technicians <span className="text-muted-foreground font-normal">(optional)</span></Label>
+            <div className="rounded-md border divide-y max-h-36 overflow-y-auto">
+              {employees.filter(e => e.isActive && String(e.id) !== empId).map(e => (
+                <label key={e.id} className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-muted/40 select-none">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={coTechIds.includes(e.id)}
+                    onChange={() => toggleCoTech(e.id)}
+                  />
+                  <span className="text-sm flex-1">{e.name}</span>
+                  <span className="text-[10px] text-muted-foreground">{e.certifications[0]?.replace(/_/g, " ") ?? "General"}</span>
+                </label>
+              ))}
+            </div>
+            {coTechIds.length > 0 && (
+              <p className="text-[11px] text-primary">{coTechIds.length} co-technician{coTechIds.length > 1 ? "s" : ""} selected</p>
+            )}
           </div>
 
           {/* Date + Time row */}
@@ -284,7 +318,10 @@ export function OpenJobsPage() {
         j.title.toLowerCase().includes(q) ||
         (j.certRequired ?? "").toLowerCase().includes(q) ||
         (j.notes ?? "").toLowerCase().includes(q) ||
-        (j.assignedEmployeeName ?? "").toLowerCase().includes(q)
+        (j.assignedEmployeeName ?? "").toLowerCase().includes(q) ||
+        (j.clientAddress ?? "").toLowerCase().includes(q) ||
+        (j.zipCode ?? "").toLowerCase().includes(q) ||
+        (j.coTechnicianNames ?? []).some(n => n.toLowerCase().includes(q))
       )
     : assignFiltered;
   const filteredJobs = [...searched].sort((a, b) => {
@@ -426,7 +463,7 @@ export function OpenJobsPage() {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
             <input
               type="text"
-              placeholder="Search client, job title, cert, technician…"
+              placeholder="Search client, address, zip, title, cert, technician…"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="w-full h-9 pl-8 pr-3 text-sm rounded-md border border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -566,6 +603,12 @@ export function OpenJobsPage() {
                       {job.certRequired || "Any cert"}
                     </Badge>
                   </div>
+                  {(job.clientAddress || job.zipCode) && (
+                    <div className="flex items-center gap-1">
+                      <MapPin className="size-3 shrink-0" />
+                      <span className="truncate">{job.clientAddress}{job.zipCode ? (job.clientAddress ? ` · ${job.zipCode}` : job.zipCode) : ""}</span>
+                    </div>
+                  )}
                   {job.notes && (
                     <p className="text-[11px] italic bg-muted/40 rounded px-2 py-1">{job.notes}</p>
                   )}
@@ -612,6 +655,13 @@ export function OpenJobsPage() {
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground px-1">
                         <CheckCircle2 className="size-3 text-emerald-500" />
                         <span>Assigned to <strong>{job.assignedEmployeeName}</strong> — will appear on schedule</span>
+                      </div>
+                    )}
+                    {/* Co-technicians */}
+                    {(job.coTechnicianNames ?? []).length > 0 && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-primary px-1">
+                        <UserCheck className="size-3" />
+                        <span>+ {(job.coTechnicianNames ?? []).join(", ")}</span>
                       </div>
                     )}
                   </div>

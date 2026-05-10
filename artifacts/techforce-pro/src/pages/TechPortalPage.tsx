@@ -14,6 +14,7 @@ import {
   MapPin,
   MessageSquare,
   Upload,
+  UserRound,
   Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -420,6 +421,18 @@ export function TechPortalPage() {
                       <MapPin className="size-3 shrink-0" />
                       <span className="truncate">{job.customerAddress}</span>
                     </div>
+
+                    {/* Co-workers (open jobs only) */}
+                    {isOpenJob && (() => {
+                      const openJob = openJobs.find(oj => oj.id === -job.id);
+                      const coNames = openJob?.coTechnicianNames ?? [];
+                      return coNames.length > 0 ? (
+                        <div className="flex items-center gap-1.5 mt-1 text-xs text-primary">
+                          <UserRound className="size-3 shrink-0" />
+                          <span>Working with: {coNames.join(", ")}</span>
+                        </div>
+                      ) : null;
+                    })()}
 
                     {job.scheduledTime && (
                       <div className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground">
