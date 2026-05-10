@@ -46,6 +46,8 @@ import {
   CustomerNonCompliancePage,
   CustomerInvoicesPage,
   AppointmentCalendarPage,
+  TasksPage,
+  CustomerRequestsPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
 
@@ -136,6 +138,12 @@ function App() {
               {/* Licenses & Clock History */}
               <Route path="/licenses"       element={<LicensesPage />} />
               <Route path="/clock-history"  element={<ClockHistoryPage />} />
+
+              {/* Shared task board — manager, supervisor, tech (not customer) */}
+              <Route path="/tasks" element={<NotTech><TasksPage /></NotTech>} />
+
+              {/* Customer Requests — manager only */}
+              <Route path="/customer-requests" element={<ManagerOnly><CustomerRequestsPage /></ManagerOnly>} />
 
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />

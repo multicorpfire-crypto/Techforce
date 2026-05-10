@@ -115,11 +115,15 @@ export interface ApiOpenJob {
   id: number;
   title: string;
   clientName: string;
+  clientAddress: string | null;
+  zipCode: string | null;
   certRequired: string;
   priority: string;
   notes: string | null;
   assignedEmployeeId: number | null;
   assignedEmployeeName: string | null;
+  coTechnicianIds: number[];
+  coTechnicianNames: string[];
 }
 
 // ─── Fetch helper ─────────────────────────────────────────────────────────────

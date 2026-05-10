@@ -36,3 +36,5 @@ export { CustomerNonCompliancePage } from "./CustomerNonCompliancePage";
 export { CustomerInvoicesPage } from "./CustomerInvoicesPage";
 export { AppointmentCalendarPage } from "./AppointmentCalendarPage";
 export { AnalyticsPage } from "./AnalyticsPage";
+export { TasksPage } from "./TasksPage";
+export { CustomerRequestsPage } from "./CustomerRequestsPage";
