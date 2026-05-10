@@ -55,13 +55,24 @@ function ManagerOnly({ children }: { children: React.ReactNode }) {
   if (user?.role === "supervisor") {
     return <Navigate to="/supervisor" replace />;
   }
+  if (user?.role === "technician") {
+    return <Navigate to="/tech-portal" replace />;
+  }
   return <>{children}</>;
 }
 
-// Guard: supervisors should see their own portal, not the manager dashboard
+// Guard: blocks technicians from pages they shouldn't see — redirects to their portal
+function NotTech({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === "technician") return <Navigate to="/tech-portal" replace />;
+  return <>{children}</>;
+}
+
+// Guard: role-specific portal redirect from /dashboard
 function DashboardRoute() {
   const { user } = useAuth();
   if (user?.role === "supervisor") return <Navigate to="/supervisor" replace />;
+  if (user?.role === "technician") return <Navigate to="/tech-portal" replace />;
   return <DashboardPage />;
 }
 
@@ -93,21 +104,21 @@ function App() {
 
               {/* Operations */}
               <Route path="/dashboard" element={<DashboardRoute />} />
-              <Route path="/schedule"  element={<SchedulePage />} />
+              <Route path="/schedule"  element={<NotTech><SchedulePage /></NotTech>} />
               <Route path="/estimates" element={<ManagerOnly><EstimatesPage /></ManagerOnly>} />
-              <Route path="/jobs"      element={<JobsPage />} />
+              <Route path="/jobs"      element={<NotTech><JobsPage /></NotTech>} />
               <Route path="/jobs/:id"  element={<JobDetailPage />} />
-              <Route path="/open-jobs"       element={<OpenJobsPage />} />
-              <Route path="/recurring-jobs" element={<RecurringJobsPage />} />
-              <Route path="/calendar"       element={<CalendarPage />} />
-              <Route path="/appointments"   element={<AppointmentCalendarPage />} />
+              <Route path="/open-jobs"      element={<NotTech><OpenJobsPage /></NotTech>} />
+              <Route path="/recurring-jobs" element={<NotTech><RecurringJobsPage /></NotTech>} />
+              <Route path="/calendar"       element={<NotTech><CalendarPage /></NotTech>} />
+              <Route path="/appointments"   element={<NotTech><AppointmentCalendarPage /></NotTech>} />
 
-              {/* Management — financial pages restricted from supervisors */}
-              <Route path="/employees"        element={<EmployeesPage />} />
-              <Route path="/customers"        element={<CustomersPage />} />
-              <Route path="/customers/:id"    element={<CustomerDetailPage />} />
-              <Route path="/catalogs"         element={<CatalogPage />} />
-              <Route path="/gps-tracking"     element={<GPSTrackingPage />} />
+              {/* Management — financial pages restricted from supervisors + techs */}
+              <Route path="/employees"        element={<NotTech><EmployeesPage /></NotTech>} />
+              <Route path="/customers"        element={<NotTech><CustomersPage /></NotTech>} />
+              <Route path="/customers/:id"    element={<NotTech><CustomerDetailPage /></NotTech>} />
+              <Route path="/catalogs"         element={<NotTech><CatalogPage /></NotTech>} />
+              <Route path="/gps-tracking"     element={<NotTech><GPSTrackingPage /></NotTech>} />
               <Route path="/time-off"         element={<TimeOffPage />} />
 
               {/* Financial — supervisors redirected to dashboard */}
@@ -119,8 +130,8 @@ function App() {
 
               {/* Admin */}
               <Route path="/analytics"  element={<ManagerOnly><AnalyticsPage /></ManagerOnly>} />
-              <Route path="/invites"    element={<InvitesPage />} />
-              <Route path="/enquiries"  element={<EnquiriesPage />} />
+              <Route path="/invites"    element={<NotTech><InvitesPage /></NotTech>} />
+              <Route path="/enquiries"  element={<NotTech><EnquiriesPage /></NotTech>} />
 
               {/* Licenses & Clock History */}
               <Route path="/licenses"       element={<LicensesPage />} />

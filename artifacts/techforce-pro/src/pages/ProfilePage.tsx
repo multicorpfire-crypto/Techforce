@@ -136,22 +136,30 @@ export function ProfilePage() {
 
           {/* Stats row for employees */}
           {empBase && (
-            <div className="grid grid-cols-3 gap-3 mt-5 pt-5 border-t">
-              <div className="text-center">
-                <div className="text-lg font-extrabold text-emerald-600">
-                  ${revenueYTD.toLocaleString()}
+            <div className={`grid gap-3 mt-5 pt-5 border-t ${userRole === "technician" ? "grid-cols-2" : "grid-cols-3"}`}>
+              {userRole !== "technician" && (
+                <div className="text-center">
+                  <div className="text-lg font-extrabold text-emerald-600">
+                    ${revenueYTD.toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">Revenue YTD</div>
                 </div>
-                <div className="text-[10px] text-muted-foreground">Revenue YTD</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-extrabold">{empBase.utilization}%</div>
-                <div className="text-[10px] text-muted-foreground">Utilization</div>
-              </div>
+              )}
+              {userRole !== "technician" && (
+                <div className="text-center">
+                  <div className="text-lg font-extrabold">{empBase.utilization}%</div>
+                  <div className="text-[10px] text-muted-foreground">Utilization</div>
+                </div>
+              )}
               <div className="text-center">
                 <div className="text-lg font-extrabold">
                   {hireDate ? new Date(hireDate).getFullYear() : "—"}
                 </div>
                 <div className="text-[10px] text-muted-foreground">Member Since</div>
+              </div>
+              <div className="text-center">
+                <div className="text-lg font-extrabold">{certLabels.length}</div>
+                <div className="text-[10px] text-muted-foreground">Certifications</div>
               </div>
             </div>
           )}
