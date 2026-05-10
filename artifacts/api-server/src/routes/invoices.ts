@@ -2,11 +2,10 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { invoicesTable, customersTable, invoiceTemplateTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { CreateInvoiceBody, GetInvoiceParams, UpdateInvoiceParams, UpdateInvoiceBody } from "@workspace/api-zod";
 
 const router = Router();
 
-router.get("/invoices", async (req, res) => {
+router.get("/invoices", async (_req, res) => {
   const invoices = await db.select().from(invoicesTable).orderBy(invoicesTable.generatedAt);
   const customers = await db.select().from(customersTable);
   const customerMap = Object.fromEntries(customers.map(c => [c.id, c]));
@@ -14,7 +13,7 @@ router.get("/invoices", async (req, res) => {
 });
 
 router.post("/invoices", async (req, res) => {
-  const body = CreateInvoiceBody.parse(req.body);
+  const body = req.body;
   const invoiceNumber = `MC-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
   const totalAmount = (body.lineItems ?? []).reduce((sum: number, item: { total: number }) => sum + item.total, 0);
   const [invoice] = await db.insert(invoicesTable).values({
@@ -23,14 +22,14 @@ router.post("/invoices", async (req, res) => {
     jobId: body.jobId ?? null,
     lineItems: body.lineItems ?? [],
     totalAmount: String(totalAmount),
-    status: body.status ?? "draft",
+    status: "draft",
   }).returning();
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, body.customerId));
   res.status(201).json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
 });
 
 router.get("/invoices/:id", async (req, res) => {
-  const { id } = GetInvoiceParams.parse({ id: Number(req.params.id) });
+  const id = Number(req.params.id);
   const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
@@ -38,16 +37,15 @@ router.get("/invoices/:id", async (req, res) => {
 });
 
 router.put("/invoices/:id", async (req, res) => {
-  const { id } = UpdateInvoiceParams.parse({ id: Number(req.params.id) });
-  const body = UpdateInvoiceBody.parse(req.body);
+  const id = Number(req.params.id);
+  const body = req.body;
   const [invoice] = await db.update(invoicesTable).set({ status: body.status }).where(eq(invoicesTable.id, id)).returning();
   if (!invoice) return res.status(404).json({ error: "Invoice not found" });
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, invoice.customerId));
   return res.json({ ...invoice, totalAmount: Number(invoice.totalAmount), customerName: customer?.name ?? "Unknown" });
 });
 
-// Invoice template
-router.get("/invoice-template", async (req, res) => {
+router.get("/invoice-template", async (_req, res) => {
   const [template] = await db.select().from(invoiceTemplateTable);
   if (!template) {
     const [created] = await db.insert(invoiceTemplateTable).values({

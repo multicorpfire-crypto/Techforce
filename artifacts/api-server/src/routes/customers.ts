@@ -2,28 +2,23 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { customersTable, customerPricingTable, jobsTable, invoicesTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
-import {
-  CreateCustomerBody, UpdateCustomerBody, GetCustomerParams, DeleteCustomerParams,
-  GetCustomerPricingParams, UpsertCustomerPricingParams, UpsertCustomerPricingBody,
-  GetCustomerJobsParams, GetCustomerInvoicesParams
-} from "@workspace/api-zod";
 
 const router = Router();
 
-router.get("/customers", async (req, res) => {
+router.get("/customers", async (_req, res) => {
   const customers = await db.select().from(customersTable).orderBy(customersTable.name);
   res.json(customers);
 });
 
 router.post("/customers", async (req, res) => {
-  const body = CreateCustomerBody.parse(req.body);
+  const body = req.body;
   const [customer] = await db.insert(customersTable).values({
     name: body.name,
-    facilityType: body.facilityType,
+    facilityType: body.facilityType ?? body.type ?? "Commercial",
     address: body.address,
-    contactName: body.contactName,
-    contactPhone: body.contactPhone,
-    contactEmail: body.contactEmail ?? null,
+    contactName: body.contactName ?? body.contact ?? "",
+    contactPhone: body.contactPhone ?? body.phone ?? "",
+    contactEmail: body.contactEmail ?? body.email ?? null,
     inspectionFrequency: body.inspectionFrequency ?? "annual",
     isActive: body.isActive ?? true,
   }).returning();
@@ -31,44 +26,48 @@ router.post("/customers", async (req, res) => {
 });
 
 router.get("/customers/:id", async (req, res) => {
-  const { id } = GetCustomerParams.parse({ id: Number(req.params.id) });
+  const id = Number(req.params.id);
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, id));
   if (!customer) return res.status(404).json({ error: "Customer not found" });
   return res.json(customer);
 });
 
 router.put("/customers/:id", async (req, res) => {
-  const { id } = GetCustomerParams.parse({ id: Number(req.params.id) });
-  const body = UpdateCustomerBody.parse(req.body);
-  const [customer] = await db.update(customersTable).set({
-    ...(body.name && { name: body.name }),
-    ...(body.facilityType && { facilityType: body.facilityType }),
-    ...(body.address && { address: body.address }),
-    ...(body.contactName && { contactName: body.contactName }),
-    ...(body.contactPhone && { contactPhone: body.contactPhone }),
-    ...(body.contactEmail !== undefined && { contactEmail: body.contactEmail ?? null }),
-    ...(body.inspectionFrequency && { inspectionFrequency: body.inspectionFrequency }),
-    ...(body.isActive !== undefined && { isActive: body.isActive }),
-  }).where(eq(customersTable.id, id)).returning();
+  const id = Number(req.params.id);
+  const body = req.body;
+  const updates: Record<string, unknown> = {};
+  if (body.name !== undefined) updates.name = body.name;
+  if (body.facilityType !== undefined) updates.facilityType = body.facilityType;
+  if (body.type !== undefined) updates.facilityType = body.type;
+  if (body.address !== undefined) updates.address = body.address;
+  if (body.contactName !== undefined) updates.contactName = body.contactName;
+  if (body.contact !== undefined) updates.contactName = body.contact;
+  if (body.contactPhone !== undefined) updates.contactPhone = body.contactPhone;
+  if (body.phone !== undefined) updates.contactPhone = body.phone;
+  if (body.contactEmail !== undefined) updates.contactEmail = body.contactEmail ?? null;
+  if (body.email !== undefined) updates.contactEmail = body.email ?? null;
+  if (body.inspectionFrequency !== undefined) updates.inspectionFrequency = body.inspectionFrequency;
+  if (body.isActive !== undefined) updates.isActive = body.isActive;
+  const [customer] = await db.update(customersTable).set(updates).where(eq(customersTable.id, id)).returning();
   if (!customer) return res.status(404).json({ error: "Customer not found" });
   return res.json(customer);
 });
 
 router.delete("/customers/:id", async (req, res) => {
-  const { id } = DeleteCustomerParams.parse({ id: Number(req.params.id) });
+  const id = Number(req.params.id);
   await db.delete(customersTable).where(eq(customersTable.id, id));
   res.status(204).send();
 });
 
 router.get("/customers/:id/pricing", async (req, res) => {
-  const { id } = GetCustomerPricingParams.parse({ id: Number(req.params.id) });
+  const id = Number(req.params.id);
   const pricing = await db.select().from(customerPricingTable).where(eq(customerPricingTable.customerId, id));
   res.json(pricing.map(p => ({ ...p, customerRate: Number(p.customerRate), standardRate: Number(p.standardRate) })));
 });
 
 router.post("/customers/:id/pricing", async (req, res) => {
-  const { id } = UpsertCustomerPricingParams.parse({ id: Number(req.params.id) });
-  const body = UpsertCustomerPricingBody.parse(req.body);
+  const id = Number(req.params.id);
+  const body = req.body;
   const existing = await db.select().from(customerPricingTable).where(
     and(eq(customerPricingTable.customerId, id), eq(customerPricingTable.serviceType, body.serviceType))
   );
@@ -94,14 +93,14 @@ router.post("/customers/:id/pricing", async (req, res) => {
 });
 
 router.get("/customers/:id/jobs", async (req, res) => {
-  const { id } = GetCustomerJobsParams.parse({ id: Number(req.params.id) });
+  const id = Number(req.params.id);
   const jobs = await db.select().from(jobsTable).where(eq(jobsTable.customerId, id));
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, id));
   res.json(jobs.map(j => ({ ...j, revenue: Number(j.revenue), customerName: customer?.name ?? "Unknown", customerAddress: customer?.address ?? "", employeeName: null, requiresFollowUp: j.requiresFollowUp, followUpConfirmed: j.followUpConfirmed, certificationRequired: j.certificationRequired })));
 });
 
 router.get("/customers/:id/invoices", async (req, res) => {
-  const { id } = GetCustomerInvoicesParams.parse({ id: Number(req.params.id) });
+  const id = Number(req.params.id);
   const invoices = await db.select().from(invoicesTable).where(eq(invoicesTable.customerId, id));
   const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, id));
   res.json(invoices.map(i => ({ ...i, totalAmount: Number(i.totalAmount), customerName: customer?.name ?? "Unknown" })));

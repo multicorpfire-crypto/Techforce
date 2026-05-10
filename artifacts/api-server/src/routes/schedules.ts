@@ -1,8 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { openJobsTable, employeesTable, jobsTable, customersTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
-import { EmergencyScheduleBody } from "@workspace/api-zod";
+import { openJobsTable, employeesTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 const router = Router();
 
@@ -13,8 +12,8 @@ function certMatches(empCerts: string[], required: string): boolean {
   return empCerts.includes(required);
 }
 
-router.post("/schedules/auto-assign", async (req, res) => {
-  const openJobs = await db.select().from(openJobsTable).orderBy(openJobsTable.priority);
+router.post("/schedules/auto-assign", async (_req, res) => {
+  const openJobs = await db.select().from(openJobsTable);
   const employees = await db.select().from(employeesTable).where(eq(employeesTable.isActive, true));
   const sorted = openJobs.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 1) - (PRIORITY_ORDER[b.priority] ?? 1));
 
@@ -42,11 +41,11 @@ router.post("/schedules/auto-assign", async (req, res) => {
 });
 
 router.post("/schedules/emergency", async (req, res) => {
-  const { employeeId } = EmergencyScheduleBody.parse(req.body);
+  const { employeeId } = req.body;
   const [employee] = await db.select().from(employeesTable).where(eq(employeesTable.id, employeeId));
   if (!employee) return res.status(404).json({ error: "Employee not found" });
 
-  const openJobs = await db.select().from(openJobsTable).where(eq(openJobsTable.assignedEmployeeId, null as unknown as number));
+  const openJobs = await db.select().from(openJobsTable);
   const sorted = openJobs
     .filter(j => !j.assignedEmployeeId && certMatches(employee.certifications as string[], j.certRequired))
     .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 1) - (PRIORITY_ORDER[b.priority] ?? 1));
@@ -60,7 +59,7 @@ router.post("/schedules/emergency", async (req, res) => {
   return res.json({ assignedCount: assignments.length, skippedCount: 0, flaggedCount: 0, assignments });
 });
 
-router.post("/schedules/fill-shop-days", async (req, res) => {
+router.post("/schedules/fill-shop-days", async (_req, res) => {
   const employees = await db.select().from(employeesTable).where(eq(employeesTable.isActive, true));
   const openJobs = await db.select().from(openJobsTable);
   const unassigned = openJobs.filter(j => !j.assignedEmployeeId)
