@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CalendarDays, ChevronLeft, ChevronRight, Wrench, Zap, TrendingUp,
-  Plus, X, Check, UserCheck, Briefcase,
+  Plus, X, Check, UserCheck, Briefcase, Clock, DollarSign,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   getTeamCalendar, getOpenJobs, getEmployees, getCustomers, createJob, updateJob,
   getWeekDates, formatWeekLabel, serviceTypeLabel, initials, roleLabel,
@@ -107,8 +108,9 @@ function AddJobDialog({
         status: "pending",
         priority,
         scheduledDate: target.date,
-        scheduledTime: scheduledTime || null,
+        scheduledTime: scheduledTime || "08:00",
         revenue: Number(revenue) || 0,
+        certRequired: "any",
         notes: notes || null,
       });
       onSaved();
@@ -659,6 +661,7 @@ export function SchedulePage() {
                 </div>
 
                 {/* Day Grid */}
+                <TooltipProvider delayDuration={300}>
                 <div className="grid grid-cols-5 gap-1 sm:gap-2">
                   {weekDates.map((d, di) => {
                     const entries = row.byDate[d.date] ?? [];
@@ -671,9 +674,8 @@ export function SchedulePage() {
                         : `${entries.length} Jobs`
                       : isManager ? "+" : "—";
 
-                    return (
+                    const cellEl = (
                       <div
-                        key={di}
                         className={`relative rounded-xl border px-1 sm:px-2.5 py-2 sm:py-3 text-center transition-all
                           ${getDayBg(hasJobs)}
                           ${isManager || hasJobs ? "cursor-pointer hover:shadow-sm hover:scale-[1.02]" : "opacity-50"}
@@ -726,8 +728,53 @@ export function SchedulePage() {
                         />
                       </div>
                     );
+
+                    if (!hasJobs) return <div key={di}>{cellEl}</div>;
+
+                    return (
+                      <Tooltip key={di}>
+                        <TooltipTrigger asChild>{cellEl}</TooltipTrigger>
+                        <TooltipContent
+                          side="bottom"
+                          className="p-0 w-56 rounded-xl shadow-xl border bg-card text-card-foreground overflow-hidden"
+                        >
+                          <div className="px-3 py-2 border-b bg-muted/40">
+                            <div className="font-semibold text-xs">{d.label} — {row.name}</div>
+                            <div className="text-[10px] text-muted-foreground">{entries.length} job{entries.length !== 1 ? "s" : ""}</div>
+                          </div>
+                          <div className="p-2 space-y-2">
+                            {entries.map((e, ei) => (
+                              <div key={ei} className="space-y-0.5">
+                                <div className="text-xs font-semibold leading-tight">
+                                  {(e.customerName ?? "Unknown").replace(/\s*-.*/, "").trim()}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground">{serviceTypeLabel(e.type)}</div>
+                                <div className="flex items-center gap-2 text-[10px] text-muted-foreground flex-wrap">
+                                  {e.status && (
+                                    <span className="capitalize font-medium">{e.status.replace(/_/g, " ")}</span>
+                                  )}
+                                  {e.revenue > 0 && (
+                                    <span className="flex items-center gap-0.5 text-emerald-600 font-semibold">
+                                      <DollarSign className="size-2.5" />
+                                      {e.revenue.toLocaleString()}
+                                    </span>
+                                  )}
+                                </div>
+                                {ei < entries.length - 1 && <div className="border-t border-border/50 mt-1.5" />}
+                              </div>
+                            ))}
+                          </div>
+                          {isManager && (
+                            <div className="px-3 py-1.5 border-t bg-muted/20 text-[10px] text-primary font-medium">
+                              Click to manage jobs
+                            </div>
+                          )}
+                        </TooltipContent>
+                      </Tooltip>
+                    );
                   })}
                 </div>
+                </TooltipProvider>
 
                 {/* Footer */}
                 {emp && (

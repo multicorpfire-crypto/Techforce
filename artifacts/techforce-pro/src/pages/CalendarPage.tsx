@@ -430,18 +430,24 @@ export function CalendarPage() {
                       )}
                     </div>
                     <div className="space-y-0.5">
-                      {dayJobs.slice(0, 3).map(job => (
+                      {dayJobs.slice(0, 3).map(job => {
+                        const assignedEmp = employees.find(e => e.id === job.employeeId);
+                        return (
                         <div
                           key={job.id}
                           onClick={e => { e.stopPropagation(); navigate(`/jobs/${job.id}`); }}
-                          className={`text-[10px] truncate rounded px-1.5 py-0.5 cursor-pointer font-medium leading-tight border
+                          className={`text-[10px] rounded px-1.5 py-0.5 cursor-pointer font-medium leading-tight border
                             ${STATUS_COLORS[job.status] ?? STATUS_COLORS.pending}
                           `}
-                          title={`${job.customerName} — ${job.serviceType}`}
+                          title={`${job.customerName} — ${job.serviceType}${assignedEmp ? ` · ${assignedEmp.name}` : ""}`}
                         >
-                          {job.customerName}
+                          <div className="truncate">{job.customerName}</div>
+                          {assignedEmp && (
+                            <div className="text-[9px] opacity-70 truncate">{assignedEmp.name.split(" ")[0]}</div>
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                       {dayJobs.length > 3 && (
                         <div className="text-[10px] text-muted-foreground pl-1">+{dayJobs.length - 3} more</div>
                       )}
