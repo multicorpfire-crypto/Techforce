@@ -88,9 +88,13 @@ function buildRecipients(
       subtitle: `${c.facilityType} · ${c.contactName}`,
     }));
 
-  // Customers can only message manager and supervisor (both admin and suppression_lead)
+  // Customers can only message manager and supervisor
   if (userRole === "customer") {
     return empList.filter(r => r.role === "manager" || r.role === "supervisor");
+  }
+  // Technicians can only message other employees — not customers
+  if (userRole === "technician") {
+    return empList;
   }
   return [...empList, ...custList];
 }

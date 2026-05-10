@@ -8,7 +8,7 @@ type AIChatMessage =
   | { role: "tool"; content: string; tool_call_id: string };
 import { db } from "@workspace/db";
 import { conversations, messages, appointments } from "@workspace/db/schema";
-import { jobsTable as jobs, customersTable as customers, employeesTable as employees, invoicesTable as invoices } from "@workspace/db/schema";
+import { jobsTable as jobs, customersTable as customers, employeesTable as employees, invoicesTable as invoices, customerLocationsTable } from "@workspace/db/schema";
 import { eq, asc, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import { openai } from "@workspace/integrations-openai-ai-server";
@@ -108,19 +108,37 @@ const TOOLS: Parameters<typeof openai.chat.completions.create>[0]["tools"] = [
     type: "function",
     function: {
       name: "create_job",
-      description: "Create a new job/work order for a customer",
+      description: "Create a new job/work order for a customer at a specific location",
       parameters: {
         type: "object",
         properties: {
           customerId: { type: "integer", description: "Customer ID" },
+          locationId: { type: "integer", description: "Location ID within the customer account (use list_customer_locations to find)" },
+          locationName: { type: "string", description: "Name of the service location (e.g. 'Main Location', 'Building B')" },
           serviceType: { type: "string", description: "Service type: suppression, sprinkler, extinguisher, alarm, etc." },
           scheduledDate: { type: "string", description: "Date in YYYY-MM-DD format" },
           scheduledTime: { type: "string", description: "Time in HH:MM format" },
+          dueDate: { type: "string", description: "Due date / deadline in YYYY-MM-DD format (optional)" },
           employeeId: { type: "integer", description: "Employee ID to assign (optional)" },
+          priority: { type: "string", enum: ["low", "medium", "high"], description: "Job priority (default: medium)" },
           revenue: { type: "number", description: "Job revenue amount" },
           notes: { type: "string" },
         },
         required: ["customerId", "serviceType", "scheduledDate", "scheduledTime"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_customer_locations",
+      description: "List all service locations for a specific customer",
+      parameters: {
+        type: "object",
+        properties: {
+          customerId: { type: "integer", description: "Customer ID to list locations for" },
+        },
+        required: ["customerId"],
       },
     },
   },
@@ -177,22 +195,33 @@ async function executeTool(name: string, args: Record<string, unknown>): Promise
       return JSON.stringify({ success: true, appointment: created });
     }
 
+    if (name === "list_customer_locations") {
+      const { customerId } = args as { customerId: number };
+      const locs = await db.select().from(customerLocationsTable).where(eq(customerLocationsTable.customerId, customerId));
+      return JSON.stringify(locs.map(l => ({ id: l.id, name: l.name, address: l.address, isPrimary: l.isPrimary, contactName: l.contactName })));
+    }
+
     if (name === "create_job") {
-      const { customerId, serviceType, scheduledDate, scheduledTime, employeeId, revenue, notes } = args as {
-        customerId: number; serviceType: string; scheduledDate: string; scheduledTime: string;
-        employeeId?: number; revenue?: number; notes?: string;
+      const { customerId, locationId, locationName, serviceType, scheduledDate, scheduledTime, dueDate, employeeId, priority, revenue, notes } = args as {
+        customerId: number; locationId?: number; locationName?: string; serviceType: string;
+        scheduledDate: string; scheduledTime: string; dueDate?: string;
+        employeeId?: number; priority?: string; revenue?: number; notes?: string;
       };
       const [created] = await db.insert(jobs).values({
         customerId, serviceType,
+        locationId: locationId ?? null,
+        locationName: locationName ?? null,
         scheduledDate: scheduledDate ?? null,
         scheduledTime: scheduledTime ?? null,
+        dueDate: dueDate ?? null,
         employeeId: employeeId ?? null,
-        status: "scheduled", priority: "medium",
+        status: "scheduled",
+        priority: (priority as "low" | "medium" | "high") ?? "medium",
         revenue: String(revenue ?? 0), quantity: 1,
         notes: notes ?? null, certificationRequired: "any",
         requiresFollowUp: false, followUpConfirmed: false,
       }).returning();
-      return JSON.stringify({ success: true, job: { id: created.id, customerId, serviceType, scheduledDate, scheduledTime } });
+      return JSON.stringify({ success: true, job: { id: created.id, customerId, locationId: created.locationId, locationName: created.locationName, serviceType, scheduledDate, scheduledTime } });
     }
 
     if (name === "create_invoice") {

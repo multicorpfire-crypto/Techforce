@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
   User,
+  Users,
   Wrench,
 } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
@@ -46,6 +47,12 @@ import {
 } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import {
+  getSupervisorPermissions,
+  setSupervisorPermissions,
+  SUPERVISOR_PERM_META,
+  type SupervisorPermKey,
+} from "@/lib/supervisorPermissions";
 
 const defaultRules = {
   monthlyCap: 3,
@@ -84,6 +91,10 @@ export function SettingsPage() {
     fillShopDays: true,
     emergencyDispatch: true,
   });
+  const [supervisorPerms, setSupervisorPerms] = useState<Record<SupervisorPermKey, boolean>>(
+    () => getSupervisorPermissions()
+  );
+  const [permsSaved, setPermsSaved] = useState(false);
   const [saved, setSaved] = useState(false);
 
   // Invoice templates (localStorage-backed)
@@ -186,6 +197,7 @@ export function SettingsPage() {
               <TabsTrigger value="shop-rules" className="gap-1.5"><Wrench className="size-3.5" />Shop Rules</TabsTrigger>
               <TabsTrigger value="ai" className="gap-1.5"><Bot className="size-3.5" />AI Settings</TabsTrigger>
               <TabsTrigger value="scheduling" className="gap-1.5"><Calendar className="size-3.5" />Scheduling</TabsTrigger>
+              <TabsTrigger value="supervisor-access" className="gap-1.5"><Users className="size-3.5" />Supervisor Access</TabsTrigger>
               <TabsTrigger value="security" className="gap-1.5"><Shield className="size-3.5" />Security</TabsTrigger>
             </>
           )}
@@ -588,6 +600,54 @@ export function SettingsPage() {
               <Button onClick={saveSettings}>
                 <Save className="size-4 mr-2" />
                 {saved ? "Saved!" : "Save Scheduling"}
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Supervisor Access (manager only) */}
+        <TabsContent value="supervisor-access" className="space-y-4 mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Users className="size-4 text-primary" />
+                Supervisor Feature Access
+              </CardTitle>
+              <CardDescription>
+                Control which sections supervisors can see in their portal. Financial data (P&L, invoices, costs, salaries) is always hidden from supervisors.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-xl border border-border bg-muted/20 divide-y divide-border/50">
+                {(Object.keys(SUPERVISOR_PERM_META) as SupervisorPermKey[]).map(key => {
+                  const meta = SUPERVISOR_PERM_META[key];
+                  return (
+                    <div key={key} className="flex items-center justify-between px-4 py-3 gap-4">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium">{meta.label}</div>
+                        <div className="text-xs text-muted-foreground">{meta.desc}</div>
+                      </div>
+                      <Switch
+                        checked={supervisorPerms[key]}
+                        onCheckedChange={v => setSupervisorPerms(prev => ({ ...prev, [key]: v }))}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/10 p-3 text-xs text-amber-700 dark:text-amber-400">
+                <strong>Always restricted from supervisors:</strong> P&L Engine, Invoices, Shop Calculator, Reports, Pricing & Contracts, and any employee salary or cost data.
+              </div>
+              <Button
+                onClick={() => {
+                  setSupervisorPermissions(supervisorPerms);
+                  setPermsSaved(true);
+                  setTimeout(() => setPermsSaved(false), 2000);
+                }}
+                className="gap-1.5"
+              >
+                <Save className="size-4" />
+                {permsSaved ? "Saved!" : "Save Supervisor Permissions"}
               </Button>
             </CardContent>
           </Card>

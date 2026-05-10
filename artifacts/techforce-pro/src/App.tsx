@@ -113,7 +113,7 @@ function App() {
               {/* Financial — supervisors redirected to dashboard */}
               <Route path="/invoices"         element={<ManagerOnly><InvoicesPage /></ManagerOnly>} />
               <Route path="/shop-calculator"  element={<ManagerOnly><ShopDayCalculatorPage /></ManagerOnly>} />
-              <Route path="/profitability"    element={<ProfitabilityPage />} />
+              <Route path="/profitability"    element={<ManagerOnly><ProfitabilityPage /></ManagerOnly>} />
               <Route path="/reports"          element={<ManagerOnly><ReportsPage /></ManagerOnly>} />
               <Route path="/pricing"          element={<ManagerOnly><PricingPage /></ManagerOnly>} />
 

@@ -35,6 +35,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { getSupervisorPermissions, PERM_HREF, type SupervisorPermKey } from "@/lib/supervisorPermissions";
 import { countUnread } from "@/lib/messaging";
 import { seedLicensesIfNeeded, getExpiringLicenses } from "@/lib/licenses";
 import { Avatar, AvatarFallback } from "./ui/avatar";
@@ -103,7 +104,6 @@ const supervisorNav = [
   { href: "/schedule",      label: "Schedule",         icon: CalendarDays },
   { href: "/calendar",      label: "Job Calendar",     icon: CalendarDays },
   { href: "/appointments",  label: "Appointments",     icon: CalendarOff },
-  { href: "/profitability", label: "P&L Engine",       icon: TrendingUp },
   { href: "/supervisor",    label: "Supervisor Portal",icon: Shield },
   { href: "/jobs",          label: "Jobs",             icon: Briefcase },
   { href: "/licenses",      label: "Licenses",         icon: FileBadge },
@@ -271,10 +271,21 @@ function SidebarNav() {
   }
 
   if (role === "supervisor") {
+    const perms = getSupervisorPermissions();
+    const filteredNav = withLicenseBadge(supervisorNav).filter(item => {
+      const permKey = PERM_HREF[item.href] as SupervisorPermKey | undefined;
+      return !permKey || perms[permKey];
+    });
+    const filteredComms = commsWithBadge(supervisorCommsNav).filter(item => {
+      const permKey = PERM_HREF[item.href] as SupervisorPermKey | undefined;
+      return !permKey || perms[permKey];
+    });
     return (
       <SidebarContent className="gap-0 overflow-y-auto">
-        <NavGroup label="Supervisor"    items={withLicenseBadge(supervisorNav)}            pathname={location.pathname} />
-        <NavGroup label="Communication" items={commsWithBadge(supervisorCommsNav)}         pathname={location.pathname} />
+        <NavGroup label="Supervisor"    items={filteredNav}    pathname={location.pathname} />
+        {filteredComms.length > 0 && (
+          <NavGroup label="Communication" items={filteredComms} pathname={location.pathname} separator />
+        )}
       </SidebarContent>
     );
   }
