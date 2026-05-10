@@ -19,6 +19,7 @@ import {
   getInvoices, createInvoice, updateInvoice, getCustomers, getEmployees,
   type ApiInvoice, type ApiCustomer, type ApiEmployee,
 } from "@/lib/api";
+import { saveCustomerDocument } from "@/lib/customerDocuments";
 import { toast } from "sonner";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -633,7 +634,21 @@ export function InvoicesPage() {
     try {
       const updated = await updateInvoice(id, { status: "sent" });
       setInvoices(prev => prev.map(i => i.id === id ? updated : i));
-      toast.success("Invoice marked as sent");
+      // Deliver the invoice to the customer portal
+      saveCustomerDocument({
+        customerId: updated.customerId,
+        customerName: updated.customerName,
+        invoiceId: updated.id,
+        invoiceNumber: updated.invoiceNumber,
+        name: `Invoice ${updated.invoiceNumber}.pdf`,
+        type: "invoice",
+        description: `Total: $${updated.totalAmount.toLocaleString()}`,
+        sentBy: "Multicorp Manager",
+        sentByRole: "Manager",
+        amount: updated.totalAmount,
+        invoiceStatus: "sent",
+      });
+      toast.success("Invoice sent to customer portal");
     } catch {
       toast.error("Failed to update invoice");
     }

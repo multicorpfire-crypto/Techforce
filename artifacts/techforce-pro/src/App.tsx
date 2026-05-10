@@ -43,6 +43,7 @@ import {
   CalendarPage,
   CustomerJobsPage,
   CustomerNonCompliancePage,
+  CustomerInvoicesPage,
   AppointmentCalendarPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
@@ -129,6 +130,7 @@ function App() {
               <Route path="/customer-portal"           element={<CustomerPortalPage />} />
               <Route path="/customer-jobs"             element={<CustomerJobsPage />} />
               <Route path="/customer-non-compliance"   element={<CustomerNonCompliancePage />} />
+              <Route path="/customer-invoices"         element={<CustomerInvoicesPage />} />
             </Route>
           </Route>
 

@@ -33,4 +33,5 @@ export { RecurringJobsPage } from "./RecurringJobsPage";
 export { CalendarPage } from "./CalendarPage";
 export { CustomerJobsPage } from "./CustomerJobsPage";
 export { CustomerNonCompliancePage } from "./CustomerNonCompliancePage";
+export { CustomerInvoicesPage } from "./CustomerInvoicesPage";
 export { AppointmentCalendarPage } from "./AppointmentCalendarPage";

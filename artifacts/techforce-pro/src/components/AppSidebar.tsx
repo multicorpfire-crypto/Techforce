@@ -130,6 +130,7 @@ const technicianCommsNav = [
 const customerNav = [
   { href: "/customer-portal",          label: "My Portal",         icon: UserCircle },
   { href: "/customer-jobs",            label: "My Jobs",           icon: Building2 },
+  { href: "/customer-invoices",        label: "My Invoices",       icon: FileText },
   { href: "/customer-non-compliance",  label: "Non-Compliance",    icon: ShieldX },
 ];
 

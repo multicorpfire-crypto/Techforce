@@ -153,7 +153,10 @@ export const updateJob = (id: number, body: Record<string, unknown>) =>
 
 // ─── Invoices ─────────────────────────────────────────────────────────────────
 
-export const getInvoices = () => request<ApiInvoice[]>("/invoices");
+export const getInvoices = (params?: Record<string, string>) => {
+  const qs = params ? "?" + new URLSearchParams(params).toString() : "";
+  return request<ApiInvoice[]>(`/invoices${qs}`);
+};
 export const createInvoice = (body: Record<string, unknown>) =>
   request<ApiInvoice>("/invoices", { method: "POST", body: JSON.stringify(body) });
 export const updateInvoice = (id: number, body: { status?: string; techId?: number | null }) =>

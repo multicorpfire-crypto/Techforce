@@ -20,8 +20,12 @@ async function enrichInvoice(invoice: typeof invoicesTable.$inferSelect) {
   };
 }
 
-router.get("/invoices", async (_req, res) => {
-  const invoices = await db.select().from(invoicesTable).orderBy(invoicesTable.generatedAt);
+router.get("/invoices", async (req, res) => {
+  const customerIdFilter = req.query.customerId ? Number(req.query.customerId) : null;
+  let query = db.select().from(invoicesTable).orderBy(invoicesTable.generatedAt);
+  const invoices = customerIdFilter
+    ? (await query).filter(i => i.customerId === customerIdFilter)
+    : await query;
   const customers = await db.select().from(customersTable);
   const employees = await db.select().from(employeesTable);
   const customerMap = Object.fromEntries(customers.map(c => [c.id, c]));
