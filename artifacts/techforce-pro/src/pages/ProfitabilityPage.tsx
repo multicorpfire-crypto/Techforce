@@ -104,11 +104,14 @@ function getDayCell(type: string) {
 
 // ─── Weekly Billable Table ────────────────────────────────────────────────────
 
+type ShopPeriod = "weekly" | "monthly" | "yearly";
+
 function WeeklyTable({
   techRates, onRateChange, params, hourly, empSchedules, salaryData,
   canEditShopDays, onShopDayChange, shopDaysData,
   onTrainingDayChange, trainingDaysData,
   initialDayRevOverrides,
+  period,
 }: {
   techRates: Record<string, number>;
   onRateChange: (id: string, rate: number) => void;
@@ -122,8 +125,20 @@ function WeeklyTable({
   onTrainingDayChange?: (techId: string, used: number) => void;
   trainingDaysData?: Record<string, { used: number; allowed: number }>;
   initialDayRevOverrides?: Record<string, Record<number, number>>;
+  period?: Period;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const [shopPeriod, setShopPeriod] = useState<ShopPeriod>("yearly");
+
+  function scaleAllowed(allowed: number, p: ShopPeriod) {
+    if (p === "weekly")  return parseFloat((allowed / 52).toFixed(1));
+    if (p === "monthly") return Math.round(allowed / 12);
+    return allowed;
+  }
+
+  function shopPeriodLabel(p: ShopPeriod) {
+    return p === "weekly" ? "wk" : p === "monthly" ? "mo" : "yr";
+  }
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState("");
@@ -241,30 +256,59 @@ function WeeklyTable({
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
-      <div className="px-4 py-3 border-b flex items-center justify-between">
+      <div className="px-4 py-3 border-b flex items-center justify-between flex-wrap gap-2">
         <div>
           <h3 className="font-semibold text-foreground">Daily Billable Table — Current Week</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Click any billable cell to correct that day's revenue · Click the rate badge to edit the default bill rate
+            Click any billable cell to correct that day's revenue · Click the rate badge to edit the default bill rate · Sat & Sun default to Off
           </p>
         </div>
+        {canEditShopDays && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="font-medium">Shop Days basis:</span>
+            {(["weekly", "monthly", "yearly"] as ShopPeriod[]).map(p => (
+              <button
+                key={p}
+                onClick={() => setShopPeriod(p)}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors capitalize ${
+                  shopPeriod === p
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted hover:bg-muted/80 text-muted-foreground"
+                }`}
+              >
+                {p === "weekly" ? "Weekly" : p === "monthly" ? "Monthly" : "Yearly"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-base">
           <thead>
             <tr className="border-b border-border bg-muted/30">
               <th className="text-left px-4 py-3 font-medium text-muted-foreground text-sm w-48">Technician</th>
-              {days.map(d => (
-                <th key={d} className="text-center px-2 py-3 font-medium text-muted-foreground text-sm">{d}</th>
+              {days.map((d, i) => (
+                <th key={d} className={`text-center px-2 py-3 font-medium text-sm ${i >= 5 ? "text-muted-foreground/50" : "text-muted-foreground"}`}>
+                  {d}
+                  {i >= 5 && <div className="text-[9px] font-normal leading-none mt-0.5 opacity-60">off by default</div>}
+                </th>
               ))}
               <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Bill Rate</th>
               {canEditShopDays && (
-                <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Shop Days</th>
+                <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">
+                  Shop Days
+                  <div className="text-[9px] font-normal text-muted-foreground/70 leading-tight">used / allowed/{shopPeriodLabel(shopPeriod)}</div>
+                </th>
               )}
               {canEditShopDays && (
-                <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">Train Days</th>
+                <th className="text-center px-3 py-3 font-medium text-muted-foreground text-sm">
+                  Train Days
+                  <div className="text-[9px] font-normal text-muted-foreground/70 leading-tight">used / allowed/yr</div>
+                </th>
               )}
-              <th className="text-right px-4 py-3 font-medium text-muted-foreground text-sm">Week Total</th>
+              <th className="text-right px-4 py-3 font-medium text-muted-foreground text-sm">
+                {period === "monthly" ? "Month" : period === "annual" ? "Annual" : "Week"} Total
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -417,8 +461,10 @@ function WeeklyTable({
                   {/* Shop Days column */}
                   {canEditShopDays && (() => {
                     const sd   = shopDaysData?.[emp.techId];
-                    const used    = sd?.used    ?? emp.shopDaysThisWeek;
-                    const allowed = sd?.allowed ?? 0;
+                    const usedYtd = sd?.used    ?? emp.shopDaysThisWeek;
+                    const allowedYr = sd?.allowed ?? 0;
+                    const allowedScaled = scaleAllowed(allowedYr, shopPeriod);
+                    const periodSuffix = `/${shopPeriodLabel(shopPeriod)}`;
                     return (
                       <td className="px-3 py-3 text-center">
                         {editingShopId === emp.techId ? (
@@ -444,11 +490,14 @@ function WeeklyTable({
                           </div>
                         ) : (
                           <button
-                            onClick={() => startShopEdit(emp.techId, used)}
-                            className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors bg-muted/50 hover:bg-primary/10 hover:text-primary"
+                            onClick={() => startShopEdit(emp.techId, usedYtd)}
+                            className="group inline-flex flex-col items-center gap-0.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors bg-muted/50 hover:bg-primary/10 hover:text-primary"
                           >
-                            <span className={used >= allowed && allowed > 0 ? "text-red-500" : "text-foreground"}>
-                              {used}/{allowed}
+                            <span className={usedYtd >= allowedYr && allowedYr > 0 ? "text-red-500" : "text-foreground"}>
+                              {usedYtd} used
+                            </span>
+                            <span className="text-[10px] text-muted-foreground font-normal">
+                              {allowedScaled}{periodSuffix} allowed
                             </span>
                             <Edit3 className="size-3 opacity-0 group-hover:opacity-100 text-primary"/>
                           </button>
@@ -513,15 +562,16 @@ function WeeklyTable({
             {/* Totals row */}
             <tr className="bg-muted/40 font-semibold">
               <td className="px-4 py-3 text-sm text-foreground">TOTAL</td>
-              {[0, 1, 2, 3, 4].map(i => {
+              {[0, 1, 2, 3, 4, 5, 6].map(i => {
                 const dayTotal = empSchedules.reduce((s, emp) =>
                   getEffectiveType(emp.techId, i, emp.days[i]?.type ?? "off") === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
                 const shopCount    = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "shop").length;
                 const trainCount   = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "training").length;
                 const calloutCount = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "callout").length;
                 const billCount    = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "billable").length;
+                const isWeekend = i >= 5;
                 return (
-                  <td key={i} className="px-1 py-3 text-center">
+                  <td key={i} className={`px-1 py-3 text-center ${isWeekend ? "opacity-60" : ""}`}>
                     {billCount > 0 && (
                       <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">{fmt(dayTotal, true)}</div>
                     )}
@@ -530,6 +580,9 @@ function WeeklyTable({
                       {trainCount   > 0 && <span className="text-amber-500">{trainCount}T</span>}
                       {calloutCount > 0 && <span className="text-purple-500">{calloutCount}C</span>}
                       {billCount    > 0 && <span className="text-emerald-600">{billCount}B</span>}
+                      {shopCount === 0 && trainCount === 0 && calloutCount === 0 && billCount === 0 && isWeekend && (
+                        <span className="text-muted-foreground/40 text-[10px]">—</span>
+                      )}
                     </div>
                   </td>
                 );
@@ -890,14 +943,16 @@ export function ProfitabilityPage() {
     status: e.isActive ? "active" : "inactive",
   }));
 
-  // Derive week schedule from employee data
+  // Derive week schedule from employee data — 7 days (Mon–Sun), Sat/Sun default to "off"
   const empSchedules: WeekSchedule[] = apiEmployees.map(e => {
     const shopDaysLeft = Math.max(0, e.allowedShopDays - e.shopDaysUsedYtd);
     const shopDaysThisWeek = shopDaysLeft > 0 && e.allowedShopDays > 0 ? 1 : 0;
     const billableDays = 5 - shopDaysThisWeek;
-    const days: WeekScheduleDay[] = Array(5).fill(null).map((_, i) => ({
-      type: i < billableDays ? "billable" : "shop",
-    }));
+    const days: WeekScheduleDay[] = Array(7).fill(null).map((_, i) => {
+      if (i >= 5) return { type: "off" as DayType };  // Sat & Sun — off by default, fully editable
+      const type: DayType = i < billableDays ? "billable" : "shop";
+      return { type };
+    });
     return {
       techId: String(e.id),
       techName: e.name,
@@ -1075,6 +1130,7 @@ export function ProfitabilityPage() {
           onTrainingDayChange={handleTrainingDayChange}
           trainingDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.trainingDaysUsedYtd, allowed: e.allowedTrainingDays }]))}
           initialDayRevOverrides={weekActualRevByEmp}
+          period={period}
         />
       )}
 
