@@ -58,35 +58,37 @@ import {
   type Attachment,
   type Message,
 } from "@/lib/messaging";
-import { customers, employees } from "@/lib/mockData";
+import {
+  getEmployees,
+  type ApiEmployee,
+} from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
-// ─── Static mock data ─────────────────────────────────────────────────────
+// ─── Static customer data ─────────────────────────────────────────────────
 
 const customerLocations = [
-  { id: "L-001", name: "Wilde Lake High School",   address: "5460 Trumpeter Rd, Columbia, MD",        lastService: "Apr 15, 2026", nextService: "Oct 15, 2026", status: "current" },
-  { id: "L-002", name: "Oakland Mills Middle",      address: "9540 Kilimanjaro Rd, Columbia, MD",      lastService: "Apr 16, 2026", nextService: "Oct 16, 2026", status: "current" },
-  { id: "L-003", name: "Talbott Springs Elementary",address: "9550 Basket Ring Rd, Columbia, MD",      lastService: "Mar 22, 2026", nextService: "Sep 22, 2026", status: "current" },
-  { id: "L-004", name: "Harper's Choice Middle",    address: "5450 Beaverkill Rd, Columbia, MD",       lastService: "May 1, 2026",  nextService: "Nov 1, 2026",  status: "current" },
-  { id: "L-005", name: "Hammond High School",       address: "8800 Guilford Rd, Columbia, MD",         lastService: "Feb 10, 2026", nextService: "Aug 10, 2026", status: "due-soon" },
-  { id: "L-006", name: "Admin Building",            address: "10910 Clarksville Pike, Ellicott City, MD", lastService: "Jan 20, 2026", nextService: "Jul 20, 2026", status: "overdue" },
+  { id: "L-001", name: "Wilde Lake High School",    address: "5460 Trumpeter Rd, Columbia, MD",           lastService: "Apr 15, 2026", nextService: "Oct 15, 2026", status: "current" },
+  { id: "L-002", name: "Oakland Mills Middle",       address: "9540 Kilimanjaro Rd, Columbia, MD",         lastService: "Apr 16, 2026", nextService: "Oct 16, 2026", status: "current" },
+  { id: "L-003", name: "Talbott Springs Elementary", address: "9550 Basket Ring Rd, Columbia, MD",         lastService: "Mar 22, 2026", nextService: "Sep 22, 2026", status: "current" },
+  { id: "L-004", name: "Harper's Choice Middle",    address: "5450 Beaverkill Rd, Columbia, MD",           lastService: "May 1, 2026",  nextService: "Nov 1, 2026",  status: "current" },
+  { id: "L-005", name: "Hammond High School",        address: "8800 Guilford Rd, Columbia, MD",            lastService: "Feb 10, 2026", nextService: "Aug 10, 2026", status: "due-soon" },
+  { id: "L-006", name: "Admin Building",             address: "10910 Clarksville Pike, Ellicott City, MD", lastService: "Jan 20, 2026", nextService: "Jul 20, 2026", status: "overdue" },
 ];
 
 const upcomingServices = [
-  { id: "S-001", location: "Hammond High School",      type: "Extinguisher Annual + Suppression", date: "Jun 18, 2026", tech: "Marcus Taylor",    status: "scheduled", time: "8:00 AM – 12:00 PM" },
-  { id: "S-002", location: "Admin Building",            type: "Full Fire Safety Inspection",       date: "Jun 25, 2026", tech: "Sarah Johnson",     status: "scheduled", time: "9:00 AM – 2:00 PM" },
-  { id: "S-003", location: "Wilde Lake High School",    type: "Sprinkler System Test",             date: "Jul 10, 2026", tech: "TBD",               status: "pending",   time: "7:00 AM – 11:00 AM" },
+  { id: "S-001", location: "Hammond High School",   type: "Extinguisher Annual + Suppression", date: "Jun 18, 2026", tech: "Marcus Taylor",  status: "scheduled", time: "8:00 AM – 12:00 PM" },
+  { id: "S-002", location: "Admin Building",         type: "Full Fire Safety Inspection",       date: "Jun 25, 2026", tech: "Sarah Johnson",  status: "scheduled", time: "9:00 AM – 2:00 PM"  },
+  { id: "S-003", location: "Wilde Lake High School", type: "Sprinkler System Test",             date: "Jul 10, 2026", tech: "TBD",            status: "pending",   time: "7:00 AM – 11:00 AM" },
 ];
 
 const pastInspections = [
-  { id: "I-001", locationId: "L-003", location: "Talbott Springs Elementary", type: "Extinguisher Annual",          date: "Mar 22, 2026", tech: "Kevin Park",    result: "pass", units: 24, deficiencies: 0, certFile: "cert_talbott_2026.pdf",   invoiceId: "INV-2026-003", invoiceAmt: "$1,200" },
-  { id: "I-002", locationId: "L-004", location: "Harper's Choice Middle",      type: "Suppression + Extinguisher",  date: "May 1, 2026",  tech: "Sarah Johnson", result: "pass", units: 18, deficiencies: 1, certFile: "cert_harpers_2026.pdf",   invoiceId: "INV-2026-007", invoiceAmt: "$2,850" },
-  { id: "I-003", locationId: "L-001", location: "Wilde Lake High School",      type: "Full Fire Safety",            date: "Apr 15, 2026", tech: "Angela Davis",  result: "pass", units: 32, deficiencies: 2, certFile: "cert_wildelake_2026.pdf", invoiceId: "INV-2026-005", invoiceAmt: "$3,400" },
-  { id: "I-004", locationId: "L-002", location: "Oakland Mills Middle",        type: "Extinguisher Annual",          date: "Apr 16, 2026", tech: "Marcus Taylor", result: "pass", units: 20, deficiencies: 0, certFile: "cert_oakland_2026.pdf",   invoiceId: "INV-2026-006", invoiceAmt: "$1,800" },
-  { id: "I-005", locationId: "L-005", location: "Hammond High School",         type: "Suppression Inspection",       date: "Feb 10, 2026", tech: "Angela Davis",  result: "fail", units: 14, deficiencies: 3, certFile: "",                         invoiceId: "INV-2026-002", invoiceAmt: "$2,100" },
+  { id: "I-001", locationId: "L-003", location: "Talbott Springs Elementary", type: "Extinguisher Annual",         date: "Mar 22, 2026", tech: "Kevin Park",    result: "pass", units: 24, deficiencies: 0, certFile: "cert_talbott_2026.pdf",   invoiceId: "INV-2026-003", invoiceAmt: "$1,200", reportFile: "report_talbott_2026.pdf", managerNote: "All 24 extinguishers serviced and tagged. Zero deficiencies — great compliance record! Certificate valid through March 2027." },
+  { id: "I-002", locationId: "L-004", location: "Harper's Choice Middle",     type: "Suppression + Extinguisher", date: "May 1, 2026",  tech: "Sarah Johnson", result: "pass", units: 18, deficiencies: 1, certFile: "cert_harpers_2026.pdf",   invoiceId: "INV-2026-007", invoiceAmt: "$2,850", reportFile: "report_harpers_2026.pdf", managerNote: "1 extinguisher requires follow-up replacement within 30 days. All suppression systems passed." },
+  { id: "I-003", locationId: "L-001", location: "Wilde Lake High School",     type: "Full Fire Safety",           date: "Apr 15, 2026", tech: "Angela Davis",  result: "pass", units: 32, deficiencies: 2, certFile: "cert_wildelake_2026.pdf", invoiceId: "INV-2026-005", invoiceAmt: "$3,400", reportFile: "report_wildelake_2026.pdf", managerNote: "2 exit lights need bulb replacement within 60 days — non-urgent. Certificate issued and emailed separately." },
+  { id: "I-004", locationId: "L-002", location: "Oakland Mills Middle",       type: "Extinguisher Annual",         date: "Apr 16, 2026", tech: "Marcus Taylor", result: "pass", units: 20, deficiencies: 0, certFile: "cert_oakland_2026.pdf",   invoiceId: "INV-2026-006", invoiceAmt: "$1,800", reportFile: "report_oakland_2026.pdf", managerNote: "Clean inspection — all 20 units pass. No deficiencies. See you next April!" },
+  { id: "I-005", locationId: "L-005", location: "Hammond High School",        type: "Suppression Inspection",      date: "Feb 10, 2026", tech: "Angela Davis",  result: "fail", units: 14, deficiencies: 3, certFile: "",                         invoiceId: "INV-2026-002", invoiceAmt: "$2,100", reportFile: "report_hammond_2026.pdf", managerNote: "3 deficiencies require corrective action before next inspection. Re-inspection needed within 30 days." },
 ];
 
-// Communications per location (manager messages about a job at this location)
 const locationComms: Record<string, { date: string; from: string; subject: string; body: string; attachments: string[] }[]> = {
   "L-001": [
     { date: "Apr 15, 2026", from: "James Rodriguez (Manager)", subject: "Inspection Complete — Wilde Lake", body: "Wilde Lake full fire safety inspection complete. 2 exit lights need bulb replacement within 60 days — non-urgent. Certificate issued and emailed separately.", attachments: ["cert_wildelake_2026.pdf"] },
@@ -119,24 +121,77 @@ const SIMULATED_NAMES: Record<Attachment["type"], string[]> = {
   document: ["notes.docx", "report.docx"],
 };
 
+// ─── Inline document viewer ───────────────────────────────────────────────
+
+function DocViewerDialog({
+  open,
+  fileName,
+  onClose,
+}: {
+  open: boolean;
+  fileName: string;
+  onClose: () => void;
+}) {
+  const isPdf = fileName.endsWith(".pdf");
+  return (
+    <Dialog open={open} onOpenChange={o => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-sm">
+            <FileText className="size-4 text-red-500" />
+            {fileName}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          {/* Simulated PDF viewer */}
+          <div className="rounded-lg border bg-gray-50 dark:bg-gray-900 flex flex-col items-center justify-center p-8 gap-3 min-h-40">
+            <div className="size-14 rounded-xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
+              <FileText className="size-8 text-red-500" />
+            </div>
+            <div className="text-center">
+              <p className="text-sm font-semibold">{fileName}</p>
+              <p className="text-xs text-muted-foreground mt-1">Multicorp Fire Protection Services</p>
+              <p className="text-xs text-muted-foreground">Issued May 2026</p>
+            </div>
+            <Badge variant="default" className="bg-emerald-600 gap-1 text-xs">
+              <ShieldCheck className="size-3" /> Official Document
+            </Badge>
+          </div>
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={onClose}>Close</Button>
+            <Button className="gap-1.5">
+              <Download className="size-3.5" /> Download {isPdf ? "PDF" : "File"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Component ───────────────────────────────────────────────────────────
 
 export function CustomerPortalPage() {
   const { user } = useAuth();
-  const currentCustomer = customers.find(c => c.id === user?.id) ?? customers[0];
-  const userId = user?.id ?? currentCustomer.id;
-  const userName = `${currentCustomer.contact} (${currentCustomer.name})`;
+  const userId   = user?.id ?? "cust-1";
+  const userName = user?.name ?? "Customer";
 
-  const customerInfo = {
-    name: currentCustomer.name,
-    type: currentCustomer.type,
-    contactName: currentCustomer.contact,
-    phone: currentCustomer.phone,
-    locationCount: currentCustomer.locations.length,
-    contractExpiry: "Dec 31, 2026",
-    contractStatus: currentCustomer.contractStatus,
-    annualValue: `$${currentCustomer.revenueYTD.toLocaleString()}`,
-  };
+  // Load real employees for messaging (only manager + supervisor)
+  const [staffList, setStaffList] = useState<ApiEmployee[]>([]);
+  useEffect(() => {
+    getEmployees().then(emps => {
+      // Only show manager (admin role) and supervisor (suppression_lead) as recipients
+      setStaffList(emps.filter(e => e.role === "admin" || e.role === "suppression_lead"));
+    });
+  }, []);
+
+  // Compose recipients — only manager and supervisor
+  const empRecipients = staffList.map(e => ({
+    id: String(e.id),
+    name: e.name,
+    role: e.role === "admin" ? "Manager" : "Supervisor",
+    subtitle: e.role.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
+  }));
 
   // ── Overview state ──
   const [requestOpen, setRequestOpen] = useState(false);
@@ -145,6 +200,15 @@ export function CustomerPortalPage() {
 
   // ── Job History state ──
   const [historyLocation, setHistoryLocation] = useState<string>("");
+
+  // ── Doc viewer state ──
+  const [docViewOpen, setDocViewOpen] = useState(false);
+  const [viewingFile, setViewingFile] = useState("");
+
+  function openDoc(fileName: string) {
+    setViewingFile(fileName);
+    setDocViewOpen(true);
+  }
 
   // ── Messaging state ──
   const [messages, setMessages] = useState<Message[]>([]);
@@ -163,18 +227,10 @@ export function CustomerPortalPage() {
 
   function refreshMsgs() { setMessages(loadMessages()); }
 
-  const inbox = messages.filter(m => m.toId === userId && !m.deletedByRecipient);
-  const sent  = messages.filter(m => m.fromId === userId && !m.deletedBySender);
+  const inbox  = messages.filter(m => m.toId === userId && !m.deletedByRecipient);
+  const sent   = messages.filter(m => m.fromId === userId && !m.deletedBySender);
   const unread = countUnread(userId);
 
-  // Compose recipients: all employees (manager, supervisor, tech)
-  const empRecipients = employees.map(e => ({
-    id: e.id, name: e.name,
-    role: e.id === "4" ? "Manager" : "Staff",
-    subtitle: e.role,
-  }));
-
-  // Customers can only delete messages they SENT (not messages received from staff)
   function canDeleteMsg(msg: Message): boolean {
     return msg.fromId === userId;
   }
@@ -206,8 +262,8 @@ export function CustomerPortalPage() {
 
   function addAttachment() {
     const names = SIMULATED_NAMES[attachType];
-    const name = names[Math.floor(Math.random() * names.length)];
-    const size = SIMULATED_SIZES[Math.floor(Math.random() * SIMULATED_SIZES.length)];
+    const name  = names[Math.floor(Math.random() * names.length)];
+    const size  = SIMULATED_SIZES[Math.floor(Math.random() * SIMULATED_SIZES.length)];
     setAttachments(prev => [...prev, { name, type: attachType, size }]);
   }
 
@@ -226,6 +282,15 @@ export function CustomerPortalPage() {
 
   const locationCommsData = historyLocation ? (locationComms[historyLocation] ?? []) : [];
 
+  // Customer info (static for portal view)
+  const customerInfo = {
+    name: "Howard County Public Schools",
+    contactName: userName,
+    locationCount: customerLocations.length,
+    contractExpiry: "Dec 31, 2026",
+    annualValue: "$28,500",
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -241,7 +306,7 @@ export function CustomerPortalPage() {
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
           <Button variant="outline" size="sm" className="gap-1.5">
-            <Phone className="size-3.5" /> Call Us
+            <Phone className="size-3.5" /> (410) 876-5000
           </Button>
           <Button size="sm" className="gap-1.5" onClick={() => setComposeOpen(true)}>
             <Mail className="size-3.5" /> Message Us
@@ -295,7 +360,6 @@ export function CustomerPortalPage() {
 
         {/* ── Tab: Overview ── */}
         <TabsContent value="overview" className="mt-4 space-y-4">
-
           {/* Upcoming Services */}
           <Card>
             <CardHeader className="pb-3">
@@ -333,7 +397,7 @@ export function CustomerPortalPage() {
           {/* Locations Grid */}
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <CardTitle className="text-sm flex items-center gap-2">
                     <MapPin className="size-4 text-primary" /> Your Locations
@@ -405,8 +469,8 @@ export function CustomerPortalPage() {
                 </Select>
               </div>
             </CardHeader>
-            <CardContent className="p-0">
-              {selectedLocationData && (
+            {selectedLocationData && (
+              <CardContent className="p-0">
                 <div className="px-5 py-3 border-b bg-muted/30 flex items-center gap-3">
                   <MapPin className="size-3.5 text-primary shrink-0" />
                   <div className="min-w-0">
@@ -414,8 +478,8 @@ export function CustomerPortalPage() {
                     <p className="text-xs text-muted-foreground">{selectedLocationData.address}</p>
                   </div>
                 </div>
-              )}
-            </CardContent>
+              </CardContent>
+            )}
           </Card>
 
           {/* Inspections */}
@@ -429,7 +493,7 @@ export function CustomerPortalPage() {
               {locationInspections.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-6">No inspections found for this location.</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {locationInspections.map(ins => (
                     <div key={ins.id} className="rounded-xl border p-4">
                       <div className="flex items-start justify-between gap-3 mb-2">
@@ -455,18 +519,45 @@ export function CustomerPortalPage() {
                           <span>{ins.deficiencies > 0 ? "Requires attention" : "All clear"}</span>
                         </div>
                       </div>
+
+                      {/* Manager note */}
+                      {ins.managerNote && (
+                        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3 mb-3">
+                          <p className="text-[10px] font-semibold text-blue-600 uppercase mb-1 flex items-center gap-1">
+                            <MessageSquare className="size-3" /> Manager Note
+                          </p>
+                          <p className="text-xs leading-relaxed">{ins.managerNote}</p>
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap gap-2">
                         {ins.certFile && (
-                          <Button variant="outline" size="sm" className="text-xs gap-1.5 h-7">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs gap-1.5 h-7"
+                            onClick={() => openDoc(ins.certFile)}
+                          >
                             <ShieldCheck className="size-3 text-emerald-600" /> Certificate PDF
                           </Button>
                         )}
-                        <Button variant="outline" size="sm" className="text-xs gap-1.5 h-7">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs gap-1.5 h-7"
+                          onClick={() => openDoc(ins.reportFile)}
+                        >
                           <FileText className="size-3" /> Full Report
                         </Button>
-                        <div className="ml-auto">
-                          <span className="text-[10px] text-muted-foreground">Invoice: </span>
-                          <span className="text-[10px] font-bold">{ins.invoiceId} · {ins.invoiceAmt}</span>
+                        <div className="ml-auto flex items-center gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-xs gap-1.5 h-7 text-primary"
+                            onClick={() => openDoc(`${ins.invoiceId}.pdf`)}
+                          >
+                            Invoice {ins.invoiceId} · {ins.invoiceAmt}
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -501,8 +592,14 @@ export function CustomerPortalPage() {
                         {comm.attachments.length > 0 && (
                           <div className="flex flex-wrap gap-2 mt-2.5">
                             {comm.attachments.map((a, j) => (
-                              <Button key={j} variant="outline" size="sm" className="text-[10px] h-6 px-2 gap-1">
-                                <Download className="size-3" /> {a}
+                              <Button
+                                key={j}
+                                variant="outline"
+                                size="sm"
+                                className="text-[10px] h-6 px-2 gap-1"
+                                onClick={() => openDoc(a)}
+                              >
+                                <FileText className="size-3 text-red-500" /> {a}
                               </Button>
                             ))}
                           </div>
@@ -528,7 +625,7 @@ export function CustomerPortalPage() {
         <TabsContent value="messages" className="mt-4">
           <div className="grid gap-4 lg:grid-cols-5">
 
-            {/* Message list — full width on mobile, hidden when detail is open */}
+            {/* Message list */}
             <div className={`lg:col-span-2 space-y-3 ${selectedMsg ? "hidden lg:block" : "block"}`}>
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold">
@@ -553,7 +650,6 @@ export function CustomerPortalPage() {
                     </div>
                   ) : (
                     <div className="divide-y">
-                      {/* Show inbox first, then sent (deduped) */}
                       {[...inbox, ...sent.filter(s => !inbox.some(i => i.id === s.id))].map(msg => {
                         const isReceived = msg.toId === userId;
                         const isUnread   = isReceived && !msg.readByRecipient;
@@ -588,7 +684,6 @@ export function CustomerPortalPage() {
                                 {isUnread && <div className="size-2 rounded-full bg-primary ml-auto" />}
                               </div>
                             </div>
-                            {/* Only show delete for messages the customer sent */}
                             {deletable && (
                               <button
                                 className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-1 rounded shrink-0"
@@ -607,11 +702,10 @@ export function CustomerPortalPage() {
               </Card>
             </div>
 
-            {/* Detail — full width on mobile when open */}
+            {/* Detail */}
             <div className={`lg:col-span-3 ${selectedMsg ? "block" : "hidden lg:flex lg:items-start"}`}>
               {selectedMsg ? (
                 <div className="w-full space-y-3">
-                  {/* Mobile back button */}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -642,12 +736,10 @@ export function CustomerPortalPage() {
                             <Reply className="size-3.5" />
                             <span className="hidden sm:inline">Reply</span>
                           </Button>
-                          {/* Only show delete if customer sent this message */}
                           {canDeleteMsg(selectedMsg) && (
                             <Button
                               variant="ghost" size="sm"
                               className="h-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                              title="Delete message"
                               onClick={() => handleDeleteMsg(selectedMsg)}
                             >
                               <Trash2 className="size-3.5" />
@@ -666,8 +758,13 @@ export function CustomerPortalPage() {
                               <FileText className="size-3.5 text-red-500 shrink-0" />
                               <span className="text-xs flex-1 truncate">{att.name}</span>
                               <span className="text-[10px] text-muted-foreground shrink-0">{att.size}</span>
-                              <Button variant="outline" size="sm" className="text-[10px] h-6 px-2 gap-1 shrink-0">
-                                <Download className="size-3" /> Download
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-[10px] h-6 px-2 gap-1 shrink-0"
+                                onClick={() => openDoc(att.name)}
+                              >
+                                <FileText className="size-3" /> View
                               </Button>
                             </div>
                           ))}
@@ -769,11 +866,14 @@ export function CustomerPortalPage() {
                 <SelectContent>
                   {empRecipients.map(r => (
                     <SelectItem key={r.id} value={r.id}>
-                      {r.name} · {r.subtitle}
+                      {r.name} · {r.role}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-[10px] text-muted-foreground mt-1">
+                You can message the Manager or Supervisor directly.
+              </p>
             </div>
             <div>
               <Label className="text-xs">Subject</Label>
@@ -822,6 +922,13 @@ export function CustomerPortalPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Inline Doc Viewer */}
+      <DocViewerDialog
+        open={docViewOpen}
+        fileName={viewingFile}
+        onClose={() => setDocViewOpen(false)}
+      />
     </div>
   );
 }

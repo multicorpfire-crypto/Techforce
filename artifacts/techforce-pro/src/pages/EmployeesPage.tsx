@@ -29,10 +29,9 @@ const ROLES = [
   { value: "admin", label: "Admin" },
 ];
 
-function getDayBg(type: string) {
-  if (type === "billable") return "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300";
-  if (type === "shop") return "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 font-bold";
-  return "bg-muted text-muted-foreground";
+// Hourly = annual salary / 2080 work hours per year
+function toHourly(salary: number): string {
+  return (salary / 2080).toFixed(2);
 }
 
 // ─── Edit Employee Dialog ─────────────────────────────────────────────────────
@@ -51,6 +50,7 @@ function EditEmployeeDialog({
     salary: String(emp.salary),
     billRate: String(emp.billableRate),
     homeZip: emp.homeZip ?? "",
+    shopDaysAllowed: String(emp.allowedShopDays),
   });
   const [saving, setSaving] = useState(false);
 
@@ -68,6 +68,7 @@ function EditEmployeeDialog({
         salary: Number(form.salary) || emp.salary,
         billableRate: Number(form.billRate) || emp.billableRate,
         homeZip: form.homeZip.trim() || emp.homeZip,
+        allowedShopDays: Number(form.shopDaysAllowed) || emp.allowedShopDays,
       });
       onSave(updated);
       toast.success("Employee updated");
@@ -119,6 +120,10 @@ function EditEmployeeDialog({
               <Label className="text-xs">Bill Rate ($/day)</Label>
               <Input type="number" value={form.billRate} onChange={e => setField("billRate", e.target.value)} />
             </div>
+          </div>
+          <div>
+            <Label className="text-xs">Allowed Shop Days / Year</Label>
+            <Input type="number" value={form.shopDaysAllowed} onChange={e => setField("shopDaysAllowed", e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -218,6 +223,7 @@ export function EmployeesPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ApiEmployee | null>(null);
+  const [showHourly, setShowHourly] = useState(false);
 
   useEffect(() => {
     getEmployees()
@@ -247,11 +253,27 @@ export function EmployeesPage() {
             {active.length} active technicians · Multicorp Fire Protection Services
           </p>
         </div>
-        {isManager && (
-          <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setAddOpen(true)}>
-            <Plus className="size-3.5" /> Add Employee
-          </Button>
-        )}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {isManager && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground border rounded-lg px-3 py-1.5 bg-muted/30">
+              <span className={!showHourly ? "font-bold text-foreground" : ""}>Salary</span>
+              <button
+                role="switch"
+                aria-checked={showHourly}
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none ${showHourly ? "bg-primary" : "bg-muted-foreground/30"}`}
+                onClick={() => setShowHourly(v => !v)}
+              >
+                <span className={`inline-block size-3.5 rounded-full bg-white shadow-sm transition-transform ${showHourly ? "translate-x-4" : "translate-x-0.5"}`} />
+              </button>
+              <span className={showHourly ? "font-bold text-foreground" : ""}>Hourly</span>
+            </div>
+          )}
+          {isManager && (
+            <Button size="sm" className="gap-1.5" onClick={() => setAddOpen(true)}>
+              <Plus className="size-3.5" /> Add Employee
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Summary Stats */}
@@ -279,11 +301,16 @@ export function EmployeesPage() {
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Salary</span>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    {showHourly ? "Avg Hourly Rate" : "Total Salary"}
+                  </span>
                   <DollarSign className="size-4 text-emerald-600" />
                 </div>
                 <div className="text-xl font-extrabold">
-                  ${(active.reduce((s, e) => s + e.salary, 0) / 1000).toFixed(0)}K
+                  {showHourly
+                    ? `$${active.length > 0 ? (active.reduce((s, e) => s + e.salary, 0) / active.length / 2080).toFixed(2) : "—"}/hr`
+                    : `$${(active.reduce((s, e) => s + e.salary, 0) / 1000).toFixed(0)}K`
+                  }
                 </div>
               </CardContent>
             </Card>
@@ -359,7 +386,7 @@ export function EmployeesPage() {
                     )}
                   </div>
 
-                  {/* Revenue & Salary — managers only */}
+                  {/* Revenue & Pay — managers only */}
                   {isManager && (
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2.5">
@@ -371,8 +398,17 @@ export function EmployeesPage() {
                         <div className="text-sm font-extrabold text-blue-700 dark:text-blue-400">{emp.shopDaysUsedYtd}/{emp.allowedShopDays}</div>
                       </div>
                       <div className="bg-muted rounded-lg p-2.5">
-                        <div className="text-[10px] text-muted-foreground font-medium">Salary</div>
-                        <div className="text-sm font-extrabold">${(emp.salary / 1000).toFixed(0)}K</div>
+                        {showHourly ? (
+                          <>
+                            <div className="text-[10px] text-muted-foreground font-medium">Hourly</div>
+                            <div className="text-sm font-extrabold">${toHourly(emp.salary)}/hr</div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="text-[10px] text-muted-foreground font-medium">Salary</div>
+                            <div className="text-sm font-extrabold">${(emp.salary / 1000).toFixed(0)}K</div>
+                          </>
+                        )}
                       </div>
                     </div>
                   )}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   CalendarDays,
+  ChevronDown,
   Clock,
   LogIn,
   LogOut,
@@ -9,8 +10,14 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
-import { employees } from "@/lib/mockData";
 import {
   computeHoursWorked,
   getMyClockHistory,
@@ -43,10 +50,7 @@ function pairDuration(entries: ClockEntry[]): string {
       lastIn = null;
     }
   }
-  // If still clocked in, show elapsed up to now
-  if (lastIn) {
-    totalMs += Date.now() - new Date(lastIn.timestamp).getTime();
-  }
+  if (lastIn) totalMs += Date.now() - new Date(lastIn.timestamp).getTime();
   return fmtDuration(totalMs);
 }
 
@@ -56,19 +60,44 @@ function isoDateRange(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+// ─── Weekly grouping ───────────────────────────────────────────────────────
+
+function getMondayKey(dateStr: string): string {
+  const d = new Date(dateStr + "T00:00:00");
+  const day = d.getDay();
+  const daysToMon = day === 0 ? -6 : 1 - day;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() + daysToMon);
+  return monday.toISOString().slice(0, 10);
+}
+
+function getWeekLabel(mondayKey: string): string {
+  const monday = new Date(mondayKey + "T00:00:00");
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const year = monday.getFullYear();
+  const nowYear = new Date().getFullYear();
+  return year === nowYear
+    ? `${fmt(monday)} – ${fmt(sunday)}`
+    : `${fmt(monday)} – ${fmt(sunday)}, ${year}`;
+}
+
 // ─── Component ────────────────────────────────────────────────────────────
 
 export function ClockHistoryPage() {
   const { user } = useAuth();
   const userId   = user?.id ?? "";
-  const me       = employees.find(e => e.id === userId) ?? employees[0];
+  const userName = user?.name ?? "User";
 
   const [history, setHistory] = useState<ClockEntry[]>([]);
+  const [selectedWeek, setSelectedWeek] = useState<string>("all");
 
   useEffect(() => {
     seedClockHistoryIfNeeded();
-    setHistory(getMyClockHistory(me.id));
-  }, [me.id]);
+    setHistory(getMyClockHistory(userId));
+  }, [userId]);
 
   // ── Stats ──────────────────────────────────────────────────────────────
   const thisWeekCutoff  = isoDateRange(7);
@@ -79,16 +108,27 @@ export function ClockHistoryPage() {
 
   const weekHours  = computeHoursWorked(thisWeek);
   const monthHours = computeHoursWorked(thisMonth);
+  const weekDays   = new Set(thisWeek.map(e => e.timestamp.slice(0, 10))).size;
+  const monthDays  = new Set(thisMonth.map(e => e.timestamp.slice(0, 10))).size;
 
-  const weekDays  = new Set(thisWeek.map(e => e.timestamp.slice(0, 10))).size;
-  const monthDays = new Set(thisMonth.map(e => e.timestamp.slice(0, 10))).size;
+  // ── Build week list ────────────────────────────────────────────────────
+  const allWeekKeys = [...new Set(history.map(e => getMondayKey(e.timestamp.slice(0, 10))))].sort((a, b) => b.localeCompare(a));
 
-  const grouped = groupByDate(history);
+  // ── Filter by selected week ────────────────────────────────────────────
+  const filteredHistory = selectedWeek === "all"
+    ? history
+    : history.filter(e => getMondayKey(e.timestamp.slice(0, 10)) === selectedWeek);
 
-  // Determine current clock state from most-recent entry today
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const grouped = groupByDate(filteredHistory);
+
+  // Current clock state
+  const todayKey    = new Date().toISOString().slice(0, 10);
   const todayEntries = history.filter(e => e.timestamp.slice(0, 10) === todayKey);
   const isClockedIn  = todayEntries.length > 0 && todayEntries[todayEntries.length - 1].type === "in";
+
+  // Hours for selected week filter
+  const filteredHours = computeHoursWorked(filteredHistory);
+  const filteredDays  = new Set(filteredHistory.map(e => e.timestamp.slice(0, 10))).size;
 
   return (
     <div className="space-y-6">
@@ -99,7 +139,7 @@ export function ClockHistoryPage() {
             <Clock className="size-6 text-primary shrink-0" /> Clock History
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            {me.name} — your personal clock-in/out record
+            {userName} — your personal clock-in/out record
           </p>
         </div>
         <Badge
@@ -150,13 +190,60 @@ export function ClockHistoryPage() {
         </Card>
       </div>
 
+      {/* Week Filter */}
+      {allWeekKeys.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold shrink-0">
+            <CalendarDays className="size-4 text-primary" />
+            <span>Filter by Week</span>
+          </div>
+          <Select value={selectedWeek} onValueChange={setSelectedWeek}>
+            <SelectTrigger className="w-full sm:w-64 h-9 text-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                <span className="font-medium">All Weeks</span>
+                <span className="ml-2 text-muted-foreground text-xs">({history.length} entries)</span>
+              </SelectItem>
+              {allWeekKeys.map(key => {
+                const weekEntries = history.filter(e => getMondayKey(e.timestamp.slice(0, 10)) === key);
+                const hrs = computeHoursWorked(weekEntries).toFixed(1);
+                const isCurrentWeek = key === getMondayKey(todayKey);
+                return (
+                  <SelectItem key={key} value={key}>
+                    <span className="font-medium">{getWeekLabel(key)}</span>
+                    {isCurrentWeek && <span className="ml-1 text-primary text-[10px]">Current</span>}
+                    <span className="ml-2 text-muted-foreground text-xs">{hrs} hrs</span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+
+          {selectedWeek !== "all" && (
+            <div className="flex items-center gap-3 text-sm text-muted-foreground bg-muted/40 rounded-lg px-3 py-1.5 shrink-0">
+              <Timer className="size-3.5 text-primary" />
+              <span>
+                <strong className="text-foreground">{filteredHours.toFixed(1)} hrs</strong> across{" "}
+                <strong className="text-foreground">{filteredDays}</strong> day{filteredDays !== 1 ? "s" : ""}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* History list */}
       {grouped.length === 0 ? (
         <Card>
           <CardContent className="py-16 text-center">
             <Clock className="size-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">No clock history on record yet.</p>
-            <p className="text-xs text-muted-foreground mt-1">Clock in from the My Work page to start tracking.</p>
+            <p className="text-sm text-muted-foreground">
+              {selectedWeek === "all" ? "No clock history on record yet." : "No entries for this week."}
+            </p>
+            {selectedWeek === "all" && (
+              <p className="text-xs text-muted-foreground mt-1">Clock in from the My Work page to start tracking.</p>
+            )}
           </CardContent>
         </Card>
       ) : (

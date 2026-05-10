@@ -48,30 +48,54 @@ import {
   type Message,
   type MessageRole,
 } from "@/lib/messaging";
-import { customers, employees } from "@/lib/mockData";
+import {
+  getEmployees,
+  getCustomers,
+  initials,
+  type ApiEmployee,
+  type ApiCustomer,
+} from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
 type Recipient = { id: string; name: string; role: MessageRole; subtitle: string };
 
-// ─── Recipient list ───────────────────────────────────────────────────────
+// ─── Role mapping ─────────────────────────────────────────────────────────
 
-function buildRecipients(userId: string, userRole: string): Recipient[] {
-  const toEmpRole = (emp: (typeof employees)[0]): MessageRole => {
-    if (emp.id === "4") return "manager";
-    if (emp.role.toLowerCase().includes("lead")) return "supervisor";
-    return "technician";
-  };
+function empToMsgRole(emp: ApiEmployee): MessageRole {
+  if (emp.role === "admin") return "manager";
+  if (emp.role === "suppression_lead") return "supervisor";
+  return "technician";
+}
 
+// ─── Recipient list builder ───────────────────────────────────────────────
+
+function buildRecipients(
+  userId: string,
+  userRole: string,
+  employees: ApiEmployee[],
+  customers: ApiCustomer[],
+): Recipient[] {
   const empList: Recipient[] = employees
-    .filter(e => e.id !== userId)
-    .map(e => ({ id: e.id, name: e.name, role: toEmpRole(e), subtitle: e.role }));
+    .filter(e => String(e.id) !== userId)
+    .map(e => ({
+      id: String(e.id),
+      name: e.name,
+      role: empToMsgRole(e),
+      subtitle: e.role.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
+    }));
 
   const custList: Recipient[] = customers
-    .filter(c => c.id !== userId)
-    .map(c => ({ id: c.id, name: c.name, role: "customer" as MessageRole, subtitle: `${c.type} · ${c.contact}` }));
+    .filter(c => String(c.id) !== userId)
+    .map(c => ({
+      id: String(c.id),
+      name: c.name,
+      role: "customer" as MessageRole,
+      subtitle: `${c.facilityType} · ${c.contactName}`,
+    }));
 
+  // Customers can only message manager and supervisor
   if (userRole === "customer") {
     return empList.filter(r => r.role === "manager" || r.role === "supervisor");
   }
@@ -130,6 +154,9 @@ export function MessagingPage() {
   const [selected, setSelected] = useState<Message | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
 
+  const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
+  const [apiCustomers, setApiCustomers] = useState<ApiCustomer[]>([]);
+
   // Compose state
   const [toId,        setToId]        = useState("");
   const [subject,     setSubject]      = useState("");
@@ -138,12 +165,16 @@ export function MessagingPage() {
   const [attachType,  setAttachType]   = useState<Attachment["type"]>("pdf");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const recipients = buildRecipients(userId, userRole);
-
   useEffect(() => {
     seedMessagesIfNeeded();
     setMessages(loadMessages());
+    Promise.all([getEmployees(), getCustomers()]).then(([emps, custs]) => {
+      setApiEmployees(emps);
+      setApiCustomers(custs);
+    });
   }, []);
+
+  const recipients = buildRecipients(userId, userRole, apiEmployees, apiCustomers);
 
   function refresh() { setMessages(loadMessages()); }
 
@@ -152,8 +183,6 @@ export function MessagingPage() {
   const unread = inbox.filter(m => !m.readByRecipient).length;
 
   // ── Delete permission ─────────────────────────────────────────────────
-  // Managers & supervisors: can delete any message they are a party to.
-  // Technicians & customers: can only delete messages THEY sent.
   function canDelete(msg: Message): boolean {
     if (userRole === "manager" || userRole === "supervisor") return true;
     return msg.fromId === userId;
@@ -197,9 +226,8 @@ export function MessagingPage() {
 
   const displayList = tab === "inbox" ? inbox : sent;
 
-  // Mobile layout: switch between list view and detail view
-  const showList   = !selected;      // on mobile: hide list when detail is open
-  const showDetail = !!selected;     // on mobile: hide detail when nothing selected
+  const showList   = !selected;
+  const showDetail = !!selected;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -221,7 +249,7 @@ export function MessagingPage() {
       {/* ── Two-panel layout ── */}
       <div className="grid gap-4 lg:grid-cols-5">
 
-        {/* List panel — full width on mobile, hidden when detail open on mobile */}
+        {/* List panel */}
         <div className={`lg:col-span-2 space-y-3 ${showDetail ? "hidden lg:block" : "block"}`}>
           <div className="flex items-center gap-3">
             <Tabs value={tab} onValueChange={v => { setTab(v as "inbox" | "sent"); setSelected(null); }}>
@@ -279,13 +307,18 @@ export function MessagingPage() {
                             </span>
                             <span className="text-[10px] text-muted-foreground shrink-0">{timeAgo(msg.timestamp)}</span>
                           </div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${roleBadgeColor(counterRole)}`}>
+                              {roleLabel(counterRole)}
+                            </span>
+                          </div>
                           <p className={`text-xs truncate mt-0.5 ${isUnread ? "font-semibold" : "text-muted-foreground"}`}>
                             {msg.subject}
                           </p>
-                          <div className="flex items-center gap-2 mt-1">
-                            <Badge variant="secondary" className={`text-[9px] px-1.5 ${roleBadgeColor(counterRole)}`}>
-                              {roleLabel(counterRole)}
-                            </Badge>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            {tab === "sent" && (
+                              <span className="text-[9px] px-1 py-0.5 rounded bg-muted text-muted-foreground">Sent</span>
+                            )}
                             {msg.attachments.length > 0 && (
                               <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
                                 <Paperclip className="size-2.5" />{msg.attachments.length}
@@ -294,10 +327,9 @@ export function MessagingPage() {
                             {isUnread && <div className="size-2 rounded-full bg-primary ml-auto" />}
                           </div>
                         </div>
-                        {/* Only show delete if user has permission */}
                         {deletable && (
                           <button
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0 mt-1 p-1 rounded"
+                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-1 rounded shrink-0"
                             title="Delete"
                             onClick={e => { e.stopPropagation(); handleDelete(msg); }}
                           >
@@ -313,18 +345,17 @@ export function MessagingPage() {
           </Card>
         </div>
 
-        {/* Detail panel — full width on mobile when open, hidden when closed */}
+        {/* Detail panel */}
         <div className={`lg:col-span-3 ${showDetail ? "block" : "hidden lg:flex lg:items-start"}`}>
           {selected ? (
             <div className="w-full space-y-3">
-              {/* Mobile back button */}
               <Button
                 variant="ghost"
                 size="sm"
                 className="lg:hidden gap-1.5 text-xs -ml-1"
                 onClick={() => setSelected(null)}
               >
-                <ArrowLeft className="size-3.5" /> Back to {tab === "inbox" ? "inbox" : "sent"}
+                <ArrowLeft className="size-3.5" /> Back to messages
               </Button>
 
               <Card>
@@ -332,24 +363,21 @@ export function MessagingPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <CardTitle className="text-base leading-snug break-words">{selected.subject}</CardTitle>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2">
-                        <Badge variant="secondary" className={`text-[9px] ${roleBadgeColor(selected.fromRole)}`}>
+                      <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                        <p className="text-xs text-muted-foreground">
+                          From <strong>{selected.fromName}</strong>
+                        </p>
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${roleBadgeColor(selected.fromRole)}`}>
                           {roleLabel(selected.fromRole)}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">
-                          <strong>{selected.fromName}</strong>
-                          <span className="mx-1">→</span>
-                          <strong>{selected.toName}</strong>
                         </span>
-                        <span className="text-[11px] text-muted-foreground">{timeAgo(selected.timestamp)}</span>
+                        <span className="text-[10px] text-muted-foreground">· {timeAgo(selected.timestamp)}</span>
                       </div>
                     </div>
                     <div className="flex gap-1 shrink-0">
                       <Button
-                        variant="ghost" size="sm"
-                        className="h-8 gap-1.5 text-xs"
+                        variant="ghost" size="sm" className="h-8 gap-1.5 text-xs"
                         onClick={() => {
-                          setToId(tab === "inbox" ? selected.fromId : selected.toId);
+                          setToId(selected.fromId);
                           setSubject(`Re: ${selected.subject.startsWith("Re: ") ? selected.subject.slice(4) : selected.subject}`);
                           setBody(""); setComposeOpen(true);
                         }}
@@ -357,12 +385,10 @@ export function MessagingPage() {
                         <Reply className="size-3.5" />
                         <span className="hidden sm:inline">Reply</span>
                       </Button>
-                      {/* Delete in detail only if permitted */}
                       {canDelete(selected) && (
                         <Button
                           variant="ghost" size="sm"
                           className="h-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                          title="Delete message"
                           onClick={() => handleDelete(selected)}
                         >
                           <Trash2 className="size-3.5" />
@@ -371,40 +397,31 @@ export function MessagingPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="p-4 sm:p-5">
+                <CardContent className="p-4 sm:p-5 space-y-4">
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">{selected.body}</p>
                   {selected.attachments.length > 0 && (
-                    <div className="mt-5 border-t pt-4">
-                      <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">
-                        Attachments ({selected.attachments.length})
-                      </p>
-                      <div className="space-y-2">
-                        {selected.attachments.map((att, i) => (
-                          <div key={i} className="flex items-center gap-2.5 p-2.5 rounded-lg border bg-muted/30">
-                            <AttachIcon type={att.type} />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-medium truncate">{att.name}</p>
-                              <p className="text-[10px] text-muted-foreground">{att.size}</p>
-                            </div>
-                            <Button variant="outline" size="sm" className="text-[10px] h-7 gap-1 shrink-0">
-                              <FileText className="size-3" /> Download
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
+                    <div className="border-t pt-4 space-y-2">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase">Attachments ({selected.attachments.length})</p>
+                      {selected.attachments.map((att, i) => (
+                        <div key={i} className="flex items-center gap-2 p-2.5 rounded-lg border bg-muted/30">
+                          <AttachIcon type={att.type} />
+                          <span className="text-xs flex-1 truncate">{att.name}</span>
+                          <span className="text-[10px] text-muted-foreground shrink-0">{att.size}</span>
+                          <Button variant="outline" size="sm" className="text-[10px] h-6 px-2 gap-1 shrink-0">
+                            <FileText className="size-3" /> View
+                          </Button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </CardContent>
               </Card>
             </div>
           ) : (
-            <Card className="hidden lg:flex w-full h-64 items-center justify-center">
+            <Card className="hidden lg:flex w-full h-48 items-center justify-center">
               <div className="text-center">
-                <Mail className="size-10 text-muted-foreground mx-auto mb-3" />
+                <Mail className="size-8 text-muted-foreground mx-auto mb-2" />
                 <p className="text-sm text-muted-foreground">Select a message to read it</p>
-                <Button variant="link" size="sm" className="mt-1 text-xs" onClick={() => setComposeOpen(true)}>
-                  Or compose a new message →
-                </Button>
               </div>
             </Card>
           )}
@@ -412,54 +429,49 @@ export function MessagingPage() {
       </div>
 
       {/* ── Compose Dialog ── */}
-      <Dialog open={composeOpen} onOpenChange={open => { if (!open) closeCompose(); else setComposeOpen(true); }}>
-        <DialogContent className="w-full max-w-lg mx-auto">
+      <Dialog open={composeOpen} onOpenChange={open => { if (!open) closeCompose(); }}>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Send className="size-5 text-primary" /> New Message
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div>
               <Label className="text-xs">To</Label>
               <Select value={toId} onValueChange={setToId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select recipient..." />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="Select recipient…" /></SelectTrigger>
                 <SelectContent>
                   {recipients.map(r => (
                     <SelectItem key={r.id} value={r.id}>
-                      <span className={`text-[9px] px-1 py-0.5 rounded font-medium mr-1.5 ${roleBadgeColor(r.role)}`}>
-                        {roleLabel(r.role)}
-                      </span>
-                      {r.name}
-                      <span className="text-muted-foreground text-xs ml-1">· {r.subtitle}</span>
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${roleBadgeColor(r.role)}`}>
+                          {roleLabel(r.role)}
+                        </span>
+                        <span>{r.name}</span>
+                        <span className="text-muted-foreground text-xs">· {r.subtitle}</span>
+                      </div>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {userRole === "customer" && (
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  You can message the Manager or Supervisor directly.
+                </p>
+              )}
             </div>
-
             <div>
               <Label className="text-xs">Subject</Label>
-              <Input placeholder="Message subject..." value={subject} onChange={e => setSubject(e.target.value)} />
+              <Input placeholder="Message subject…" value={subject} onChange={e => setSubject(e.target.value)} />
             </div>
-
             <div>
               <Label className="text-xs">Message</Label>
-              <Textarea
-                placeholder="Write your message..."
-                rows={5}
-                className="resize-none"
-                value={body}
-                onChange={e => setBody(e.target.value)}
-              />
+              <Textarea placeholder="Write your message…" rows={4} value={body} onChange={e => setBody(e.target.value)} />
             </div>
-
-            {/* Attachments */}
             <div>
-              <Label className="text-xs">Attachments</Label>
-              <div className="flex flex-wrap gap-2 mt-1">
+              <Label className="text-xs">Attach</Label>
+              <div className="flex gap-2 mt-1">
                 <Select value={attachType} onValueChange={v => setAttachType(v as Attachment["type"])}>
                   <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -471,7 +483,6 @@ export function MessagingPage() {
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={addAttachment}>
                   <Paperclip className="size-3" /> Attach File
                 </Button>
-                <input ref={fileInputRef} type="file" className="hidden" multiple accept="image/*,.pdf,.doc,.docx" />
               </div>
               {attachments.length > 0 && (
                 <div className="mt-2 space-y-1.5">
@@ -479,9 +490,8 @@ export function MessagingPage() {
                     <div key={i} className="flex items-center gap-2 p-2 rounded bg-muted/50">
                       <AttachIcon type={att.type} />
                       <span className="text-xs flex-1 truncate">{att.name}</span>
-                      <span className="text-[10px] text-muted-foreground shrink-0">{att.size}</span>
-                      <button onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}
-                        className="text-muted-foreground hover:text-destructive ml-1">
+                      <span className="text-[10px] text-muted-foreground">{att.size}</span>
+                      <button onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive">
                         <X className="size-3.5" />
                       </button>
                     </div>
@@ -489,14 +499,9 @@ export function MessagingPage() {
                 </div>
               )}
             </div>
-
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={closeCompose}>Cancel</Button>
-              <Button
-                className="gap-1.5"
-                disabled={!toId || !subject.trim() || !body.trim()}
-                onClick={handleSend}
-              >
+              <Button className="gap-1.5" disabled={!toId || !subject.trim() || !body.trim()} onClick={handleSend}>
                 <Send className="size-3.5" /> Send Message
               </Button>
             </div>

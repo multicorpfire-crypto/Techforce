@@ -23,6 +23,7 @@ import {
   PricingPage,
   ProfilePage,
   ReportsPage,
+  RecurringJobsPage,
   SchedulePage,
   SettingsPage,
   ShopDayCalculatorPage,
@@ -89,7 +90,8 @@ function App() {
               <Route path="/estimates" element={<ManagerOnly><EstimatesPage /></ManagerOnly>} />
               <Route path="/jobs"      element={<JobsPage />} />
               <Route path="/jobs/:id"  element={<JobDetailPage />} />
-              <Route path="/open-jobs" element={<OpenJobsPage />} />
+              <Route path="/open-jobs"       element={<OpenJobsPage />} />
+              <Route path="/recurring-jobs" element={<RecurringJobsPage />} />
 
               {/* Management — financial pages restricted from supervisors */}
               <Route path="/employees"        element={<EmployeesPage />} />

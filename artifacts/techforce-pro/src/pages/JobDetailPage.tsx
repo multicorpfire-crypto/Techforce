@@ -15,9 +15,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { allCustomerJobs, todayJobs, previousYearJobs, employees, customers, serviceCategoryColors } from "@/lib/mockData";
+import { allCustomerJobs, todayJobs, previousYearJobs, customers, serviceCategoryColors } from "@/lib/mockData";
 import type { JobDocument, PreviousYearJob } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
+import { getEmployees, initials as apiInitials, roleLabel as apiRoleLabel, type ApiEmployee } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -277,6 +278,11 @@ function EditJobDialog({ open, job, onClose, onSave }: {
     notes: job.notes ?? "",
     revenue: job.revenue ?? 0,
   });
+  const [apiEmps, setApiEmps] = useState<ApiEmployee[]>([]);
+
+  useEffect(() => {
+    getEmployees().then(setApiEmps).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -294,7 +300,7 @@ function EditJobDialog({ open, job, onClose, onSave }: {
   }, [open, job.type, job.scheduledDate, job.scheduledTime, job.techName, job.techId, job.priority, job.notes, job.revenue]);
 
   function handleTechChange(techId: string) {
-    const tech = employees.find(e => e.id === techId);
+    const tech = apiEmps.find(e => String(e.id) === techId);
     setForm(f => ({ ...f, techId, techName: tech?.name ?? f.techName }));
   }
 
@@ -349,8 +355,8 @@ function EditJobDialog({ open, job, onClose, onSave }: {
                 <SelectValue placeholder="Select technician"/>
               </SelectTrigger>
               <SelectContent>
-                {employees.map(e => (
-                  <SelectItem key={e.id} value={e.id}>{e.name} — {e.role}</SelectItem>
+                {apiEmps.map(e => (
+                  <SelectItem key={e.id} value={String(e.id)}>{e.name} — {apiRoleLabel(e.role)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -600,7 +606,7 @@ export function JobDetailPage() {
   // Apply manager edits on top of base job data
   const effectiveJob = { ...job, ...jobEdits };
 
-  const tech     = employees.find(e => e.id === effectiveJob.techId);
+  const tech     = null as null; // tech info available via effectiveJob.techName
   const customer = customers.find(c => c.id === job.customerId);
   const location = customer?.locations.find(l => l.id === job.locationId);
   const catColor = serviceCategoryColors[job.serviceCategory] || serviceCategoryColors["mixed"];
@@ -794,11 +800,10 @@ export function JobDetailPage() {
               <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Assigned To</div>
               <div className="flex items-center gap-3">
                 <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
-                  {tech?.avatar ?? effectiveJob.techName.split(" ").map((w:string)=>w[0]).join("")}
+                  {effectiveJob.techName.split(" ").map((w:string)=>w[0]).join("")}
                 </div>
                 <div>
                   <div className="text-sm font-semibold">{effectiveJob.techName}</div>
-                  {tech && <div className="text-xs text-muted-foreground">{tech.role}</div>}
                 </div>
               </div>
             </CardContent>
