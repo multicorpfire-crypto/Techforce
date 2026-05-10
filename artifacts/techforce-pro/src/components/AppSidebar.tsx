@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Moon,
   Navigation,
+  RotateCcw,
   Settings,
   Shield,
   Sun,
@@ -56,12 +57,13 @@ import {
 // ─── Nav definitions ──────────────────────────────────────────────────────
 
 const managerMainNav = [
-  { href: "/dashboard",  label: "Dashboard",           icon: LayoutDashboard },
-  { href: "/schedule",   label: "Schedule",             icon: CalendarDays },
-  { href: "/calendar",   label: "Job Calendar",         icon: CalendarDays },
-  { href: "/estimates",  label: "Estimates & Quotes",   icon: FileCheck },
-  { href: "/jobs",       label: "Jobs",                 icon: Briefcase },
-  { href: "/open-jobs",  label: "Open Jobs & AI",       icon: Zap },
+  { href: "/dashboard",       label: "Dashboard",           icon: LayoutDashboard },
+  { href: "/schedule",        label: "Schedule",             icon: CalendarDays },
+  { href: "/calendar",        label: "Job Calendar",         icon: CalendarDays },
+  { href: "/recurring-jobs",  label: "Recurring Jobs",       icon: RotateCcw },
+  { href: "/estimates",       label: "Estimates & Quotes",   icon: FileCheck },
+  { href: "/jobs",            label: "Jobs",                 icon: Briefcase },
+  { href: "/open-jobs",       label: "Open Jobs & AI",       icon: Zap },
 ];
 
 const managerManageNav = [

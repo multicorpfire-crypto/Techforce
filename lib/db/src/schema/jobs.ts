@@ -31,7 +31,23 @@ export const openJobsTable = pgTable("open_jobs", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const recurringSchedulesTable = pgTable("recurring_schedules", {
+  id:             serial("id").primaryKey(),
+  customerId:     integer("customer_id").notNull(),
+  employeeId:     integer("employee_id"),
+  serviceType:    text("service_type").notNull(),
+  intervalType:   text("interval_type").notNull().default("1year"),
+  customDays:     integer("custom_days"),
+  startDate:      date("start_date").notNull(),
+  nextOccurrence: date("next_occurrence").notNull(),
+  status:         text("status").notNull().default("active"),
+  revenue:        decimal("revenue", { precision: 10, scale: 2 }).notNull().default("0"),
+  notes:          text("notes"),
+  createdAt:      timestamp("created_at").notNull().defaultNow(),
+});
+
 export const insertJobSchema = createInsertSchema(jobsTable).omit({ id: true, createdAt: true });
 export type InsertJob = z.infer<typeof insertJobSchema>;
 export type Job = typeof jobsTable.$inferSelect;
 export type OpenJob = typeof openJobsTable.$inferSelect;
+export type RecurringSchedule = typeof recurringSchedulesTable.$inferSelect;

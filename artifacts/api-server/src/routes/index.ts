@@ -8,6 +8,7 @@ import schedulesRouter from "./schedules";
 import timeOffRouter from "./timeoff";
 import invoicesRouter from "./invoices";
 import dashboardRouter from "./dashboard";
+import recurringSchedulesRouter from "./recurring-schedules";
 
 const router: IRouter = Router();
 
@@ -21,5 +22,6 @@ router.use(jobsRouter);
 router.use(schedulesRouter);
 router.use(timeOffRouter);
 router.use(invoicesRouter);
+router.use(recurringSchedulesRouter);
 
 export default router;

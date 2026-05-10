@@ -980,6 +980,156 @@ export const ConvertEstimateToJobResponse = zod.object({
 });
 
 /**
+ * @summary List all recurring job schedules
+ */
+export const ListRecurringSchedulesResponseItem = zod.object({
+  id: zod.number(),
+  customerId: zod.number(),
+  customerName: zod.string(),
+  employeeId: zod.number().nullish(),
+  employeeName: zod.string().nullish(),
+  serviceType: zod.string(),
+  intervalType: zod.enum(["6months", "1year", "custom"]),
+  customDays: zod.number().nullish(),
+  startDate: zod.string(),
+  nextOccurrence: zod.string(),
+  status: zod.enum(["active", "paused"]),
+  revenue: zod.number(),
+  notes: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+export const ListRecurringSchedulesResponse = zod.array(
+  ListRecurringSchedulesResponseItem,
+);
+
+/**
+ * @summary Create a recurring job schedule
+ */
+export const CreateRecurringScheduleBody = zod.object({
+  customerId: zod.number(),
+  employeeId: zod.number().nullish(),
+  serviceType: zod.string(),
+  intervalType: zod.enum(["6months", "1year", "custom"]),
+  customDays: zod.number().nullish(),
+  startDate: zod.string(),
+  revenue: zod.number().optional(),
+  notes: zod.string().nullish(),
+});
+
+/**
+ * @summary Get recurring schedule by ID
+ */
+export const GetRecurringScheduleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetRecurringScheduleResponse = zod.object({
+  id: zod.number(),
+  customerId: zod.number(),
+  customerName: zod.string(),
+  employeeId: zod.number().nullish(),
+  employeeName: zod.string().nullish(),
+  serviceType: zod.string(),
+  intervalType: zod.enum(["6months", "1year", "custom"]),
+  customDays: zod.number().nullish(),
+  startDate: zod.string(),
+  nextOccurrence: zod.string(),
+  status: zod.enum(["active", "paused"]),
+  revenue: zod.number(),
+  notes: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Update recurring schedule
+ */
+export const UpdateRecurringScheduleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateRecurringScheduleBody = zod.object({
+  employeeId: zod.number().nullish(),
+  serviceType: zod.string().optional(),
+  intervalType: zod.string().optional(),
+  customDays: zod.number().nullish(),
+  nextOccurrence: zod.string().optional(),
+  revenue: zod.number().optional(),
+  notes: zod.string().nullish(),
+});
+
+export const UpdateRecurringScheduleResponse = zod.object({
+  id: zod.number(),
+  customerId: zod.number(),
+  customerName: zod.string(),
+  employeeId: zod.number().nullish(),
+  employeeName: zod.string().nullish(),
+  serviceType: zod.string(),
+  intervalType: zod.enum(["6months", "1year", "custom"]),
+  customDays: zod.number().nullish(),
+  startDate: zod.string(),
+  nextOccurrence: zod.string(),
+  status: zod.enum(["active", "paused"]),
+  revenue: zod.number(),
+  notes: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Delete recurring schedule
+ */
+export const DeleteRecurringScheduleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Pause a recurring schedule
+ */
+export const PauseRecurringScheduleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PauseRecurringScheduleResponse = zod.object({
+  id: zod.number(),
+  customerId: zod.number(),
+  customerName: zod.string(),
+  employeeId: zod.number().nullish(),
+  employeeName: zod.string().nullish(),
+  serviceType: zod.string(),
+  intervalType: zod.enum(["6months", "1year", "custom"]),
+  customDays: zod.number().nullish(),
+  startDate: zod.string(),
+  nextOccurrence: zod.string(),
+  status: zod.enum(["active", "paused"]),
+  revenue: zod.number(),
+  notes: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Resume a paused recurring schedule
+ */
+export const ResumeRecurringScheduleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ResumeRecurringScheduleResponse = zod.object({
+  id: zod.number(),
+  customerId: zod.number(),
+  customerName: zod.string(),
+  employeeId: zod.number().nullish(),
+  employeeName: zod.string().nullish(),
+  serviceType: zod.string(),
+  intervalType: zod.enum(["6months", "1year", "custom"]),
+  customDays: zod.number().nullish(),
+  startDate: zod.string(),
+  nextOccurrence: zod.string(),
+  status: zod.enum(["active", "paused"]),
+  revenue: zod.number(),
+  notes: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+
+/**
  * @summary List all invoices
  */
 export const ListInvoicesQueryParams = zod.object({

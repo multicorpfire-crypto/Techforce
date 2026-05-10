@@ -1,230 +1,469 @@
 import { useEffect, useState } from "react";
 import {
-  ArrowUpDown,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  MapPin,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Star,
-  StarOff,
-  X,
+  CalendarDays, CheckCircle2, ChevronRight, Clock, Edit3,
+  Pause, Play, Plus, RefreshCw, RotateCcw, Search, Trash2,
+  User, X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  getJobs,
-  getCustomers,
+  getRecurringSchedules, createRecurringSchedule, updateRecurringSchedule,
+  deleteRecurringSchedule, pauseRecurringSchedule, resumeRecurringSchedule,
+  getCustomers, getEmployees,
   serviceTypeLabel,
-  type ApiJob,
-  type ApiCustomer,
+  type ApiRecurringSchedule, type ApiCustomer, type ApiEmployee,
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-type SortKey = "customer" | "location" | "dueMonth" | "zip" | "serviceType";
+const SERVICE_TYPES = [
+  "Hood Suppression Inspection",
+  "Hood Suppression Service",
+  "Extinguisher Annual",
+  "Sprinkler Annual Test",
+  "Exit Light Inspection",
+  "Full Fire Safety Inspection",
+  "Standpipe Test",
+  "Fire Alarm Inspection",
+  "Kitchen Hood Cleaning",
+  "Emergency Service",
+];
 
-interface RecurringEntry {
-  job: ApiJob;
-  customer: ApiCustomer | undefined;
-  dueMonth: string; // "YYYY-MM"
-  zip: string;
-}
-
-// ─── Recurring IDs localStorage ───────────────────────────────────────────────
-
-const RECURRING_KEY = "tfpro_recurring_ids";
-
-function loadRecurringIds(): Set<number> {
-  try {
-    const arr = JSON.parse(localStorage.getItem(RECURRING_KEY) ?? "[]") as number[];
-    return new Set(arr);
-  } catch { return new Set(); }
-}
-
-function saveRecurringIds(ids: Set<number>) {
-  localStorage.setItem(RECURRING_KEY, JSON.stringify([...ids]));
-}
+const INTERVAL_OPTIONS = [
+  { value: "6months", label: "Every 6 Months" },
+  { value: "1year",   label: "Yearly (Every 12 Months)" },
+  { value: "custom",  label: "Custom Interval" },
+];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function fmtDate(s: string) {
+  return new Date(s + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
 
-function getDueMonth(job: ApiJob): string {
-  if (job.scheduledDate) {
-    const d = new Date(job.scheduledDate);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+function fmtCurrency(n: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+}
+
+function intervalLabel(s: ApiRecurringSchedule) {
+  if (s.intervalType === "6months") return "Every 6 months";
+  if (s.intervalType === "1year")   return "Yearly";
+  if (s.intervalType === "custom" && s.customDays) return `Every ${s.customDays} days`;
+  return s.intervalType;
+}
+
+function daysUntil(dateStr: string): number {
+  const next = new Date(dateStr + "T12:00:00");
+  const now  = new Date();
+  return Math.ceil((next.getTime() - now.getTime()) / 86400000);
+}
+
+function urgencyColor(days: number) {
+  if (days <= 7)  return "text-red-600 bg-red-50 dark:bg-red-950/30";
+  if (days <= 30) return "text-amber-600 bg-amber-50 dark:bg-amber-950/30";
+  return "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30";
+}
+
+// ─── Schedule Form Dialog ─────────────────────────────────────────────────────
+
+interface ScheduleForm {
+  customerId:   string;
+  employeeId:   string;
+  serviceType:  string;
+  intervalType: string;
+  customDays:   string;
+  startDate:    string;
+  revenue:      string;
+  notes:        string;
+}
+
+function ScheduleFormDialog({
+  open, onClose, onSaved, edit,
+  customers, employees,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: (s: ApiRecurringSchedule) => void;
+  edit?: ApiRecurringSchedule;
+  customers: ApiCustomer[];
+  employees: ApiEmployee[];
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  const blank: ScheduleForm = {
+    customerId: "", employeeId: "", serviceType: "",
+    intervalType: "1year", customDays: "90",
+    startDate: today, revenue: "0", notes: "",
+  };
+
+  const [form, setForm] = useState<ScheduleForm>(blank);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      if (edit) {
+        setForm({
+          customerId:   String(edit.customerId),
+          employeeId:   edit.employeeId ? String(edit.employeeId) : "",
+          serviceType:  edit.serviceType,
+          intervalType: edit.intervalType,
+          customDays:   String(edit.customDays ?? 90),
+          startDate:    edit.startDate,
+          revenue:      String(edit.revenue),
+          notes:        edit.notes ?? "",
+        });
+      } else {
+        setForm(blank);
+      }
+    }
+  }, [open]);
+
+  function upd<K extends keyof ScheduleForm>(k: K, v: ScheduleForm[K]) {
+    setForm(prev => ({ ...prev, [k]: v }));
   }
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  async function handleSave() {
+    if (!form.customerId || !form.serviceType || !form.startDate) {
+      toast.error("Customer, service type, and start date are required");
+      return;
+    }
+    if (form.intervalType === "custom" && (!form.customDays || Number(form.customDays) < 1)) {
+      toast.error("Enter a valid number of days for the custom interval");
+      return;
+    }
+    setSaving(true);
+    try {
+      const body: Record<string, unknown> = {
+        customerId:   Number(form.customerId),
+        employeeId:   form.employeeId ? Number(form.employeeId) : null,
+        serviceType:  form.serviceType,
+        intervalType: form.intervalType,
+        customDays:   form.intervalType === "custom" ? Number(form.customDays) : null,
+        startDate:    form.startDate,
+        revenue:      Number(form.revenue) || 0,
+        notes:        form.notes || null,
+      };
+      let result: ApiRecurringSchedule;
+      if (edit) {
+        result = await updateRecurringSchedule(edit.id, body);
+        toast.success("Schedule updated");
+      } else {
+        result = await createRecurringSchedule(body);
+        toast.success("Recurring schedule created");
+      }
+      onSaved(result);
+      onClose();
+    } catch {
+      toast.error(edit ? "Failed to update schedule" : "Failed to create schedule");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <RotateCcw className="size-4 text-primary"/>
+            {edit ? "Edit Recurring Schedule" : "New Recurring Schedule"}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs font-semibold">Customer *</Label>
+              <Select value={form.customerId} onValueChange={v => upd("customerId", v)}>
+                <SelectTrigger className="text-sm"><SelectValue placeholder="Select customer…"/></SelectTrigger>
+                <SelectContent>
+                  {customers.map(c => (
+                    <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs font-semibold">Service Type *</Label>
+              <Select value={form.serviceType} onValueChange={v => upd("serviceType", v)}>
+                <SelectTrigger className="text-sm"><SelectValue placeholder="Select service…"/></SelectTrigger>
+                <SelectContent>
+                  {SERVICE_TYPES.map(s => (
+                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Assigned Tech</Label>
+              <Select value={form.employeeId} onValueChange={v => upd("employeeId", v)}>
+                <SelectTrigger className="text-sm"><SelectValue placeholder="Unassigned"/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Unassigned</SelectItem>
+                  {employees.map(e => (
+                    <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Revenue ($)</Label>
+              <Input
+                type="number" min="0" value={form.revenue}
+                onChange={e => upd("revenue", e.target.value)}
+                className="text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-lg border p-3 bg-muted/20">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Recurrence Schedule</p>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Start Date *</Label>
+              <Input
+                type="date" value={form.startDate}
+                onChange={e => upd("startDate", e.target.value)}
+                className="text-sm"
+              />
+              <p className="text-[10px] text-muted-foreground">First job will be scheduled on this date. Subsequent jobs follow the interval below.</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Repeat Interval</Label>
+              <Select value={form.intervalType} onValueChange={v => upd("intervalType", v)}>
+                <SelectTrigger className="text-sm"><SelectValue/></SelectTrigger>
+                <SelectContent>
+                  {INTERVAL_OPTIONS.map(o => (
+                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {form.intervalType === "custom" && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Custom Interval (days)</Label>
+                <Input
+                  type="number" min="1" max="3650" value={form.customDays}
+                  onChange={e => upd("customDays", e.target.value)}
+                  className="text-sm"
+                  placeholder="e.g. 90 for every 3 months"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Notes</Label>
+            <Textarea
+              rows={2}
+              className="text-xs resize-none"
+              value={form.notes}
+              onChange={e => upd("notes", e.target.value)}
+              placeholder="Any special instructions or scope details…"
+            />
+          </div>
+        </div>
+
+        <div className="flex gap-2 pt-2 border-t">
+          <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+          <Button className="flex-1" disabled={saving} onClick={handleSave}>
+            {saving ? "Saving…" : edit ? "Save Changes" : "Create Schedule"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function fmtMonth(ym: string): string {
-  const [y, m] = ym.split("-");
-  return `${MONTHS[Number(m) - 1]} ${y}`;
+// ─── Schedule Card ────────────────────────────────────────────────────────────
+
+function ScheduleCard({
+  schedule, isManager,
+  onEdit, onDelete, onPause, onResume,
+}: {
+  schedule: ApiRecurringSchedule;
+  isManager: boolean;
+  onEdit: (s: ApiRecurringSchedule) => void;
+  onDelete: (id: number) => void;
+  onPause: (id: number) => void;
+  onResume: (id: number) => void;
+}) {
+  const days = daysUntil(schedule.nextOccurrence);
+  const urgency = urgencyColor(days);
+  const isPaused = schedule.status === "paused";
+
+  return (
+    <Card className={`transition-shadow hover:shadow-sm ${isPaused ? "opacity-60" : ""}`}>
+      <CardContent className="p-4">
+        <div className="flex items-start gap-3">
+          <div className={`rounded-lg p-2 shrink-0 ${isPaused ? "bg-muted" : "bg-primary/10"}`}>
+            <RotateCcw className={`size-4 ${isPaused ? "text-muted-foreground" : "text-primary"}`}/>
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div>
+                <p className="text-sm font-bold">{schedule.customerName}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{schedule.serviceType}</p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isPaused
+                  ? <Badge variant="secondary" className="text-[10px] bg-gray-100 text-gray-500 dark:bg-gray-800">Paused</Badge>
+                  : <Badge variant="secondary" className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Active</Badge>
+                }
+                {schedule.revenue > 0 && (
+                  <span className="text-xs font-semibold text-emerald-600">{fmtCurrency(schedule.revenue)}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <RefreshCw className="size-3 shrink-0"/>
+                <span>{intervalLabel(schedule)}</span>
+              </div>
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <CalendarDays className="size-3 shrink-0"/>
+                <span>Started {fmtDate(schedule.startDate)}</span>
+              </div>
+              {schedule.employeeName && (
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  <User className="size-3 shrink-0"/>
+                  <span>{schedule.employeeName}</span>
+                </div>
+              )}
+            </div>
+
+            {!isPaused && (
+              <div className={`mt-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${urgency}`}>
+                <Clock className="size-3"/>
+                Next: {fmtDate(schedule.nextOccurrence)}
+                {days >= 0
+                  ? <span className="opacity-70">({days === 0 ? "today" : `in ${days}d`})</span>
+                  : <span className="opacity-70">(overdue)</span>
+                }
+              </div>
+            )}
+
+            {schedule.notes && (
+              <p className="mt-2 text-[11px] text-muted-foreground italic truncate">{schedule.notes}</p>
+            )}
+          </div>
+
+          {isManager && (
+            <div className="flex flex-col gap-1 shrink-0">
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" title="Edit" onClick={() => onEdit(schedule)}>
+                <Edit3 className="size-3.5"/>
+              </Button>
+              {isPaused
+                ? <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-emerald-600" title="Resume" onClick={() => onResume(schedule.id)}>
+                    <Play className="size-3.5"/>
+                  </Button>
+                : <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-amber-600" title="Pause" onClick={() => onPause(schedule.id)}>
+                    <Pause className="size-3.5"/>
+                  </Button>
+              }
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive" title="Delete" onClick={() => onDelete(schedule.id)}>
+                <Trash2 className="size-3.5"/>
+              </Button>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
-function extractZip(address: string): string {
-  const match = address.match(/\b\d{5}\b/);
-  return match ? match[0] : "—";
-}
-
-function statusColor(status: string) {
-  if (status === "completed") return "bg-emerald-600";
-  if (status === "in_progress" || status === "in-progress") return "bg-blue-600";
-  if (status === "return" || status === "will_return") return "bg-orange-500";
-  if (status === "reschedule") return "bg-red-500";
-  if (status === "emergency") return "bg-red-700";
-  return "bg-muted-foreground";
-}
-
-function statusLabel(status: string) {
-  if (status === "completed") return "Completed";
-  if (status === "in_progress" || status === "in-progress") return "In Progress";
-  if (status === "return" || status === "will_return") return "Return Visit";
-  if (status === "reschedule") return "Needs Reschedule";
-  if (status === "emergency") return "Emergency";
-  return "Scheduled";
-}
-
-// ─── Component ────────────────────────────────────────────────────────────────
+// ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function RecurringJobsPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
 
-  const [jobs,      setJobs]      = useState<ApiJob[]>([]);
-  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
-  const [loading,   setLoading]   = useState(true);
-  const [sortKey,   setSortKey]   = useState<SortKey>("dueMonth");
-  const [sortDir,   setSortDir]   = useState<"asc" | "desc">("asc");
-  const [search,    setSearch]    = useState("");
-  const [filterMonth,    setFilterMonth]    = useState<string>("");
-  const [filterCustomer, setFilterCustomer] = useState<string>("");
+  const [schedules,  setSchedules]  = useState<ApiRecurringSchedule[]>([]);
+  const [customers,  setCustomers]  = useState<ApiCustomer[]>([]);
+  const [employees,  setEmployees]  = useState<ApiEmployee[]>([]);
+  const [loading,    setLoading]    = useState(true);
+  const [search,     setSearch]     = useState("");
+  const [filterStatus, setFilterStatus] = useState<"all" | "active" | "paused">("all");
 
-  // Recurring IDs managed by manager
-  const [recurringIds, setRecurringIds] = useState<Set<number>>(loadRecurringIds);
-
-  // "Add job" dialog
-  const [addOpen, setAddOpen] = useState(false);
-  const [addSearch, setAddSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editSchedule, setEditSchedule] = useState<ApiRecurringSchedule | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
 
   useEffect(() => {
-    Promise.all([getJobs(), getCustomers()])
-      .then(([j, c]) => {
-        setJobs(j);
-        setCustomers(c);
-        // Seed all existing jobs as recurring on first load if none set
-        const ids = loadRecurringIds();
-        if (ids.size === 0 && j.length > 0) {
-          const all = new Set(j.map(job => job.id));
-          setRecurringIds(all);
-          saveRecurringIds(all);
-        } else {
-          setRecurringIds(ids);
-        }
-      })
+    Promise.all([getRecurringSchedules(), getCustomers(), getEmployees()])
+      .then(([s, c, e]) => { setSchedules(s); setCustomers(c); setEmployees(e); })
       .finally(() => setLoading(false));
   }, []);
 
-  function toggleRecurring(jobId: number) {
-    setRecurringIds(prev => {
-      const next = new Set(prev);
-      if (next.has(jobId)) next.delete(jobId);
-      else next.add(jobId);
-      saveRecurringIds(next);
-      return next;
+  const filtered = schedules.filter(s => {
+    if (filterStatus !== "all" && s.status !== filterStatus) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      if (![s.customerName, s.serviceType, s.employeeName ?? ""].some(v => v.toLowerCase().includes(q))) return false;
+    }
+    return true;
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (a.status !== b.status) return a.status === "active" ? -1 : 1;
+    return a.nextOccurrence.localeCompare(b.nextOccurrence);
+  });
+
+  function upsertSchedule(s: ApiRecurringSchedule) {
+    setSchedules(prev => {
+      const idx = prev.findIndex(x => x.id === s.id);
+      if (idx >= 0) { const next = [...prev]; next[idx] = s; return next; }
+      return [...prev, s];
     });
   }
 
-  // Only show jobs marked as recurring
-  const recurringJobs = jobs.filter(j => recurringIds.has(j.id));
-
-  // Build recurring entries
-  const entries: RecurringEntry[] = recurringJobs.map(job => ({
-    job,
-    customer: customers.find(c => c.id === job.customerId),
-    dueMonth: getDueMonth(job),
-    zip: extractZip(job.customerAddress),
-  }));
-
-  // Unique months & customers for filter
-  const allMonths    = [...new Set(entries.map(e => e.dueMonth))].sort();
-  const allCustomers = [...new Set(entries.map(e => e.job.customerName))].sort();
-
-  // Filter
-  const filtered = entries.filter(e => {
-    const term = search.toLowerCase();
-    const matchSearch = !term || [e.job.customerName, e.job.customerAddress, e.job.serviceType, e.zip].some(v => v?.toLowerCase().includes(term));
-    const matchMonth    = !filterMonth    || e.dueMonth        === filterMonth;
-    const matchCustomer = !filterCustomer || e.job.customerName === filterCustomer;
-    return matchSearch && matchMonth && matchCustomer;
-  });
-
-  // Sort
-  const sorted = [...filtered].sort((a, b) => {
-    let av = "";
-    let bv = "";
-    if (sortKey === "customer")    { av = a.job.customerName;    bv = b.job.customerName; }
-    if (sortKey === "location")    { av = a.job.customerAddress; bv = b.job.customerAddress; }
-    if (sortKey === "dueMonth")    { av = a.dueMonth;            bv = b.dueMonth; }
-    if (sortKey === "zip")         { av = a.zip;                 bv = b.zip; }
-    if (sortKey === "serviceType") { av = a.job.serviceType;     bv = b.job.serviceType; }
-    const cmp = av.localeCompare(bv);
-    return sortDir === "asc" ? cmp : -cmp;
-  });
-
-  function toggleSort(key: SortKey) {
-    if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
-    else { setSortKey(key); setSortDir("asc"); }
+  async function handlePause(id: number) {
+    try {
+      const updated = await pauseRecurringSchedule(id);
+      upsertSchedule(updated);
+      toast.success("Schedule paused");
+    } catch { toast.error("Failed to pause schedule"); }
   }
 
-  function SortBtn({ k, label }: { k: SortKey; label: string }) {
-    const active = sortKey === k;
-    return (
-      <Button
-        variant={active ? "default" : "outline"}
-        size="sm"
-        className="h-8 gap-1.5 text-xs"
-        onClick={() => toggleSort(k)}
-      >
-        {label}
-        <ArrowUpDown className="size-3" />
-        {active && <span className="text-[9px]">{sortDir === "asc" ? "↑" : "↓"}</span>}
-      </Button>
-    );
+  async function handleResume(id: number) {
+    try {
+      const updated = await resumeRecurringSchedule(id);
+      upsertSchedule(updated);
+      toast.success("Schedule resumed");
+    } catch { toast.error("Failed to resume schedule"); }
   }
 
-  const completedCount = sorted.filter(e => e.job.status === "completed").length;
-  const scheduledCount = sorted.filter(e => e.job.status === "pending" || e.job.status === "scheduled").length;
+  async function handleDelete(id: number) {
+    try {
+      await deleteRecurringSchedule(id);
+      setSchedules(prev => prev.filter(s => s.id !== id));
+      setDeleteConfirm(null);
+      toast.success("Schedule deleted");
+    } catch { toast.error("Failed to delete schedule"); }
+  }
 
-  // Jobs NOT in recurring list (for "Add" dialog)
-  const nonRecurringJobs = jobs.filter(j => !recurringIds.has(j.id));
-  const addFiltered = nonRecurringJobs.filter(j => {
-    const term = addSearch.toLowerCase();
-    return !term || [j.customerName, j.customerAddress, j.serviceType].some(v => v?.toLowerCase().includes(term));
-  });
+  const activeCount = schedules.filter(s => s.status === "active").length;
+  const pausedCount = schedules.filter(s => s.status === "paused").length;
+  const dueThisMonth = schedules.filter(s => {
+    if (s.status !== "active") return false;
+    const days = daysUntil(s.nextOccurrence);
+    return days >= 0 && days <= 30;
+  }).length;
+  const totalRevenue = schedules.filter(s => s.status === "active").reduce((sum, s) => sum + s.revenue, 0);
 
   return (
     <div className="space-y-6">
@@ -232,273 +471,142 @@ export function RecurringJobsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-            <RotateCcw className="size-6 text-primary shrink-0" /> Recurring Jobs
+            <RotateCcw className="size-6 text-primary shrink-0"/> Recurring Jobs
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Scheduled & recurring service jobs — sort, filter, and track
+            Scheduled recurring service contracts — set intervals, track next visits, pause at any time
           </p>
         </div>
         {isManager && (
-          <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setAddOpen(true)}>
-            <Plus className="size-3.5" /> Add Job to Recurring
+          <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5"/> New Schedule
           </Button>
         )}
       </div>
 
       {/* Stats */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Recurring Jobs</div>
-          <div className="text-2xl font-extrabold">{recurringJobs.length}</div>
-          <div className="text-[10px] text-muted-foreground">{filtered.length} shown</div>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Completed</div>
-          <div className="text-2xl font-extrabold text-emerald-600">{completedCount}</div>
-          <div className="text-[10px] text-muted-foreground">this view</div>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Scheduled</div>
-          <div className="text-2xl font-extrabold text-blue-600">{scheduledCount}</div>
-          <div className="text-[10px] text-muted-foreground">upcoming</div>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Customers</div>
-          <div className="text-2xl font-extrabold">{allCustomers.length}</div>
-          <div className="text-[10px] text-muted-foreground">service accounts</div>
-        </CardContent></Card>
+        {[
+          { label: "Active", value: activeCount, sub: "recurring contracts", color: "text-emerald-600" },
+          { label: "Paused", value: pausedCount, sub: "on hold", color: "text-amber-600" },
+          { label: "Due This Month", value: dueThisMonth, sub: "upcoming visits", color: "text-primary" },
+          { label: "Active Revenue", value: fmtCurrency(totalRevenue), sub: "per cycle", color: "text-foreground" },
+        ].map(({ label, value, sub, color }) => (
+          <Card key={label}><CardContent className="p-4">
+            <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{label}</div>
+            <div className={`text-2xl font-extrabold ${color}`}>{value}</div>
+            <div className="text-[10px] text-muted-foreground">{sub}</div>
+          </CardContent></Card>
+        ))}
       </div>
 
       {/* Filters */}
       <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col gap-3">
-            {/* Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+        <CardContent className="p-3">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground"/>
               <Input
                 className="pl-9 h-9 text-sm"
-                placeholder="Search by customer, address, service type, zip…"
+                placeholder="Search by customer, service type, or technician…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
             </div>
-
-            <div className="flex flex-wrap gap-2 items-center">
-              {/* Month filter */}
-              <Select value={filterMonth} onValueChange={setFilterMonth}>
-                <SelectTrigger className="h-8 w-44 text-xs">
-                  <SelectValue placeholder="All months" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Months</SelectItem>
-                  {allMonths.map(m => (
-                    <SelectItem key={m} value={m}>{fmtMonth(m)}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {/* Customer filter */}
-              <Select value={filterCustomer} onValueChange={setFilterCustomer}>
-                <SelectTrigger className="h-8 w-52 text-xs">
-                  <SelectValue placeholder="All customers" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Customers</SelectItem>
-                  {allCustomers.map(c => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {(filterMonth || filterCustomer || search) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 text-xs gap-1.5 text-muted-foreground"
-                  onClick={() => { setFilterMonth(""); setFilterCustomer(""); setSearch(""); }}
-                >
-                  <RefreshCw className="size-3" /> Clear
-                </Button>
-              )}
-
-              <div className="ml-auto flex flex-wrap gap-1.5">
-                <span className="text-xs text-muted-foreground self-center">Sort:</span>
-                <SortBtn k="customer"    label="Customer" />
-                <SortBtn k="location"    label="Location" />
-                <SortBtn k="dueMonth"    label="Month" />
-                <SortBtn k="zip"         label="Zip" />
-                <SortBtn k="serviceType" label="Service" />
-              </div>
-            </div>
+            <Select value={filterStatus} onValueChange={v => setFilterStatus(v as typeof filterStatus)}>
+              <SelectTrigger className="h-9 w-36 text-xs"><SelectValue/></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Schedules</SelectItem>
+                <SelectItem value="active">Active Only</SelectItem>
+                <SelectItem value="paused">Paused Only</SelectItem>
+              </SelectContent>
+            </Select>
+            {(search || filterStatus !== "all") && (
+              <Button variant="ghost" size="sm" className="h-9 text-xs gap-1.5 text-muted-foreground"
+                onClick={() => { setSearch(""); setFilterStatus("all"); }}>
+                <X className="size-3.5"/> Clear
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Job List */}
+      {/* Schedule List */}
       {loading ? (
-        <div className="text-center py-12 text-muted-foreground text-sm">Loading recurring jobs…</div>
+        <div className="text-center py-16 text-muted-foreground text-sm">Loading recurring schedules…</div>
       ) : sorted.length === 0 ? (
         <Card>
           <CardContent className="py-16 text-center">
-            <RotateCcw className="size-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">
-              {recurringJobs.length === 0 ? "No recurring jobs yet. Add jobs using the button above." : "No jobs match your filters."}
+            <RotateCcw className="size-10 text-muted-foreground mx-auto mb-3"/>
+            <p className="text-sm font-medium mb-1">
+              {schedules.length === 0 ? "No recurring schedules yet" : "No schedules match your filters"}
             </p>
+            <p className="text-xs text-muted-foreground mb-4">
+              {schedules.length === 0
+                ? "Create a recurring schedule to automatically track repeat service visits."
+                : "Try adjusting your search or filter."}
+            </p>
+            {isManager && schedules.length === 0 && (
+              <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
+                <Plus className="size-3.5"/> Create First Schedule
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-2">
-          {/* Column headers for desktop */}
-          <div className="hidden md:grid md:grid-cols-12 gap-3 px-4 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <div className="col-span-3">Customer</div>
-            <div className="col-span-3">Address / Zip</div>
-            <div className="col-span-2">Service Type</div>
-            <div className="col-span-2">Due Month</div>
-            <div className="col-span-1">Status</div>
-            {isManager && <div className="col-span-1 text-right">Revenue</div>}
-          </div>
-
-          {sorted.map(({ job, dueMonth, zip }) => (
-            <Card key={job.id} className="hover:shadow-sm transition-shadow">
-              <CardContent className="p-4">
-                {/* Mobile layout */}
-                <div className="md:hidden space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-bold">{job.customerName}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">{serviceTypeLabel(job.serviceType)}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Badge className={`text-[9px] ${statusColor(job.status)} text-white border-0`}>
-                        {statusLabel(job.status)}
-                      </Badge>
-                      {isManager && (
-                        <button
-                          onClick={() => toggleRecurring(job.id)}
-                          className="text-muted-foreground hover:text-amber-500 transition-colors"
-                          title="Remove from recurring"
-                        >
-                          <StarOff className="size-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-                    <span className="flex items-center gap-1"><MapPin className="size-3" /> {job.customerAddress}</span>
-                    <span className="flex items-center gap-1"><Calendar className="size-3" /> {fmtMonth(dueMonth)}</span>
-                    {job.employeeName && (
-                      <span className="flex items-center gap-1"><CheckCircle2 className="size-3" /> {job.employeeName}</span>
-                    )}
-                  </div>
-                  {isManager && job.revenue > 0 && (
-                    <p className="text-xs font-semibold text-emerald-600">${job.revenue.toLocaleString()}</p>
-                  )}
-                </div>
-
-                {/* Desktop layout */}
-                <div className="hidden md:grid md:grid-cols-12 gap-3 items-center">
-                  <div className="col-span-3">
-                    <p className="text-sm font-semibold">{job.customerName}</p>
-                    {job.employeeName && (
-                      <p className="text-[11px] text-muted-foreground mt-0.5">Tech: {job.employeeName}</p>
-                    )}
-                  </div>
-                  <div className="col-span-3 min-w-0">
-                    <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
-                      <MapPin className="size-3 shrink-0" /> {job.customerAddress}
-                    </p>
-                    <p className="text-[10px] font-medium text-foreground mt-0.5">ZIP: {zip}</p>
-                  </div>
-                  <div className="col-span-2">
-                    <p className="text-xs">{serviceTypeLabel(job.serviceType)}</p>
-                  </div>
-                  <div className="col-span-2">
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Calendar className="size-3" />
-                      <span>{fmtMonth(dueMonth)}</span>
-                    </div>
-                    {job.scheduledDate && (
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        {new Date(job.scheduledDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                      </p>
-                    )}
-                  </div>
-                  <div className="col-span-1">
-                    <Badge className={`text-[9px] ${statusColor(job.status)} text-white border-0`}>
-                      {statusLabel(job.status)}
-                    </Badge>
-                  </div>
-                  {isManager && (
-                    <div className="col-span-1 text-right flex items-center justify-end gap-2">
-                      {job.revenue > 0 ? (
-                        <span className="text-xs font-semibold text-emerald-600">${job.revenue.toLocaleString()}</span>
-                      ) : (
-                        <span className="text-[10px] text-muted-foreground">—</span>
-                      )}
-                      <button
-                        onClick={() => toggleRecurring(job.id)}
-                        className="text-amber-500 hover:text-muted-foreground transition-colors"
-                        title="Remove from recurring"
-                      >
-                        <StarOff className="size-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+          {sorted.map(schedule => (
+            <ScheduleCard
+              key={schedule.id}
+              schedule={schedule}
+              isManager={isManager}
+              onEdit={s => setEditSchedule(s)}
+              onDelete={id => setDeleteConfirm(id)}
+              onPause={handlePause}
+              onResume={handleResume}
+            />
           ))}
         </div>
       )}
 
-      {/* ── Add Job to Recurring Dialog ──────────────────────────────────── */}
-      {isManager && (
-        <Dialog open={addOpen} onOpenChange={o => !o && setAddOpen(false)}>
-          <DialogContent className="sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Star className="size-4 text-amber-500" /> Add Jobs to Recurring
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-                <Input
-                  className="pl-9 text-sm"
-                  placeholder="Search jobs to add…"
-                  value={addSearch}
-                  onChange={e => setAddSearch(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5 max-h-72 overflow-y-auto">
-                {addFiltered.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-4">
-                    {nonRecurringJobs.length === 0 ? "All jobs are already in the recurring list." : "No jobs match your search."}
-                  </p>
-                ) : (
-                  addFiltered.map(job => (
-                    <div key={job.id} className="flex items-center gap-3 p-2.5 rounded-lg border hover:bg-accent/30 transition-colors">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{job.customerName}</p>
-                        <p className="text-[11px] text-muted-foreground">{serviceTypeLabel(job.serviceType)} · {job.scheduledDate ?? "No date"}</p>
-                      </div>
-                      <Button
-                        size="sm"
-                        className="h-7 text-xs gap-1 shrink-0"
-                        onClick={() => toggleRecurring(job.id)}
-                      >
-                        <Plus className="size-3" /> Add
-                      </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-              <Button variant="outline" className="w-full" onClick={() => setAddOpen(false)}>Done</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+      {/* Create Dialog */}
+      <ScheduleFormDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSaved={s => { upsertSchedule(s); }}
+        customers={customers}
+        employees={employees}
+      />
+
+      {/* Edit Dialog */}
+      <ScheduleFormDialog
+        open={!!editSchedule}
+        onClose={() => setEditSchedule(null)}
+        onSaved={s => { upsertSchedule(s); }}
+        edit={editSchedule ?? undefined}
+        customers={customers}
+        employees={employees}
+      />
+
+      {/* Delete Confirm Dialog */}
+      <Dialog open={deleteConfirm !== null} onOpenChange={o => !o && setDeleteConfirm(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="size-4"/> Delete Schedule?
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This recurring schedule will be permanently removed. Past jobs are not affected.
+          </p>
+          <div className="flex gap-2 pt-1">
+            <Button variant="outline" className="flex-1" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
+            <Button variant="destructive" className="flex-1" onClick={() => deleteConfirm && handleDelete(deleteConfirm)}>
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

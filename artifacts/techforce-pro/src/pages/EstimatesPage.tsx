@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   FileCheck, Plus, Search, Send, CheckCircle2, XCircle,
   ArrowRight, FileText, DollarSign, TrendingUp, Clock,
-  Trash2, Eye, RefreshCw, Edit3,
+  Trash2, Eye, RefreshCw, Edit3, Briefcase,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 import { customers, employees } from "@/lib/mockData";
+import { getEmployees, createJob, type ApiEmployee } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -472,6 +474,135 @@ function EstimateDetailDialog({
   );
 }
 
+// ─── Convert to Job Dialog ────────────────────────────────────────────────────
+
+function ConvertToJobDialog({
+  est, open, onClose, onConverted, employees,
+}: {
+  est: Estimate | null;
+  open: boolean;
+  onClose: () => void;
+  onConverted: (estId: string) => void;
+  employees: ApiEmployee[];
+}) {
+  const [employeeId, setEmployeeId] = useState("");
+  const [jobDate,    setJobDate]    = useState("");
+  const [notes,      setNotes]      = useState("");
+  const [saving,     setSaving]     = useState(false);
+
+  useEffect(() => {
+    if (open) { setEmployeeId(""); setJobDate(""); setNotes(""); }
+  }, [open]);
+
+  if (!est) return null;
+  const safeEst = est;
+  const total = estimateTotal(safeEst);
+  const primaryService = safeEst.lineItems[0]?.service ?? "Fire Safety Service";
+
+  async function handleConvert() {
+    if (!jobDate) { toast.error("Please select a scheduled date"); return; }
+    setSaving(true);
+    try {
+      await createJob({
+        customerId:            Number(safeEst.customerId) || 1,
+        employeeId:            employeeId ? Number(employeeId) : null,
+        serviceType:           primaryService,
+        scheduledDate:         jobDate,
+        scheduledTime:         null,
+        priority:              "medium",
+        revenue:               total,
+        quantity:              safeEst.lineItems.reduce((s, l) => s + l.qty, 0),
+        notes:                 notes || safeEst.notes || null,
+        status:                "pending",
+        requiresFollowUp:      false,
+        followUpConfirmed:     false,
+        certificationRequired: "any",
+      });
+      toast.success(`Job created from ${safeEst.id}`);
+      onConverted(safeEst.id);
+      onClose();
+    } catch {
+      toast.error("Failed to create job from estimate");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Briefcase className="size-5 text-purple-600"/> Convert to Job
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-1">
+          {/* Summary */}
+          <div className="rounded-lg bg-muted/40 p-3 space-y-1.5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Customer</span>
+              <span className="font-medium">{est.customerName}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Services</span>
+              <span className="font-medium text-right max-w-[60%]">{est.lineItems.map(l => l.service).join(", ")}</span>
+            </div>
+            <div className="flex justify-between border-t pt-1.5 mt-1.5">
+              <span className="font-semibold">Total Value</span>
+              <span className="font-bold text-purple-600">{fmt(total)}</span>
+            </div>
+          </div>
+
+          {/* Tech + Date */}
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Scheduled Date *</Label>
+              <Input
+                type="date" value={jobDate}
+                onChange={e => setJobDate(e.target.value)}
+                className="text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Assign Technician</Label>
+              <Select value={employeeId} onValueChange={setEmployeeId}>
+                <SelectTrigger className="text-sm"><SelectValue placeholder="Unassigned — assign later"/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Unassigned</SelectItem>
+                  {employees.map(e => (
+                    <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Job Notes</Label>
+              <Textarea
+                rows={2}
+                className="text-xs resize-none"
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                placeholder="Additional instructions for the technician…"
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-1 border-t">
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button
+              className="flex-1 bg-purple-600 hover:bg-purple-700"
+              disabled={saving || !jobDate}
+              onClick={handleConvert}
+            >
+              {saving ? "Creating Job…" : "Create Job"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function EstimatesPage() {
@@ -483,6 +614,11 @@ export function EstimatesPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [editEst, setEditEst] = useState<Estimate | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [convertEst, setConvertEst] = useState<Estimate | null>(null);
+  const [convertOpen, setConvertOpen] = useState(false);
+  const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
+
+  useEffect(() => { getEmployees().then(setApiEmployees).catch(() => {}); }, []);
 
   const filtered = estimates.filter(e => {
     if (statusFilter !== "all" && e.status !== statusFilter) return false;
@@ -657,7 +793,7 @@ export function EstimatesPage() {
                         )}
                         {est.status === "accepted" && (
                           <Button size="sm" className="h-7 px-2 text-xs gap-1 bg-purple-600 hover:bg-purple-700"
-                            onClick={() => handleAction(est.id, "convert")}>
+                            onClick={() => { setConvertEst(est); setConvertOpen(true); }}>
                             <RefreshCw className="size-3" /> Convert
                           </Button>
                         )}
@@ -690,6 +826,13 @@ export function EstimatesPage() {
       <EstimateFormDialog open={createOpen} onClose={() => setCreateOpen(false)} onSave={handleSave} />
       <EstimateFormDialog open={editOpen}   onClose={() => { setEditOpen(false); setEditEst(null); }} onSave={handleSave} edit={editEst ?? undefined} />
       <EstimateDetailDialog est={detailEst} open={detailOpen} onClose={() => { setDetailOpen(false); setDetailEst(null); }} onAction={handleAction} />
+      <ConvertToJobDialog
+        est={convertEst}
+        open={convertOpen}
+        onClose={() => { setConvertOpen(false); setConvertEst(null); }}
+        onConverted={id => handleAction(id, "convert")}
+        employees={apiEmployees}
+      />
     </div>
   );
 }

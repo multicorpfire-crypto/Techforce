@@ -731,6 +731,132 @@ paths:
               schema:
                 $ref: "#/components/schemas/Job"
 
+  # ── RECURRING SCHEDULES ──────────────────────────────────────────────────────
+  /recurring-schedules:
+    get:
+      operationId: listRecurringSchedules
+      tags: [jobs]
+      summary: List all recurring job schedules
+      responses:
+        "200":
+          description: Recurring schedules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecurringSchedule"
+    post:
+      operationId: createRecurringSchedule
+      tags: [jobs]
+      summary: Create a recurring job schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecurringScheduleInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSchedule"
+
+  /recurring-schedules/{id}:
+    get:
+      operationId: getRecurringSchedule
+      tags: [jobs]
+      summary: Get recurring schedule by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Recurring schedule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSchedule"
+    put:
+      operationId: updateRecurringSchedule
+      tags: [jobs]
+      summary: Update recurring schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecurringScheduleUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSchedule"
+    delete:
+      operationId: deleteRecurringSchedule
+      tags: [jobs]
+      summary: Delete recurring schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /recurring-schedules/{id}/pause:
+    post:
+      operationId: pauseRecurringSchedule
+      tags: [jobs]
+      summary: Pause a recurring schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSchedule"
+
+  /recurring-schedules/{id}/resume:
+    post:
+      operationId: resumeRecurringSchedule
+      tags: [jobs]
+      summary: Resume a paused recurring schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSchedule"
+
   # ── INVOICES ─────────────────────────────────────────────────────────────────
   /invoices:
     get:
@@ -1911,3 +2037,78 @@ components:
           type: integer
         burdenPerDay:
           type: number
+
+    RecurringSchedule:
+      type: object
+      required: [id, customerId, customerName, serviceType, intervalType, startDate, nextOccurrence, status, revenue, createdAt]
+      properties:
+        id:
+          type: integer
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        employeeId:
+          type: ["integer", "null"]
+        employeeName:
+          type: ["string", "null"]
+        serviceType:
+          type: string
+        intervalType:
+          type: string
+          enum: [6months, 1year, custom]
+        customDays:
+          type: ["integer", "null"]
+        startDate:
+          type: string
+        nextOccurrence:
+          type: string
+        status:
+          type: string
+          enum: [active, paused]
+        revenue:
+          type: number
+        notes:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    RecurringScheduleInput:
+      type: object
+      required: [customerId, serviceType, intervalType, startDate]
+      properties:
+        customerId:
+          type: integer
+        employeeId:
+          type: ["integer", "null"]
+        serviceType:
+          type: string
+        intervalType:
+          type: string
+          enum: [6months, 1year, custom]
+        customDays:
+          type: ["integer", "null"]
+        startDate:
+          type: string
+        revenue:
+          type: number
+        notes:
+          type: ["string", "null"]
+
+    RecurringScheduleUpdate:
+      type: object
+      properties:
+        employeeId:
+          type: ["integer", "null"]
+        serviceType:
+          type: string
+        intervalType:
+          type: string
+        customDays:
+          type: ["integer", "null"]
+        nextOccurrence:
+          type: string
+        revenue:
+          type: number
+        notes:
+          type: ["string", "null"]

@@ -124,10 +124,12 @@ function WeeklyTable({
 
   // Pre-populate overrides with actual job revenue data when it arrives
   const [overridesSeeded, setOverridesSeeded] = useState(false);
-  if (initialDayRevOverrides && !overridesSeeded && Object.keys(initialDayRevOverrides).length > 0) {
-    setDayRevOverrides(initialDayRevOverrides);
-    setOverridesSeeded(true);
-  }
+  useEffect(() => {
+    if (initialDayRevOverrides && !overridesSeeded && Object.keys(initialDayRevOverrides).length > 0) {
+      setDayRevOverrides(initialDayRevOverrides);
+      setOverridesSeeded(true);
+    }
+  }, [initialDayRevOverrides, overridesSeeded]);
 
   function startShopEdit(techId: string, currentUsed: number) {
     setEditingShopId(techId);

@@ -659,6 +659,80 @@ export interface ShopDayRow {
   burdenPerDay: number;
 }
 
+export type RecurringScheduleIntervalType =
+  (typeof RecurringScheduleIntervalType)[keyof typeof RecurringScheduleIntervalType];
+
+export const RecurringScheduleIntervalType = {
+  "6months": "6months",
+  "1year": "1year",
+  custom: "custom",
+} as const;
+
+export type RecurringScheduleStatus =
+  (typeof RecurringScheduleStatus)[keyof typeof RecurringScheduleStatus];
+
+export const RecurringScheduleStatus = {
+  active: "active",
+  paused: "paused",
+} as const;
+
+export interface RecurringSchedule {
+  id: number;
+  customerId: number;
+  customerName: string;
+  /** @nullable */
+  employeeId?: number | null;
+  /** @nullable */
+  employeeName?: string | null;
+  serviceType: string;
+  intervalType: RecurringScheduleIntervalType;
+  /** @nullable */
+  customDays?: number | null;
+  startDate: string;
+  nextOccurrence: string;
+  status: RecurringScheduleStatus;
+  revenue: number;
+  /** @nullable */
+  notes?: string | null;
+  createdAt: string;
+}
+
+export type RecurringScheduleInputIntervalType =
+  (typeof RecurringScheduleInputIntervalType)[keyof typeof RecurringScheduleInputIntervalType];
+
+export const RecurringScheduleInputIntervalType = {
+  "6months": "6months",
+  "1year": "1year",
+  custom: "custom",
+} as const;
+
+export interface RecurringScheduleInput {
+  customerId: number;
+  /** @nullable */
+  employeeId?: number | null;
+  serviceType: string;
+  intervalType: RecurringScheduleInputIntervalType;
+  /** @nullable */
+  customDays?: number | null;
+  startDate: string;
+  revenue?: number;
+  /** @nullable */
+  notes?: string | null;
+}
+
+export interface RecurringScheduleUpdate {
+  /** @nullable */
+  employeeId?: number | null;
+  serviceType?: string;
+  intervalType?: string;
+  /** @nullable */
+  customDays?: number | null;
+  nextOccurrence?: string;
+  revenue?: number;
+  /** @nullable */
+  notes?: string | null;
+}
+
 export type ListActivityParams = {
   limit?: number;
   /**

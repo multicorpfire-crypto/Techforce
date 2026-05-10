@@ -57,6 +57,9 @@ import type {
   MessageInput,
   PaymentInput,
   ProfitRow,
+  RecurringSchedule,
+  RecurringScheduleInput,
+  RecurringScheduleUpdate,
   RevenueByService,
   ScheduleEntry,
   SessionUser,
@@ -3263,6 +3266,597 @@ export const useConvertEstimateToJob = <
   TContext
 > => {
   return useMutation(getConvertEstimateToJobMutationOptions(options));
+};
+
+/**
+ * @summary List all recurring job schedules
+ */
+export const getListRecurringSchedulesUrl = () => {
+  return `/api/recurring-schedules`;
+};
+
+export const listRecurringSchedules = async (
+  options?: RequestInit,
+): Promise<RecurringSchedule[]> => {
+  return customFetch<RecurringSchedule[]>(getListRecurringSchedulesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListRecurringSchedulesQueryKey = () => {
+  return [`/api/recurring-schedules`] as const;
+};
+
+export const getListRecurringSchedulesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRecurringSchedules>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRecurringSchedules>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListRecurringSchedulesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listRecurringSchedules>>
+  > = ({ signal }) => listRecurringSchedules({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRecurringSchedules>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRecurringSchedulesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRecurringSchedules>>
+>;
+export type ListRecurringSchedulesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all recurring job schedules
+ */
+
+export function useListRecurringSchedules<
+  TData = Awaited<ReturnType<typeof listRecurringSchedules>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listRecurringSchedules>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRecurringSchedulesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a recurring job schedule
+ */
+export const getCreateRecurringScheduleUrl = () => {
+  return `/api/recurring-schedules`;
+};
+
+export const createRecurringSchedule = async (
+  recurringScheduleInput: RecurringScheduleInput,
+  options?: RequestInit,
+): Promise<RecurringSchedule> => {
+  return customFetch<RecurringSchedule>(getCreateRecurringScheduleUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recurringScheduleInput),
+  });
+};
+
+export const getCreateRecurringScheduleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecurringSchedule>>,
+    TError,
+    { data: BodyType<RecurringScheduleInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRecurringSchedule>>,
+  TError,
+  { data: BodyType<RecurringScheduleInput> },
+  TContext
+> => {
+  const mutationKey = ["createRecurringSchedule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRecurringSchedule>>,
+    { data: BodyType<RecurringScheduleInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createRecurringSchedule(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRecurringScheduleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createRecurringSchedule>>
+>;
+export type CreateRecurringScheduleMutationBody =
+  BodyType<RecurringScheduleInput>;
+export type CreateRecurringScheduleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a recurring job schedule
+ */
+export const useCreateRecurringSchedule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRecurringSchedule>>,
+    TError,
+    { data: BodyType<RecurringScheduleInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createRecurringSchedule>>,
+  TError,
+  { data: BodyType<RecurringScheduleInput> },
+  TContext
+> => {
+  return useMutation(getCreateRecurringScheduleMutationOptions(options));
+};
+
+/**
+ * @summary Get recurring schedule by ID
+ */
+export const getGetRecurringScheduleUrl = (id: number) => {
+  return `/api/recurring-schedules/${id}`;
+};
+
+export const getRecurringSchedule = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RecurringSchedule> => {
+  return customFetch<RecurringSchedule>(getGetRecurringScheduleUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRecurringScheduleQueryKey = (id: number) => {
+  return [`/api/recurring-schedules/${id}`] as const;
+};
+
+export const getGetRecurringScheduleQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRecurringSchedule>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRecurringSchedule>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetRecurringScheduleQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRecurringSchedule>>
+  > = ({ signal }) => getRecurringSchedule(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRecurringSchedule>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRecurringScheduleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRecurringSchedule>>
+>;
+export type GetRecurringScheduleQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get recurring schedule by ID
+ */
+
+export function useGetRecurringSchedule<
+  TData = Awaited<ReturnType<typeof getRecurringSchedule>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRecurringSchedule>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRecurringScheduleQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update recurring schedule
+ */
+export const getUpdateRecurringScheduleUrl = (id: number) => {
+  return `/api/recurring-schedules/${id}`;
+};
+
+export const updateRecurringSchedule = async (
+  id: number,
+  recurringScheduleUpdate: RecurringScheduleUpdate,
+  options?: RequestInit,
+): Promise<RecurringSchedule> => {
+  return customFetch<RecurringSchedule>(getUpdateRecurringScheduleUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(recurringScheduleUpdate),
+  });
+};
+
+export const getUpdateRecurringScheduleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRecurringSchedule>>,
+    TError,
+    { id: number; data: BodyType<RecurringScheduleUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateRecurringSchedule>>,
+  TError,
+  { id: number; data: BodyType<RecurringScheduleUpdate> },
+  TContext
+> => {
+  const mutationKey = ["updateRecurringSchedule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateRecurringSchedule>>,
+    { id: number; data: BodyType<RecurringScheduleUpdate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateRecurringSchedule(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateRecurringScheduleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateRecurringSchedule>>
+>;
+export type UpdateRecurringScheduleMutationBody =
+  BodyType<RecurringScheduleUpdate>;
+export type UpdateRecurringScheduleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update recurring schedule
+ */
+export const useUpdateRecurringSchedule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateRecurringSchedule>>,
+    TError,
+    { id: number; data: BodyType<RecurringScheduleUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateRecurringSchedule>>,
+  TError,
+  { id: number; data: BodyType<RecurringScheduleUpdate> },
+  TContext
+> => {
+  return useMutation(getUpdateRecurringScheduleMutationOptions(options));
+};
+
+/**
+ * @summary Delete recurring schedule
+ */
+export const getDeleteRecurringScheduleUrl = (id: number) => {
+  return `/api/recurring-schedules/${id}`;
+};
+
+export const deleteRecurringSchedule = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteRecurringScheduleUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteRecurringScheduleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRecurringSchedule>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteRecurringSchedule>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteRecurringSchedule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteRecurringSchedule>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteRecurringSchedule(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteRecurringScheduleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteRecurringSchedule>>
+>;
+
+export type DeleteRecurringScheduleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete recurring schedule
+ */
+export const useDeleteRecurringSchedule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRecurringSchedule>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteRecurringSchedule>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteRecurringScheduleMutationOptions(options));
+};
+
+/**
+ * @summary Pause a recurring schedule
+ */
+export const getPauseRecurringScheduleUrl = (id: number) => {
+  return `/api/recurring-schedules/${id}/pause`;
+};
+
+export const pauseRecurringSchedule = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RecurringSchedule> => {
+  return customFetch<RecurringSchedule>(getPauseRecurringScheduleUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPauseRecurringScheduleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof pauseRecurringSchedule>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof pauseRecurringSchedule>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["pauseRecurringSchedule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof pauseRecurringSchedule>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return pauseRecurringSchedule(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PauseRecurringScheduleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof pauseRecurringSchedule>>
+>;
+
+export type PauseRecurringScheduleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Pause a recurring schedule
+ */
+export const usePauseRecurringSchedule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof pauseRecurringSchedule>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof pauseRecurringSchedule>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getPauseRecurringScheduleMutationOptions(options));
+};
+
+/**
+ * @summary Resume a paused recurring schedule
+ */
+export const getResumeRecurringScheduleUrl = (id: number) => {
+  return `/api/recurring-schedules/${id}/resume`;
+};
+
+export const resumeRecurringSchedule = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RecurringSchedule> => {
+  return customFetch<RecurringSchedule>(getResumeRecurringScheduleUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getResumeRecurringScheduleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof resumeRecurringSchedule>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof resumeRecurringSchedule>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["resumeRecurringSchedule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof resumeRecurringSchedule>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return resumeRecurringSchedule(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ResumeRecurringScheduleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof resumeRecurringSchedule>>
+>;
+
+export type ResumeRecurringScheduleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Resume a paused recurring schedule
+ */
+export const useResumeRecurringSchedule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof resumeRecurringSchedule>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof resumeRecurringSchedule>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getResumeRecurringScheduleMutationOptions(options));
 };
 
 /**

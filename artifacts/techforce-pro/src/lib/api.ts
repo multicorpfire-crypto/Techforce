@@ -165,6 +165,37 @@ export const getEmployeeROI = () =>
     netProfit: number; utilizationPct: number; shopDaysUsed: number; shopDaysAllowed: number;
   }>>("/dashboard/employee-roi");
 
+// ─── Recurring Schedules ──────────────────────────────────────────────────────
+
+export interface ApiRecurringSchedule {
+  id: number;
+  customerId: number;
+  customerName: string;
+  employeeId: number | null;
+  employeeName: string | null;
+  serviceType: string;
+  intervalType: "6months" | "1year" | "custom";
+  customDays: number | null;
+  startDate: string;
+  nextOccurrence: string;
+  status: "active" | "paused";
+  revenue: number;
+  notes: string | null;
+  createdAt: string;
+}
+
+export const getRecurringSchedules  = () => request<ApiRecurringSchedule[]>("/recurring-schedules");
+export const createRecurringSchedule = (body: Record<string, unknown>) =>
+  request<ApiRecurringSchedule>("/recurring-schedules", { method: "POST", body: JSON.stringify(body) });
+export const updateRecurringSchedule = (id: number, body: Record<string, unknown>) =>
+  request<ApiRecurringSchedule>(`/recurring-schedules/${id}`, { method: "PUT", body: JSON.stringify(body) });
+export const deleteRecurringSchedule = (id: number) =>
+  request<void>(`/recurring-schedules/${id}`, { method: "DELETE" });
+export const pauseRecurringSchedule  = (id: number) =>
+  request<ApiRecurringSchedule>(`/recurring-schedules/${id}/pause`, { method: "POST" });
+export const resumeRecurringSchedule = (id: number) =>
+  request<ApiRecurringSchedule>(`/recurring-schedules/${id}/resume`, { method: "POST" });
+
 // ─── Open Jobs ────────────────────────────────────────────────────────────────
 
 export const getOpenJobs = () => request<ApiOpenJob[]>("/open-jobs");
