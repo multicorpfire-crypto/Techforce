@@ -5,7 +5,7 @@ import {
   Edit3, Eye, FileText, History, Image, Map, MapPin, MessageSquare,
   Navigation, PenLine, Phone, Plus, RotateCcw, Save, Upload,
   User, Wrench, X, CalendarX, ChevronRight, AlertCircle,
-  Timer, Trash2, ClipboardCheck, AlertTriangle, FolderOpen,
+  Timer, Trash2, ClipboardCheck, AlertTriangle, FolderOpen, RefreshCw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,74 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { allCustomerJobs, todayJobs, previousYearJobs, customers, serviceCategoryColors } from "@/lib/mockData";
 import type { JobDocument, PreviousYearJob } from "@/lib/mockData";
 import { useAuth } from "@/contexts/AuthContext";
-import { getEmployees, createInvoice, initials as apiInitials, roleLabel as apiRoleLabel, type ApiEmployee } from "@/lib/api";
+import { getJob, getEmployees, createInvoice, initials as apiInitials, roleLabel as apiRoleLabel, type ApiEmployee, type ApiJob } from "@/lib/api";
+
+// ─── Service category helpers (local, no mock dependency) ─────────────────────
+
+const serviceCategoryColors: Record<string, { bg: string; text: string; label: string }> = {
+  "suppression": { bg: "bg-red-100 dark:bg-red-900/30",    text: "text-red-700 dark:text-red-300",    label: "Suppression"  },
+  "extinguisher":{ bg: "bg-blue-100 dark:bg-blue-900/30",  text: "text-blue-700 dark:text-blue-300",  label: "Extinguisher" },
+  "sprinkler":   { bg: "bg-cyan-100 dark:bg-cyan-900/30",  text: "text-cyan-700 dark:text-cyan-300",  label: "Sprinkler"    },
+  "exit-light":  { bg: "bg-amber-100 dark:bg-amber-900/30",text: "text-amber-700 dark:text-amber-300",label: "Exit Light"   },
+  "mixed":       { bg: "bg-purple-100 dark:bg-purple-900/30",text:"text-purple-700 dark:text-purple-300",label:"Mixed"       },
+};
+
+function deriveCategory(serviceType: string): "suppression" | "extinguisher" | "sprinkler" | "exit-light" | "mixed" {
+  const t = serviceType.toLowerCase();
+  if (/suppression|hood/.test(t)) return "suppression";
+  if (/extinguisher/.test(t))     return "extinguisher";
+  if (/sprinkler|standpipe/.test(t)) return "sprinkler";
+  if (/exit|light/.test(t))       return "exit-light";
+  return "mixed";
+}
+
+interface NormalizedJob {
+  id: string;
+  client: string;
+  customerId: string;
+  locationId?: string;
+  locationName?: string;
+  address: string;
+  type: string;
+  serviceCategory: "suppression" | "extinguisher" | "sprinkler" | "exit-light" | "mixed";
+  certRequired: string;
+  revenue: number;
+  status: string;
+  priority: "high" | "medium" | "low";
+  scheduledDate: string;
+  scheduledTime: string;
+  techName: string;
+  techId: string;
+  notes: string;
+  dueDate: string;
+  documents: JobDocument[];
+}
+
+function normalizeJob(j: ApiJob): NormalizedJob {
+  return {
+    id:           String(j.id),
+    client:       j.customerName,
+    customerId:   String(j.customerId),
+    locationId:   j.locationId ? String(j.locationId) : undefined,
+    locationName: j.locationName ?? undefined,
+    address:      j.customerAddress,
+    type:         j.serviceType,
+    serviceCategory: deriveCategory(j.serviceType),
+    certRequired: j.certificationRequired,
+    revenue:      j.revenue,
+    status:       j.status,
+    priority:     (j.priority as "high" | "medium" | "low") ?? "medium",
+    scheduledDate: j.scheduledDate ?? "",
+    scheduledTime: j.scheduledTime ?? "",
+    techName:     j.employeeName ?? "Unassigned",
+    techId:       j.employeeId ? String(j.employeeId) : "",
+    notes:        j.notes ?? "",
+    dueDate:      j.dueDate ?? "",
+    documents:    [],
+  };
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -421,16 +485,30 @@ export function JobDetailPage() {
   const isSupervisor = user?.role === "supervisor";
   const canApprove = isManager || isSupervisor;
 
-  const allJobs = [...todayJobs, ...allCustomerJobs];
-  const job = allJobs.find(j => j.id === id) ?? null;
+  // ── Fetch job from API ──
+  const [apiJob, setApiJob] = useState<ApiJob | null>(null);
+  const [jobLoading, setJobLoading] = useState(true);
+
+  useEffect(() => {
+    if (!id) { setJobLoading(false); return; }
+    setJobLoading(true);
+    getJob(Number(id))
+      .then(j => setApiJob(j))
+      .catch(() => setApiJob(null))
+      .finally(() => setJobLoading(false));
+  }, [id]);
+
+  const job: NormalizedJob | null = apiJob ? normalizeJob(apiJob) : null;
 
   // ── Status ──
-  const [status, setStatus] = useState<TechStatus>(() => {
-    if (!id || !job) return "pending";
-    const s = loadStatuses();
-    return (s[id] as TechStatus) ?? (job.status as TechStatus) ?? "pending";
-  });
+  const [status, setStatus] = useState<TechStatus>("pending");
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!job || !id) return;
+    const s = loadStatuses();
+    setStatus((s[id] as TechStatus) ?? (job.status as TechStatus) ?? "pending");
+  }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Notes ──
   const initNotes = id ? loadNotes()[id] : null;
@@ -599,6 +677,15 @@ export function JobDetailPage() {
     setReturnReason("");
   }
 
+  if (jobLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <RefreshCw className="size-8 animate-spin text-muted-foreground"/>
+        <p className="text-sm text-muted-foreground">Loading job…</p>
+      </div>
+    );
+  }
+
   if (!job) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
@@ -611,22 +698,18 @@ export function JobDetailPage() {
   // Apply manager edits on top of base job data
   const effectiveJob = { ...job, ...jobEdits };
 
-  const tech     = null as null; // tech info available via effectiveJob.techName
-  const customer = customers.find(c => c.id === job.customerId);
-  const location = customer?.locations.find(l => l.id === job.locationId);
-  const catColor = serviceCategoryColors[job.serviceCategory] || serviceCategoryColors["mixed"];
-  const statusOpt = getStatusOpt(status);
-  const mapsUrl   = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.address)}`;
+  const catColor    = serviceCategoryColors[job.serviceCategory] || serviceCategoryColors["mixed"];
+  const statusOpt   = getStatusOpt(status);
+  const mapsUrl     = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.address)}`;
 
-  const prevYearJobs    = previousYearJobs.filter(j => j.customerId === job.customerId && (j.locationId === job.locationId || (!job.locationId)));
-  const scheduleHistory = allCustomerJobs.filter(j => j.customerId === job.customerId && j.id !== job.id)
-    .sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime()).slice(0, 8);
+  // Schedule history and previous year jobs are not available from the API without a separate call
+  const prevYearJobs: PreviousYearJob[]  = [];
+  const scheduleHistory: NormalizedJob[] = [];
 
-  const totalPhotos = job.documents.filter(d => d.type === "photo").length + jobPhotos.length;
+  const totalPhotos = jobPhotos.length;
 
   // All historical documents combined (for the All Documents section)
   const allHistoryDocs: { doc: JobDocument; source: string; date: string }[] = [
-    ...job.documents.map(d => ({ doc: d, source: `Job #${job.id}`, date: d.uploadedAt })),
     ...jobPhotos.map(p => ({ doc: { id: p.id, name: p.caption || "Photo", type: "photo" as const, uploadedBy: p.takenBy, uploadedAt: new Date(p.takenAt).toLocaleDateString(), size: "" }, source: "Captured", date: new Date(p.takenAt).toLocaleDateString() })),
     ...savedSig ? [{ doc: { id: "sig-1", name: "Customer Signature", type: "pdf" as const, uploadedBy: savedSig.submittedBy, uploadedAt: new Date(savedSig.signedAt).toLocaleDateString(), size: "" }, source: "Signature", date: new Date(savedSig.signedAt).toLocaleDateString() }] : [],
     ...scheduleHistory.flatMap(sj => sj.documents.map(d => ({ doc: d, source: `${sj.type} (${new Date(sj.scheduledDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })})`, date: d.uploadedAt }))),
@@ -784,7 +867,7 @@ export function JobDetailPage() {
                 <div className="min-w-0">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">Location</div>
                   <div className="text-sm font-medium leading-snug">{job.address}</div>
-                  {location && <div className="text-xs text-muted-foreground mt-0.5">{location.name}</div>}
+                  {job.locationName && <div className="text-xs text-muted-foreground mt-0.5">{job.locationName}</div>}
                 </div>
                 <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs text-primary border-primary/40 hover:bg-primary hover:text-primary-foreground">
@@ -829,29 +912,20 @@ export function JobDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Customer (phone only for managers) */}
-          {customer && (
-            <Card>
-              <CardContent className="p-4">
-                <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer</div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold">{customer.name}</span>
-                  <Badge variant="outline" className="text-[10px]">{customer.type}</Badge>
-                </div>
-                <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5"><User className="size-3"/> {customer.contact}</div>
-                {isManager && (
-                  <>
-                    <a href={`tel:${customer.phone.replace(/\D/g, "")}`} className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5 hover:text-primary transition-colors">
-                      <Phone className="size-3"/> {customer.phone}
-                    </a>
-                    <Button variant="link" size="sm" className="p-0 h-auto text-xs text-primary mt-1" onClick={() => navigate(`/customers/${customer.id}`)}>
-                      View all {customer.name} jobs →
-                    </Button>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          )}
+          {/* Customer */}
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer</div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold">{job.client}</span>
+              </div>
+              {isManager && (
+                <Button variant="link" size="sm" className="p-0 h-auto text-xs text-primary mt-1" onClick={() => navigate(`/customers/${job.customerId}`)}>
+                  View all {job.client} jobs →
+                </Button>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Notes for Techs (dispatcher) */}
           <Card className={effectiveJob.notes ? "border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10" : ""}>

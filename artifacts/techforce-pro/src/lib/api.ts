@@ -205,6 +205,7 @@ export const getJobs = (params?: Record<string, string>) => {
   const qs = params ? "?" + new URLSearchParams(params).toString() : "";
   return request<ApiJob[]>(`/jobs${qs}`);
 };
+export const getJob = (id: number) => request<ApiJob>(`/jobs/${id}`);
 export const getReturnJobs = () => request<ApiJob[]>("/jobs/returns");
 export const getRescheduleJobs = () => request<ApiJob[]>("/jobs/reschedules");
 export const createJob = (body: Record<string, unknown>) =>
