@@ -1503,3 +1503,113 @@ export const GetShopCalculatorResponseItem = zod.object({
 export const GetShopCalculatorResponse = zod.array(
   GetShopCalculatorResponseItem,
 );
+
+/**
+ * @summary List all appointments
+ */
+export const ListAppointmentsQueryParams = zod.object({
+  date: zod.coerce.string().optional(),
+});
+
+export const ListAppointmentsResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string().nullish(),
+  date: zod.string(),
+  startTime: zod.string(),
+  endTime: zod.string().nullish(),
+  type: zod.enum(["meeting", "site-visit", "call", "internal", "other"]),
+  participants: zod.string().nullish(),
+  location: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+export const ListAppointmentsResponse = zod.array(ListAppointmentsResponseItem);
+
+/**
+ * @summary Create a new appointment
+ */
+export const CreateAppointmentBody = zod.object({
+  title: zod.string(),
+  description: zod.string().optional(),
+  date: zod.string(),
+  startTime: zod.string(),
+  endTime: zod.string().optional(),
+  type: zod.enum(["meeting", "site-visit", "call", "internal", "other"]),
+  participants: zod.string().optional(),
+  location: zod.string().optional(),
+  notes: zod.string().optional(),
+  createdBy: zod.string().optional(),
+});
+
+/**
+ * @summary Update an appointment
+ */
+export const UpdateAppointmentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateAppointmentBody = zod.object({
+  title: zod.string().optional(),
+  description: zod.string().optional(),
+  date: zod.string().optional(),
+  startTime: zod.string().optional(),
+  endTime: zod.string().optional(),
+  type: zod.string().optional(),
+  participants: zod.string().optional(),
+  location: zod.string().optional(),
+  notes: zod.string().optional(),
+});
+
+export const UpdateAppointmentResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string().nullish(),
+  date: zod.string(),
+  startTime: zod.string(),
+  endTime: zod.string().nullish(),
+  type: zod.enum(["meeting", "site-visit", "call", "internal", "other"]),
+  participants: zod.string().nullish(),
+  location: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Delete an appointment
+ */
+export const DeleteAppointmentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary List all conversations
+ */
+export const ListOpenaiConversationsResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+export const ListOpenaiConversationsResponse = zod.array(
+  ListOpenaiConversationsResponseItem,
+);
+
+/**
+ * @summary Create a new conversation
+ */
+export const CreateOpenaiConversationBody = zod.object({
+  title: zod.string(),
+});
+
+/**
+ * @summary Send a text message and receive a streaming response
+ */
+export const SendOpenaiMessageParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const SendOpenaiMessageBody = zod.object({
+  content: zod.string(),
+});

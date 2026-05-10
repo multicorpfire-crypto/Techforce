@@ -744,6 +744,88 @@ export interface RecurringScheduleUpdate {
   notes?: string | null;
 }
 
+export type AppointmentType =
+  (typeof AppointmentType)[keyof typeof AppointmentType];
+
+export const AppointmentType = {
+  meeting: "meeting",
+  "site-visit": "site-visit",
+  call: "call",
+  internal: "internal",
+  other: "other",
+} as const;
+
+export interface Appointment {
+  id: number;
+  title: string;
+  /** @nullable */
+  description?: string | null;
+  date: string;
+  startTime: string;
+  /** @nullable */
+  endTime?: string | null;
+  type: AppointmentType;
+  /** @nullable */
+  participants?: string | null;
+  /** @nullable */
+  location?: string | null;
+  /** @nullable */
+  notes?: string | null;
+  /** @nullable */
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+export type CreateAppointmentBodyType =
+  (typeof CreateAppointmentBodyType)[keyof typeof CreateAppointmentBodyType];
+
+export const CreateAppointmentBodyType = {
+  meeting: "meeting",
+  "site-visit": "site-visit",
+  call: "call",
+  internal: "internal",
+  other: "other",
+} as const;
+
+export interface CreateAppointmentBody {
+  title: string;
+  description?: string;
+  date: string;
+  startTime: string;
+  endTime?: string;
+  type: CreateAppointmentBodyType;
+  participants?: string;
+  location?: string;
+  notes?: string;
+  createdBy?: string;
+}
+
+export interface UpdateAppointmentBody {
+  title?: string;
+  description?: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  type?: string;
+  participants?: string;
+  location?: string;
+  notes?: string;
+}
+
+export interface OpenaiConversation {
+  id: number;
+  title: string;
+  createdAt: string;
+}
+
+export interface CreateOpenaiConversationBody {
+  title: string;
+}
+
+export interface SendOpenaiMessageBody {
+  content: string;
+}
+
 export type ListActivityParams = {
   limit?: number;
   /**
@@ -814,4 +896,8 @@ export type ListTimeoffParams = {
 
 export type GetProfitabilitySummaryParams = {
   weekStart?: string;
+};
+
+export type ListAppointmentsParams = {
+  date?: string;
 };

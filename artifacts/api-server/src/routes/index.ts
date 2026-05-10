@@ -10,6 +10,8 @@ import invoicesRouter from "./invoices";
 import dashboardRouter from "./dashboard";
 import recurringSchedulesRouter from "./recurring-schedules";
 import invoiceScanRouter from "./invoice-scan";
+import appointmentsRouter from "./appointments";
+import openaiRouter from "./openai-chat";
 
 const router: IRouter = Router();
 
@@ -25,5 +27,7 @@ router.use(timeOffRouter);
 router.use(invoicesRouter);
 router.use(recurringSchedulesRouter);
 router.use(invoiceScanRouter);
+router.use(appointmentsRouter);
+router.use(openaiRouter);
 
 export default router;

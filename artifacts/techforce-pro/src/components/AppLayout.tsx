@@ -1,9 +1,14 @@
 import { Outlet } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 import { AppSidebar } from "./AppSidebar";
 import { ChatWidget } from "./ChatWidget";
+import { AIAssistant } from "./AIAssistant";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "./ui/sidebar";
 
 export function AppLayout() {
+  const { user } = useAuth();
+  const showAI = user?.role === "manager" || user?.role === "supervisor";
+
   return (
     <SidebarProvider>
       <AppSidebar />
@@ -16,6 +21,7 @@ export function AppLayout() {
         </main>
       </SidebarInset>
       <ChatWidget />
+      {showAI && <AIAssistant />}
     </SidebarProvider>
   );
 }

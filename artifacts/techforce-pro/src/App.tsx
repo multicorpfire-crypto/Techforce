@@ -42,7 +42,9 @@ import {
   EstimatesPage,
   CalendarPage,
   CustomerJobsPage,
+  AppointmentCalendarPage,
 } from "./pages";
+import { AIAssistant } from "./components/AIAssistant";
 
 // Guard: supervisors cannot access financial/accounting pages
 function ManagerOnly({ children }: { children: React.ReactNode }) {
@@ -95,6 +97,7 @@ function App() {
               <Route path="/open-jobs"       element={<OpenJobsPage />} />
               <Route path="/recurring-jobs" element={<RecurringJobsPage />} />
               <Route path="/calendar"       element={<CalendarPage />} />
+              <Route path="/appointments"   element={<AppointmentCalendarPage />} />
 
               {/* Management — financial pages restricted from supervisors */}
               <Route path="/employees"        element={<EmployeesPage />} />
