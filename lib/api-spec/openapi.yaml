@@ -1583,7 +1583,7 @@ components:
 
     JobInput:
       type: object
-      required: [customerId, serviceType, scheduledDate, scheduledTime, revenue, certRequired]
+      required: [customerId, serviceType, scheduledDate, scheduledTime, revenue]
       properties:
         customerId:
           type: integer
@@ -1605,12 +1605,13 @@ components:
           type: number
         certRequired:
           type: string
+          nullable: true
         recurring:
           type: boolean
         recurringInterval:
           type: ["string", "null"]
         notes:
-          type: string
+          type: ["string", "null"]
         estimateId:
           type: ["integer", "null"]
 

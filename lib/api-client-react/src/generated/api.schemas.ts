@@ -162,6 +162,8 @@ export interface Employee {
   billableRate: number;
   shopDaysAllowed: number;
   shopDaysUsedYtd: number;
+  allowedTrainingDays?: number;
+  trainingDaysUsedYtd?: number;
   utilizationPct: number;
   status: EmployeeStatus;
   hireDate?: string;
@@ -202,6 +204,8 @@ export interface EmployeeUpdate {
   billableRate?: number;
   shopDaysAllowed?: number;
   shopDaysUsedYtd?: number;
+  allowedTrainingDays?: number;
+  trainingDaysUsedYtd?: number;
   utilizationPct?: number;
   status?: string;
   notes?: string;
@@ -354,11 +358,12 @@ export interface JobInput {
   status?: string;
   priority?: string;
   revenue: number;
-  certRequired: string;
+  certRequired?: string | null;
   recurring?: boolean;
   /** @nullable */
   recurringInterval?: string | null;
-  notes?: string;
+  /** @nullable */
+  notes?: string | null;
   /** @nullable */
   estimateId?: number | null;
 }
@@ -464,7 +469,10 @@ export interface Invoice {
   id: number;
   customerId: number;
   customerName: string;
-  techName: string;
+  /** @nullable */
+  techId?: number | null;
+  /** @nullable */
+  techName?: string | null;
   /** @nullable */
   jobId?: number | null;
   /** @nullable */
@@ -486,7 +494,8 @@ export interface Invoice {
 
 export interface InvoiceInput {
   customerId: number;
-  techName: string;
+  /** @nullable */
+  techId?: number | null;
   /** @nullable */
   jobId?: number | null;
   /** @nullable */
@@ -499,6 +508,8 @@ export interface InvoiceInput {
 
 export interface InvoiceUpdate {
   status?: string;
+  /** @nullable */
+  techId?: number | null;
   due?: string;
   notes?: string;
   reminderSent?: boolean;

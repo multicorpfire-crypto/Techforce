@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { downloadDocument, downloadInvoicePdf } from "@/lib/docDownload";
 import {
   FileText, DollarSign, CheckCircle2, Clock, AlertTriangle,
   Send, Download, Plus, Search, Eye, TrendingUp,
@@ -412,7 +413,7 @@ function DocViewerDialog({
             <Button variant="outline" onClick={onClose} className="gap-1.5 text-sm">
               <XIcon className="size-3.5"/> Close
             </Button>
-            <Button className="gap-1.5 text-sm">
+            <Button className="gap-1.5 text-sm" onClick={() => downloadDocument(doc.name, { date: fmtDate(doc.date), issuedBy: "Multicorp Fire Protection Services" })}>
               <Download className="size-3.5"/> Download
             </Button>
           </div>
@@ -468,7 +469,7 @@ function InvoiceDocumentsSection({ inv }: { inv: ApiInvoice }) {
                     >
                       <Eye className="size-3"/> View
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
+                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => downloadDocument(doc.name, { date: fmtDate(doc.date), issuedBy: "Multicorp Fire Protection Services" })}>
                       <Download className="size-3"/> Save
                     </Button>
                   </div>
@@ -595,7 +596,7 @@ function InvoiceDetailDialog({
               <CheckCircle2 className="size-3.5" /> Record Payment
             </Button>
           )}
-          <Button variant="outline" size="sm" className="gap-1.5">
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => downloadInvoicePdf(inv)}>
             <Download className="size-3.5" /> Download PDF
           </Button>
         </div>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { downloadDocument } from "@/lib/docDownload";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -118,12 +119,17 @@ function timeAgo(iso: string) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-const SIMULATED_SIZES = ["420 KB", "1.1 MB", "280 KB", "890 KB"];
-const SIMULATED_NAMES: Record<Attachment["type"], string[]> = {
-  pdf:      ["report.pdf", "certificate.pdf", "work_order.pdf"],
-  image:    ["site_photo.jpg", "deficiency.png"],
-  document: ["notes.docx", "report.docx"],
-};
+function inferAttachType(filename: string): Attachment["type"] {
+  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+  if (["jpg", "jpeg", "png", "gif", "webp", "svg", "heic"].includes(ext)) return "image";
+  if (ext === "pdf") return "pdf";
+  return "document";
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 
 // ─── Inline document viewer ───────────────────────────────────────────────
 
@@ -164,7 +170,7 @@ function DocViewerDialog({
         </div>
         <div className="flex gap-2 justify-end pt-3 border-t">
           <Button variant="outline" onClick={onClose}>Close</Button>
-          <Button className="gap-1.5">
+          <Button className="gap-1.5" onClick={() => downloadDocument(fileName, { date: "May 2026", issuedBy: "Multicorp Fire Protection Services" })}>
             <Download className="size-3.5" /> Download {isPdf ? "PDF" : "File"}
           </Button>
         </div>
@@ -492,7 +498,7 @@ export function CustomerPortalPage() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [attachType, setAttachType] = useState<Attachment["type"]>("pdf");
+  const fileAttachRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     seedMessagesIfNeeded();
@@ -534,11 +540,15 @@ export function CustomerPortalPage() {
     refreshMsgs();
   }
 
-  function addAttachment() {
-    const names = SIMULATED_NAMES[attachType];
-    const name  = names[Math.floor(Math.random() * names.length)];
-    const size  = SIMULATED_SIZES[Math.floor(Math.random() * SIMULATED_SIZES.length)];
-    setAttachments(prev => [...prev, { name, type: attachType, size }]);
+  function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    const newAtts: Attachment[] = files.map(f => ({
+      name: f.name,
+      type: inferAttachType(f.name),
+      size: formatFileSize(f.size),
+    }));
+    setAttachments(prev => [...prev, ...newAtts]);
+    if (fileAttachRef.current) fileAttachRef.current.value = "";
   }
 
   const filteredLocations = customerLocations.filter(l =>
@@ -579,8 +589,8 @@ export function CustomerPortalPage() {
           </p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <Phone className="size-3.5" /> (410) 876-5000
+          <Button variant="outline" size="sm" className="gap-1.5" asChild>
+            <a href="tel:4108765000"><Phone className="size-3.5" /> (410) 876-5000</a>
           </Button>
           <Button size="sm" className="gap-1.5" onClick={() => setComposeOpen(true)}>
             <Mail className="size-3.5" /> Message Us
@@ -1183,19 +1193,12 @@ export function CustomerPortalPage() {
               <Textarea placeholder="Write your message..." rows={4} value={body} onChange={e => setBody(e.target.value)} />
             </div>
             <div>
-              <Label className="text-xs">Attach</Label>
+              <Label className="text-xs">Attachments</Label>
               <div className="flex gap-2 mt-1">
-                <Select value={attachType} onValueChange={v => setAttachType(v as Attachment["type"])}>
-                  <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pdf">PDF</SelectItem>
-                    <SelectItem value="image">Image</SelectItem>
-                    <SelectItem value="document">Document</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={addAttachment}>
-                  <Paperclip className="size-3" /> Attach File
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={() => fileAttachRef.current?.click()}>
+                  <Paperclip className="size-3" /> Choose Files
                 </Button>
+                <input ref={fileAttachRef} type="file" className="hidden" multiple onChange={handleFileSelect} />
               </div>
               {attachments.length > 0 && (
                 <div className="mt-2 space-y-1.5">

@@ -841,7 +841,9 @@ export function JobDetailPage() {
                 <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5"><User className="size-3"/> {customer.contact}</div>
                 {isManager && (
                   <>
-                    <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5"><Phone className="size-3"/> {customer.phone}</div>
+                    <a href={`tel:${customer.phone.replace(/\D/g, "")}`} className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5 hover:text-primary transition-colors">
+                      <Phone className="size-3"/> {customer.phone}
+                    </a>
                     <Button variant="link" size="sm" className="p-0 h-auto text-xs text-primary mt-1" onClick={() => navigate(`/customers/${customer.id}`)}>
                       View all {customer.name} jobs →
                     </Button>

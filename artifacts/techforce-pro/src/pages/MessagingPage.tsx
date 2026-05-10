@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   ArrowLeft,
   ChevronRight,
@@ -134,12 +134,17 @@ function AttachIcon({ type }: { type: Attachment["type"] }) {
   return                       <Paperclip  className="size-3.5 text-muted-foreground shrink-0" />;
 }
 
-const SIM_SIZES = ["1.2 MB", "380 KB", "540 KB", "2.1 MB", "900 KB"];
-const SIM_NAMES: Record<Attachment["type"], string[]> = {
-  image:    ["site_photo.jpg", "inspection_img.png", "photo.jpg"],
-  document: ["notes.docx", "work_order.docx", "report.docx"],
-  pdf:      ["report.pdf", "certificate.pdf", "invoice.pdf"],
-};
+function inferAttachType(filename: string): Attachment["type"] {
+  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+  if (["jpg", "jpeg", "png", "gif", "webp", "svg", "heic"].includes(ext)) return "image";
+  if (ext === "pdf") return "pdf";
+  return "document";
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 
 // ─── Component ────────────────────────────────────────────────────────────
 
@@ -162,7 +167,6 @@ export function MessagingPage() {
   const [subject,     setSubject]      = useState("");
   const [body,        setBody]         = useState("");
   const [attachments, setAttachments]  = useState<Attachment[]>([]);
-  const [attachType,  setAttachType]   = useState<Attachment["type"]>("pdf");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -215,11 +219,15 @@ export function MessagingPage() {
     refresh();
   }
 
-  function addAttachment() {
-    const names = SIM_NAMES[attachType];
-    const name  = names[Math.floor(Math.random() * names.length)];
-    const size  = SIM_SIZES[Math.floor(Math.random() * SIM_SIZES.length)];
-    setAttachments(prev => [...prev, { name, type: attachType, size }]);
+  function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    const newAtts: Attachment[] = files.map(f => ({
+      name: f.name,
+      type: inferAttachType(f.name),
+      size: formatFileSize(f.size),
+    }));
+    setAttachments(prev => [...prev, ...newAtts]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   function closeCompose() { setComposeOpen(false); setAttachments([]); }
@@ -470,19 +478,12 @@ export function MessagingPage() {
               <Textarea placeholder="Write your message…" rows={4} value={body} onChange={e => setBody(e.target.value)} />
             </div>
             <div>
-              <Label className="text-xs">Attach</Label>
+              <Label className="text-xs">Attachments</Label>
               <div className="flex gap-2 mt-1">
-                <Select value={attachType} onValueChange={v => setAttachType(v as Attachment["type"])}>
-                  <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pdf">PDF</SelectItem>
-                    <SelectItem value="image">Image</SelectItem>
-                    <SelectItem value="document">Document</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={addAttachment}>
-                  <Paperclip className="size-3" /> Attach File
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={() => fileInputRef.current?.click()}>
+                  <Paperclip className="size-3" /> Choose Files
                 </Button>
+                <input ref={fileInputRef} type="file" className="hidden" multiple onChange={handleFileSelect} />
               </div>
               {attachments.length > 0 && (
                 <div className="mt-2 space-y-1.5">

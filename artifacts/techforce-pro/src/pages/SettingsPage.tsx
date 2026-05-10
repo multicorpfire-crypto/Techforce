@@ -2,16 +2,19 @@ import {
   Bell,
   Bot,
   Calendar,
+  FileImage,
   Moon,
   Palette,
   Save,
   Settings2,
   Shield,
   Sun,
+  Trash2,
+  Upload,
   User,
   Wrench,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -81,6 +84,39 @@ export function SettingsPage() {
     emergencyDispatch: true,
   });
   const [saved, setSaved] = useState(false);
+
+  // Invoice templates (localStorage-backed)
+  type InvoiceTemplate = { name: string; dataUrl: string; uploadedAt: string };
+  const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplate[]>(() => {
+    try { return JSON.parse(localStorage.getItem("invoiceTemplates") ?? "[]"); }
+    catch { return []; }
+  });
+  const templateInputRef = useRef<HTMLInputElement>(null);
+
+  function handleTemplateUpload(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const dataUrl = ev.target?.result as string;
+        setInvoiceTemplates(prev => {
+          const next = [...prev, { name: file.name, dataUrl, uploadedAt: new Date().toLocaleDateString() }];
+          localStorage.setItem("invoiceTemplates", JSON.stringify(next));
+          return next;
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+    if (templateInputRef.current) templateInputRef.current.value = "";
+  }
+
+  function removeTemplate(idx: number) {
+    setInvoiceTemplates(prev => {
+      const next = prev.filter((_, i) => i !== idx);
+      localStorage.setItem("invoiceTemplates", JSON.stringify(next));
+      return next;
+    });
+  }
 
   function saveSettings() {
     setSaved(true);
@@ -356,6 +392,72 @@ export function SettingsPage() {
                 <Save className="size-4 mr-2" />
                 {saved ? "Saved!" : "Save AI Settings"}
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* Invoice Templates */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <FileImage className="size-4 text-primary" />
+                Invoice Templates
+              </CardTitle>
+              <CardDescription>
+                Upload branded invoice templates that the AI will use when generating invoices. Supports PNG, JPG, and PDF files.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => templateInputRef.current?.click()}
+                >
+                  <Upload className="size-4" /> Upload Template
+                </Button>
+                <input
+                  ref={templateInputRef}
+                  type="file"
+                  className="hidden"
+                  accept="image/png,image/jpeg,image/jpg,application/pdf"
+                  multiple
+                  onChange={handleTemplateUpload}
+                />
+              </div>
+
+              {invoiceTemplates.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border p-8 text-center">
+                  <FileImage className="size-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">No templates uploaded yet.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Upload a template image or PDF to get started.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {invoiceTemplates.map((tpl, i) => (
+                    <div key={i} className="flex items-center gap-3 rounded-lg border border-border p-3 bg-muted/30">
+                      {tpl.dataUrl.startsWith("data:image") ? (
+                        <img src={tpl.dataUrl} alt={tpl.name} className="size-12 rounded object-cover border border-border flex-shrink-0" />
+                      ) : (
+                        <div className="size-12 rounded border border-border bg-muted flex items-center justify-center flex-shrink-0">
+                          <FileImage className="size-6 text-muted-foreground" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{tpl.name}</p>
+                        <p className="text-xs text-muted-foreground">Uploaded {tpl.uploadedAt}</p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-muted-foreground hover:text-destructive flex-shrink-0"
+                        onClick={() => removeTemplate(i)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
