@@ -37,8 +37,10 @@ interface TechRow {
   revenueYTD: number; revenueMonth: number; status: string;
 }
 
+type DayType = "billable" | "shop" | "training" | "callout" | "off";
+
 interface WeekScheduleDay {
-  type: "billable" | "shop" | "training" | "off";
+  type: DayType;
 }
 
 interface WeekSchedule {
@@ -85,10 +87,17 @@ function calcRow(tech: TechRow, rate: number, period: Period, p: BurdenParams) {
 
 // ─── Day cell (weekly table) ──────────────────────────────────────────────────
 
+const DAY_TYPE_OPTIONS: { type: DayType; label: string; short: string; cls: string; activeCls: string }[] = [
+  { type: "billable", label: "Billable",  short: "BILL",    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300",   activeCls: "ring-emerald-400" },
+  { type: "shop",     label: "Shop Day",  short: "SHOP",    cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 font-bold",        activeCls: "ring-red-400" },
+  { type: "training", label: "Training",  short: "TRAIN",   cls: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",          activeCls: "ring-amber-400" },
+  { type: "callout",  label: "Call Out",  short: "CALLOUT", cls: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",      activeCls: "ring-purple-400" },
+  { type: "off",      label: "Off Day",   short: "OFF",     cls: "bg-muted text-muted-foreground",                                                activeCls: "ring-border" },
+];
+
 function getDayCell(type: string) {
-  if (type === "shop")     return { label: "SHOP",  cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 font-bold" };
-  if (type === "training") return { label: "TRAIN", cls: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" };
-  if (type === "off")      return { label: "OFF",   cls: "bg-muted text-muted-foreground" };
+  const opt = DAY_TYPE_OPTIONS.find(o => o.type === type);
+  if (opt) return { label: opt.short, cls: opt.cls };
   return { label: "Billable", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300" };
 }
 
@@ -122,6 +131,10 @@ function WeeklyTable({
   const [editingCell, setEditingCell] = useState<{ techId: string; dayIdx: number } | null>(null);
   const [cellEditVal, setCellEditVal] = useState("");
 
+  // Day type overrides — lets any cell be changed to billable/shop/training/callout/off
+  const [dayTypeOverrides, setDayTypeOverrides] = useState<Record<string, Record<number, DayType>>>({});
+  const [openTypeMenu, setOpenTypeMenu] = useState<{ techId: string; dayIdx: number } | null>(null);
+
   // Shop days editing state
   const [editingShopId, setEditingShopId] = useState<string | null>(null);
   const [shopEditVal,   setShopEditVal]   = useState("");
@@ -129,6 +142,19 @@ function WeeklyTable({
   // Training days editing state
   const [editingTrainId, setEditingTrainId] = useState<string | null>(null);
   const [trainEditVal,   setTrainEditVal]   = useState("");
+
+  function getEffectiveType(techId: string, dayIdx: number, originalType: DayType): DayType {
+    return dayTypeOverrides[techId]?.[dayIdx] ?? originalType;
+  }
+
+  function applyDayType(techId: string, dayIdx: number, type: DayType) {
+    setDayTypeOverrides(prev => ({
+      ...prev,
+      [techId]: { ...(prev[techId] ?? {}), [dayIdx]: type },
+    }));
+    setOpenTypeMenu(null);
+    setEditingCell(null);
+  }
 
   // Pre-populate overrides with actual job revenue data when it arrives
   const [overridesSeeded, setOverridesSeeded] = useState(false);
@@ -200,15 +226,16 @@ function WeeklyTable({
   }
 
   function getTechWeekTotal(emp: WeekSchedule) {
-    return emp.days.reduce((s, d, i) => d.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
+    return emp.days.reduce((s, d, i) =>
+      getEffectiveType(emp.techId, i, d.type) === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
   }
 
   const totalWeekRev = empSchedules.reduce((s, emp) => s + getTechWeekTotal(emp), 0);
 
   const salaryCostWeek = salaryData.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0);
   const burdenCostWeek = salaryData.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
-  const fuelCostWeek   = empSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0);
-  const toolsCostWeek  = empSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
+  const fuelCostWeek   = empSchedules.reduce((s, e) => s + e.days.filter((d, i) => getEffectiveType(e.techId, i, d.type) === "billable").length * params.fuelPerDay, 0);
+  const toolsCostWeek  = empSchedules.reduce((s, e) => s + e.days.filter((d, i) => getEffectiveType(e.techId, i, d.type) === "billable").length * params.toolsPerDay, 0);
   const netWeekPL = totalWeekRev - salaryCostWeek - burdenCostWeek - fuelCostWeek - toolsCostWeek;
 
   return (
@@ -253,7 +280,42 @@ function WeeklyTable({
                   </td>
 
                   {emp.days.map((d, i) => {
-                    if (d.type === "billable") {
+                    const effectiveType = getEffectiveType(emp.techId, i, d.type);
+                    const isTypeMenuOpen = openTypeMenu?.techId === emp.techId && openTypeMenu?.dayIdx === i;
+
+                    // ── Type picker inline panel ──
+                    if (isTypeMenuOpen) {
+                      return (
+                        <td key={i} className="px-1 py-1 text-center">
+                          <div className="inline-flex flex-col gap-1 items-center bg-card border border-border rounded-xl shadow-lg p-1.5 z-10">
+                            <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide mb-0.5">Change Day Type</span>
+                            <div className="grid grid-cols-1 gap-0.5 w-full">
+                              {DAY_TYPE_OPTIONS.map(opt => (
+                                <button
+                                  key={opt.type}
+                                  onClick={() => applyDayType(emp.techId, i, opt.type)}
+                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-md transition-all text-left
+                                    ${opt.cls}
+                                    ${effectiveType === opt.type ? `ring-2 ${opt.activeCls}` : "opacity-70 hover:opacity-100"}
+                                  `}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              onClick={() => setOpenTypeMenu(null)}
+                              className="text-[10px] text-muted-foreground hover:text-foreground mt-0.5"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </td>
+                      );
+                    }
+
+                    // ── Billable cell ──
+                    if (effectiveType === "billable") {
                       const dayRev = getDayRev(emp.techId, i);
                       const isOverridden = dayRevOverrides[emp.techId]?.[i] !== undefined;
                       const isEditingThisCell = editingCell?.techId === emp.techId && editingCell?.dayIdx === i;
@@ -277,30 +339,46 @@ function WeeklyTable({
                               </button>
                             </div>
                           ) : (
-                            <button
-                              onClick={() => startCellEdit(emp.techId, i)}
-                              className={`group inline-flex flex-col items-center rounded-md px-2 py-1.5 transition-colors
-                                ${isOverridden
-                                  ? "bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300"
-                                  : "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
-                                }`}
-                            >
-                              <span className="text-sm font-bold leading-tight">{fmt(dayRev, true)}</span>
-                              <span className="text-[11px] opacity-60 flex items-center gap-0.5 leading-tight">
-                                {isOverridden ? "edited" : "billable"}
-                                <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
-                              </span>
-                            </button>
+                            <div className="flex flex-col items-center gap-0.5">
+                              <button
+                                onClick={() => startCellEdit(emp.techId, i)}
+                                className={`group inline-flex flex-col items-center rounded-md px-2 py-1.5 transition-colors
+                                  ${isOverridden
+                                    ? "bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300"
+                                    : "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
+                                  }`}
+                              >
+                                <span className="text-sm font-bold leading-tight">{fmt(dayRev, true)}</span>
+                                <span className="text-[11px] opacity-60 flex items-center gap-0.5 leading-tight">
+                                  {isOverridden ? "edited" : "billable"}
+                                  <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
+                                </span>
+                              </button>
+                              <button
+                                onClick={() => setOpenTypeMenu({ techId: emp.techId, dayIdx: i })}
+                                className="text-[9px] text-muted-foreground hover:text-primary transition-colors"
+                                title="Change day type"
+                              >
+                                ▾ type
+                              </button>
+                            </div>
                           )}
                         </td>
                       );
                     }
-                    const cell = getDayCell(d.type);
+
+                    // ── Non-billable cell (shop / training / callout / off) — clickable to change ──
+                    const cell = getDayCell(effectiveType);
                     return (
-                      <td key={i} className="px-2 py-3 text-center">
-                        <span className={`inline-block rounded-md px-2.5 py-1.5 text-sm font-medium ${cell.cls}`}>
-                          {cell.label}
-                        </span>
+                      <td key={i} className="px-1 py-2 text-center">
+                        <button
+                          onClick={() => setOpenTypeMenu({ techId: emp.techId, dayIdx: i })}
+                          className={`inline-flex flex-col items-center rounded-md px-2.5 py-1.5 text-sm font-medium transition-all hover:opacity-80 hover:shadow-sm ${cell.cls}`}
+                          title="Click to change day type"
+                        >
+                          <span>{cell.label}</span>
+                          <span className="text-[9px] opacity-50">▾ change</span>
+                        </button>
                       </td>
                     );
                   })}
@@ -436,19 +514,21 @@ function WeeklyTable({
               <td className="px-4 py-3 text-sm text-foreground">TOTAL</td>
               {[0, 1, 2, 3, 4].map(i => {
                 const dayTotal = empSchedules.reduce((s, emp) =>
-                  emp.days[i]?.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
-                const shopCount  = empSchedules.filter(e => e.days[i]?.type === "shop").length;
-                const trainCount = empSchedules.filter(e => e.days[i]?.type === "training").length;
-                const billCount  = empSchedules.filter(e => e.days[i]?.type === "billable").length;
+                  getEffectiveType(emp.techId, i, emp.days[i]?.type ?? "off") === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
+                const shopCount    = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "shop").length;
+                const trainCount   = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "training").length;
+                const calloutCount = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "callout").length;
+                const billCount    = empSchedules.filter(e => getEffectiveType(e.techId, i, e.days[i]?.type ?? "off") === "billable").length;
                 return (
                   <td key={i} className="px-1 py-3 text-center">
                     {billCount > 0 && (
                       <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">{fmt(dayTotal, true)}</div>
                     )}
                     <div className="text-xs text-muted-foreground mt-0.5 space-x-1">
-                      {shopCount  > 0 && <span className="text-red-500">{shopCount}S</span>}
-                      {trainCount > 0 && <span className="text-amber-500">{trainCount}T</span>}
-                      {billCount  > 0 && <span className="text-emerald-600">{billCount}B</span>}
+                      {shopCount    > 0 && <span className="text-red-500">{shopCount}S</span>}
+                      {trainCount   > 0 && <span className="text-amber-500">{trainCount}T</span>}
+                      {calloutCount > 0 && <span className="text-purple-500">{calloutCount}C</span>}
+                      {billCount    > 0 && <span className="text-emerald-600">{billCount}B</span>}
                     </div>
                   </td>
                 );
@@ -766,14 +846,14 @@ export function ProfitabilityPage() {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           {
             label: period === "weekly" && actualWeekRevenue > 0 ? "Weekly Revenue (Actual)" : `${periodLabel} Revenue${hourly ? " (avg/hr)" : ""}`,
             value: period === "weekly" && actualWeekRevenue > 0
               ? (hourly ? actualWeekRevenue / (params.workDaysPerWeek * params.hoursPerDay) : actualWeekRevenue)
               : (hourly ? totals.revenue / (workDays(period, params) * params.hoursPerDay) : totals.revenue),
-            icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-900/20",
+            icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-100 dark:bg-emerald-900/30",
           },
           {
             label: `${periodLabel} Net Profit${hourly ? " (avg/hr)" : ""}`,
@@ -787,22 +867,22 @@ export function ProfitabilityPage() {
             })(),
             icon: totals.netProfit >= 0 ? TrendingUp : TrendingDown,
             color: totals.netProfit >= 0 ? "text-emerald-600" : "text-red-500",
-            bg: totals.netProfit >= 0 ? "bg-emerald-50 dark:bg-emerald-900/20" : "bg-red-50 dark:bg-red-900/20",
+            bg: totals.netProfit >= 0 ? "bg-emerald-100 dark:bg-emerald-900/30" : "bg-red-100 dark:bg-red-900/30",
           },
-          { label: `Fuel Cost${unitLabel}`, value: hourly ? totals.fuelCost / (workDays(period, params) * params.hoursPerDay) : totals.fuelCost, icon: Fuel, color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20" },
-          { label: `Tools Cost${unitLabel}`, value: hourly ? totals.toolsCost / (workDays(period, params) * params.hoursPerDay) : totals.toolsCost, icon: Wrench, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20" },
+          { label: `Fuel Cost${unitLabel}`, value: hourly ? totals.fuelCost / (workDays(period, params) * params.hoursPerDay) : totals.fuelCost, icon: Fuel, color: "text-amber-600", bg: "bg-amber-100 dark:bg-amber-900/30" },
+          { label: `Tools Cost${unitLabel}`, value: hourly ? totals.toolsCost / (workDays(period, params) * params.hoursPerDay) : totals.toolsCost, icon: Wrench, color: "text-blue-600", bg: "bg-blue-100 dark:bg-blue-900/30" },
         ].map(kpi => {
           const Icon = kpi.icon;
           return (
             <Card key={kpi.label} className="overflow-hidden">
-              <CardContent className="pt-4 pb-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`size-10 rounded-lg ${kpi.bg} flex items-center justify-center shrink-0`}>
-                    <Icon className={`size-5 ${kpi.color}`}/>
+              <CardContent className="p-3 sm:p-4">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className={`size-8 sm:size-9 rounded-lg ${kpi.bg} flex items-center justify-center shrink-0 mt-0.5`}>
+                    <Icon className={`size-4 sm:size-5 ${kpi.color}`}/>
                   </div>
                   <div className="min-w-0 flex-1 overflow-hidden">
-                    <div className="text-xs text-muted-foreground truncate">{kpi.label}</div>
-                    <div className={`text-xl font-bold ${kpi.color} truncate`}>{fmt(kpi.value, true)}</div>
+                    <div className="text-[10px] sm:text-xs text-muted-foreground leading-tight line-clamp-2">{kpi.label}</div>
+                    <div className={`text-lg sm:text-xl font-bold ${kpi.color} mt-0.5`}>{fmt(kpi.value, true)}</div>
                   </div>
                 </div>
               </CardContent>
