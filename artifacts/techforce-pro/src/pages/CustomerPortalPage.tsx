@@ -847,30 +847,6 @@ export function CustomerPortalPage() {
             </CardContent>
           </Card>
 
-          {/* AI Invoice Scan */}
-          <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-primary/[0.02]">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-4">
-                <div className="size-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                  <Camera className="size-6 text-primary" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <p className="text-sm font-bold">Submit an Invoice</p>
-                    <Badge variant="secondary" className="text-[9px] gap-0.5 bg-primary/10 text-primary border-primary/20">
-                      <Sparkles className="size-2.5" /> AI-Powered
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Have a paper invoice? Snap a photo and AI will read the template — then confirm or edit the line items before submitting.
-                  </p>
-                </div>
-                <Button size="sm" className="gap-1.5 shrink-0" onClick={() => setScanOpen(true)}>
-                  <Camera className="size-3.5" /> Scan Invoice
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
         </TabsContent>
 
         {/* ── Tab: Job History ── */}

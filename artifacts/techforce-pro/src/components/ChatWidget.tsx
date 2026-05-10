@@ -57,6 +57,19 @@ export function ChatWidget() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    function handleMouseDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => document.removeEventListener("mousedown", handleMouseDown);
+  }, [open]);
 
   const isManager = user?.role === "manager";
 
@@ -150,7 +163,7 @@ export function ChatWidget() {
 
   return (
     <>
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
+      <div ref={containerRef} className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
         {open && (
           <div className="w-80 bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-2" style={{ maxHeight: 500 }}>
             {/* Header */}

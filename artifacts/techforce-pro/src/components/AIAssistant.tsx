@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Bot, X, Send, Minimize2, Maximize2, Sparkles,
-  RotateCcw, ChevronDown,
+  RotateCcw,
 } from "lucide-react";
 
 const API = "/api";
@@ -67,6 +67,7 @@ export function AIAssistant() {
   const [showQuickPrompts, setShowQuickPrompts] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open && !convId) {
@@ -84,6 +85,18 @@ export function AIAssistant() {
     }
   }, [open, minimized]);
 
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    function handleMouseDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => document.removeEventListener("mousedown", handleMouseDown);
+  }, [open]);
+
   async function initConversation() {
     try {
       const r = await fetch(`${API}/openai/conversations`, {
@@ -99,7 +112,31 @@ export function AIAssistant() {
   }
 
   async function sendMessage(text: string) {
-    if (!text.trim() || loading || !convId) return;
+    if (!text.trim() || loading) return;
+
+    // If no convId yet, try to create one first
+    let activeConvId = convId;
+    if (!activeConvId) {
+      try {
+        const r = await fetch(`${API}/openai/conversations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: `TechForce AI Session — ${new Date().toLocaleString()}` }),
+        });
+        if (r.ok) {
+          const conv = await r.json();
+          activeConvId = conv.id;
+          setConvId(conv.id);
+        } else {
+          setMessages(prev => [...prev, { role: "assistant", content: "Unable to connect to AI. Please try again.", id: crypto.randomUUID() }]);
+          return;
+        }
+      } catch {
+        setMessages(prev => [...prev, { role: "assistant", content: "Unable to connect to AI. Please try again.", id: crypto.randomUUID() }]);
+        return;
+      }
+    }
+
     const userMsg: Message = { role: "user", content: text.trim(), id: crypto.randomUUID() };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
@@ -108,7 +145,7 @@ export function AIAssistant() {
     setShowQuickPrompts(false);
 
     try {
-      const res = await fetch(`${API}/openai/conversations/${convId}/messages`, {
+      const res = await fetch(`${API}/openai/conversations/${activeConvId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text.trim() }),
@@ -175,12 +212,14 @@ export function AIAssistant() {
 
   return (
     <div
+      ref={containerRef}
       className={`fixed bottom-5 right-5 z-50 flex flex-col bg-card border border-border rounded-2xl shadow-2xl transition-all duration-200
-        ${minimized ? "w-72 h-14" : "w-[380px] h-[600px] sm:w-[420px]"}
+        ${minimized ? "w-72 h-14" : "w-[380px] sm:w-[420px]"}
       `}
+      style={minimized ? undefined : { maxHeight: "min(600px, calc(100vh - 80px))" }}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b rounded-t-2xl bg-primary text-primary-foreground">
+      <div className="flex items-center justify-between px-4 py-3 border-b rounded-t-2xl bg-primary text-primary-foreground shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="size-8 rounded-full bg-primary-foreground/20 flex items-center justify-center">
             <Bot className="size-4" />
@@ -209,7 +248,7 @@ export function AIAssistant() {
       {!minimized && (
         <>
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-1">
+          <div className="flex-1 overflow-y-auto p-4 space-y-1 min-h-0">
             {messages.length === 0 && !loading && (
               <div className="text-center py-4">
                 <div className="size-14 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
@@ -252,7 +291,7 @@ export function AIAssistant() {
 
           {/* Quick prompts */}
           {showQuickPrompts && messages.length === 0 && (
-            <div className="px-4 pb-2">
+            <div className="px-4 pb-2 shrink-0">
               <div className="flex items-center gap-1 mb-2 text-[10px] text-muted-foreground font-medium uppercase tracking-wide">
                 <Sparkles className="size-3" /> Quick Actions
               </div>
@@ -271,7 +310,7 @@ export function AIAssistant() {
           )}
 
           {/* Input */}
-          <div className="p-3 border-t flex gap-2 items-end">
+          <div className="p-3 border-t flex gap-2 items-end shrink-0">
             <Input
               ref={inputRef}
               placeholder="Ask anything or give a command..."
@@ -283,14 +322,14 @@ export function AIAssistant() {
                   sendMessage(input);
                 }
               }}
-              disabled={loading || !convId}
+              disabled={loading}
               className="text-sm flex-1 rounded-xl border-border focus-visible:ring-primary/40"
             />
             <Button
               size="icon"
               className="size-9 rounded-xl shrink-0"
               onClick={() => sendMessage(input)}
-              disabled={!input.trim() || loading || !convId}
+              disabled={!input.trim() || loading}
             >
               <Send className="size-4" />
             </Button>

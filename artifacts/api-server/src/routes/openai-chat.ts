@@ -261,8 +261,8 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
       loopCount++;
 
       const completion = await openai.chat.completions.create({
-        model: "gpt-5.4",
-        max_completion_tokens: 8192,
+        model: "gpt-4o",
+        max_tokens: 2048,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         messages: chatMessages as any,
         tools: TOOLS,
