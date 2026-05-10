@@ -27,7 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
-import { employees } from "@/lib/mockData";
+import { getEmployees, type ApiEmployee } from "@/lib/api";
 
 type RequestType = "shop-day" | "vacation" | "sick" | "training" | "truck-maintenance" | "other";
 type RequestStatus = "pending" | "approved" | "denied";
@@ -92,6 +92,11 @@ export function TimeOffPage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewing, setReviewing] = useState<TimeOffRequest | null>(null);
   const [reviewNote, setReviewNote] = useState("");
+  const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
+
+  useEffect(() => {
+    getEmployees().then(setApiEmployees).catch(() => {});
+  }, []);
 
   // New request form state
   const [form, setForm] = useState({
@@ -110,11 +115,12 @@ export function TimeOffPage() {
   function submitRequest() {
     if (!form.startDate || !form.reason) return;
     const tech = isManager
-      ? employees[0]
-      : employees.find(e => e.id === user?.id) ?? employees[0];
+      ? apiEmployees[0]
+      : apiEmployees.find(e => String(e.id) === user?.id) ?? apiEmployees[0];
+    if (!tech) return;
     const req: TimeOffRequest = {
       id: `TOR-${Date.now()}`,
-      techId: tech.id,
+      techId: String(tech.id),
       techName: tech.name,
       type: form.type,
       startDate: form.startDate,
@@ -159,50 +165,117 @@ export function TimeOffPage() {
               : "Submit shop day, vacation, training, and leave requests"}
           </p>
         </div>
-        <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setSubmitOpen(true)}>
-          <Plus className="size-3.5" /> New Request
+        <Button className="gap-1.5 self-start sm:self-auto" onClick={() => setSubmitOpen(true)}>
+          <Plus className="size-4" /> New Request
         </Button>
       </div>
 
-      {/* Pending banner (manager only) */}
+      {/* Pending count alert for manager */}
       {isManager && pending.length > 0 && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Clock className="size-5 text-amber-600 shrink-0" />
-            <div>
-              <div className="font-semibold text-amber-700 dark:text-amber-300">{pending.length} request{pending.length !== 1 ? "s" : ""} waiting for your approval</div>
-              <div className="text-sm text-amber-600 dark:text-amber-400">
-                {pending.map(r => r.techName).join(", ")}
-              </div>
-            </div>
+        <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/80 dark:bg-amber-950/20 p-4 flex items-center gap-3">
+          <Clock className="size-5 text-amber-600 shrink-0" />
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+              {pending.length} request{pending.length !== 1 ? "s" : ""} pending your review
+            </p>
+            <p className="text-xs text-amber-600/80 mt-0.5">Review and approve or deny below</p>
           </div>
-          <Button size="sm" variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-300 shrink-0" onClick={() => setTab("pending")}>
-            Review Now →
-          </Button>
         </div>
       )}
 
-      {/* Employee stats (manager only) */}
-      {isManager && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {employees.map(emp => {
-            const empReqs = requests.filter(r => r.techId === emp.id);
-            const shopUsed = empReqs.filter(r => r.type === "shop-day" && r.status === "approved").length;
+      {/* Filter tabs */}
+      <div className="flex items-center gap-3">
+        <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)}>
+          <TabsList>
+            <TabsTrigger value="all">All ({myRequests.length})</TabsTrigger>
+            <TabsTrigger value="pending">Pending ({myRequests.filter(r => r.status === "pending").length})</TabsTrigger>
+            <TabsTrigger value="approved">Approved ({myRequests.filter(r => r.status === "approved").length})</TabsTrigger>
+            <TabsTrigger value="denied">Denied ({myRequests.filter(r => r.status === "denied").length})</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      {/* Request List */}
+      {displayed.length === 0 ? (
+        <Card>
+          <CardContent className="py-16 text-center">
+            <CalendarOff className="size-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground">No {tab === "all" ? "" : tab} requests found.</p>
+            <Button variant="link" size="sm" className="mt-2" onClick={() => setSubmitOpen(true)}>Submit a request →</Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {displayed.map(req => {
+            const TypeIcon = TYPE_CONFIG[req.type]?.icon ?? MoreHorizontal;
             return (
-              <Card key={emp.id} className="text-center">
-                <CardContent className="pt-3 pb-3">
-                  <div className="size-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm mx-auto mb-2">
-                    {emp.avatar}
+              <Card key={req.id} className="overflow-hidden">
+                <CardContent className="p-4">
+                  <div className="flex items-start gap-4">
+                    <div className="size-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                      <TypeIcon className="size-5 text-muted-foreground" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2 flex-wrap">
+                        <div>
+                          <div className="font-semibold text-sm">{TYPE_CONFIG[req.type]?.label ?? req.type}</div>
+                          {isManager && (
+                            <div className="text-xs text-muted-foreground mt-0.5">{req.techName}</div>
+                          )}
+                        </div>
+                        <Badge className={`text-[10px] ${STATUS_COLOR[req.status]}`} variant="secondary">
+                          {req.status === "approved" && <CheckCircle2 className="size-3 mr-1" />}
+                          {req.status === "denied" && <XCircle className="size-3 mr-1" />}
+                          {req.status === "pending" && <Clock className="size-3 mr-1" />}
+                          {req.status.charAt(0).toUpperCase() + req.status.slice(1)}
+                        </Badge>
+                      </div>
+
+                      <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                        <span>
+                          {req.startDate}{req.endDate !== req.startDate ? ` – ${req.endDate}` : ""}
+                        </span>
+                        <span>Submitted {new Date(req.submittedAt).toLocaleDateString()}</span>
+                        {req.reviewedBy && <span>Reviewed by {req.reviewedBy}</span>}
+                      </div>
+
+                      <p className="text-sm mt-2">{req.reason}</p>
+                      {req.notes && <p className="text-xs text-muted-foreground mt-1 italic">"{req.notes}"</p>}
+                      {req.reviewNote && (
+                        <p className="text-xs mt-1.5 rounded bg-muted/50 px-2 py-1">
+                          <span className="font-medium">Manager note:</span> {req.reviewNote}
+                        </p>
+                      )}
+
+                      {isManager && req.status === "pending" && (
+                        <div className="flex gap-2 mt-3">
+                          <Button
+                            size="sm"
+                            className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700"
+                            onClick={() => { setReviewing(req); setReviewNote(""); setReviewOpen(true); }}
+                          >
+                            <CheckCircle2 className="size-3.5" /> Review
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5 text-xs text-emerald-600"
+                            onClick={() => review(req, "approved")}
+                          >
+                            Quick Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5 text-xs text-red-600"
+                            onClick={() => review(req, "denied")}
+                          >
+                            Quick Deny
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-xs font-medium leading-tight">{emp.name.split(" ")[0]}</div>
-                  <div className="text-[10px] text-muted-foreground mt-1">
-                    Shop: {emp.shopDaysUsed}/{emp.shopDaysAllowed}
-                  </div>
-                  {empReqs.filter(r => r.status === "pending").length > 0 && (
-                    <Badge variant="destructive" className="text-[9px] mt-1 px-1.5 py-0">
-                      {empReqs.filter(r => r.status === "pending").length} pending
-                    </Badge>
-                  )}
                 </CardContent>
               </Card>
             );
@@ -210,169 +283,127 @@ export function TimeOffPage() {
         </div>
       )}
 
-      {/* Filter tabs */}
-      <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)}>
-        <TabsList>
-          <TabsTrigger value="all">All ({myRequests.length})</TabsTrigger>
-          <TabsTrigger value="pending">Pending ({myRequests.filter(r => r.status === "pending").length})</TabsTrigger>
-          <TabsTrigger value="approved">Approved ({myRequests.filter(r => r.status === "approved").length})</TabsTrigger>
-          <TabsTrigger value="denied">Denied ({myRequests.filter(r => r.status === "denied").length})</TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {/* Requests list */}
-      <div className="space-y-3">
-        {displayed.length === 0 && (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <CalendarOff className="size-10 text-muted-foreground mx-auto mb-3" />
-              <div className="text-muted-foreground text-sm">No requests found.</div>
-            </CardContent>
-          </Card>
-        )}
-        {displayed.map(req => {
-          const TypeIcon = TYPE_CONFIG[req.type].icon;
-          const multiDay = req.startDate !== req.endDate;
-          return (
-            <Card key={req.id} className={req.status === "pending" ? "border-amber-500/30" : ""}>
-              <CardContent className="p-4">
-                <div className="flex items-start gap-4">
-                  <div className="size-10 rounded-lg bg-muted/50 flex items-center justify-center shrink-0">
-                    <TypeIcon className="size-5 text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-3 flex-wrap">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm">{req.techName}</span>
-                          <Badge variant="secondary" className={`text-[10px] ${STATUS_COLOR[req.status]}`}>{req.status}</Badge>
-                          <Badge variant="outline" className="text-[10px]">{TYPE_CONFIG[req.type].label}</Badge>
-                        </div>
-                        <div className="text-sm text-muted-foreground mt-0.5">
-                          {req.startDate}{multiDay ? ` → ${req.endDate}` : ""}
-                        </div>
-                      </div>
-                      {isManager && req.status === "pending" && (
-                        <div className="flex gap-2 shrink-0">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 gap-1 text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-900/20"
-                            onClick={() => { setReviewing(req); setReviewNote(""); setReviewOpen(true); }}
-                          >
-                            <XCircle className="size-3.5" /> Deny
-                          </Button>
-                          <Button
-                            size="sm"
-                            className="h-8 gap-1 bg-emerald-600 hover:bg-emerald-700"
-                            onClick={() => { const updated = requests.map(r => r.id === req.id ? { ...r, status: "approved" as RequestStatus, reviewedBy: user?.name ?? "Admin", reviewNote: "" } : r); persist(updated); }}
-                          >
-                            <CheckCircle2 className="size-3.5" /> Approve
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                    <div className="mt-2 text-xs text-foreground/80">{req.reason}</div>
-                    {req.notes && <div className="text-xs text-muted-foreground mt-0.5">{req.notes}</div>}
-                    {req.reviewNote && (
-                      <div className="mt-2 text-xs text-muted-foreground bg-muted/40 rounded px-2 py-1">
-                        <span className="font-medium">{req.reviewedBy}:</span> {req.reviewNote || "—"}
-                      </div>
-                    )}
-                    <div className="text-[10px] text-muted-foreground mt-2">
-                      Submitted {new Date(req.submittedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* Submit dialog */}
+      {/* Submit Request Dialog */}
       <Dialog open={submitOpen} onOpenChange={setSubmitOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Plus className="size-5 text-primary" /> New Request
+              <Plus className="size-5 text-primary" />
+              Submit Request
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            {isManager && (
-              <div>
-                <Label className="text-xs">Submit on behalf of</Label>
-                <Select>
-                  <SelectTrigger><SelectValue placeholder="Select employee…" /></SelectTrigger>
-                  <SelectContent>
-                    {employees.map(e => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
             <div>
               <Label className="text-xs">Request Type</Label>
               <Select value={form.type} onValueChange={v => setForm(f => ({ ...f, type: v as RequestType }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(TYPE_CONFIG) as RequestType[]).map(k => (
-                    <SelectItem key={k} value={k}>{TYPE_CONFIG[k].label}</SelectItem>
+                  {Object.entries(TYPE_CONFIG).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>{v.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs">Start Date</Label>
-                <Input type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} />
+                <Label className="text-xs">Start Date *</Label>
+                <Input
+                  type="date"
+                  value={form.startDate}
+                  onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))}
+                />
               </div>
               <div>
                 <Label className="text-xs">End Date</Label>
-                <Input type="date" value={form.endDate} onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} placeholder="Same as start" />
+                <Input
+                  type="date"
+                  value={form.endDate}
+                  onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))}
+                />
               </div>
             </div>
             <div>
               <Label className="text-xs">Reason *</Label>
-              <Input placeholder="Brief reason for request" value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} />
+              <Input
+                placeholder="Brief reason for this request"
+                value={form.reason}
+                onChange={e => setForm(f => ({ ...f, reason: e.target.value }))}
+              />
             </div>
             <div>
               <Label className="text-xs">Additional Notes</Label>
-              <Textarea placeholder="Any extra details…" rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+              <Textarea
+                placeholder="Any additional details (optional)"
+                rows={2}
+                value={form.notes}
+                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+              />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setSubmitOpen(false)}>Cancel</Button>
-              <Button disabled={!form.startDate || !form.reason} onClick={submitRequest}>Submit Request</Button>
+              <Button
+                disabled={!form.startDate || !form.reason}
+                onClick={submitRequest}
+              >
+                Submit Request
+              </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Deny with note dialog */}
+      {/* Review Dialog */}
       <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-        {reviewing && (
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-red-600">
-                <XCircle className="size-5" /> Deny Request — {reviewing.techName}
-              </DialogTitle>
-            </DialogHeader>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Review Request — {reviewing?.techName}</DialogTitle>
+          </DialogHeader>
+          {reviewing && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-border p-3 space-y-2 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Type</span><span>{TYPE_CONFIG[reviewing.type].label}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Dates</span><span>{reviewing.startDate}{reviewing.startDate !== reviewing.endDate ? ` → ${reviewing.endDate}` : ""}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Reason</span><span>{reviewing.reason}</span></div>
+              <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Type</span>
+                  <span className="font-medium">{TYPE_CONFIG[reviewing.type]?.label}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Dates</span>
+                  <span className="font-medium">{reviewing.startDate}{reviewing.endDate !== reviewing.startDate ? ` – ${reviewing.endDate}` : ""}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Reason</span>
+                  <span className="font-medium text-right max-w-[60%]">{reviewing.reason}</span>
+                </div>
               </div>
               <div>
-                <Label className="text-xs">Denial note (optional)</Label>
-                <Textarea placeholder="Explain why this was denied…" rows={2} value={reviewNote} onChange={e => setReviewNote(e.target.value)} />
+                <Label className="text-xs">Review Note (optional)</Label>
+                <Textarea
+                  placeholder="Add a note for the employee..."
+                  rows={2}
+                  value={reviewNote}
+                  onChange={e => setReviewNote(e.target.value)}
+                />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="outline" onClick={() => setReviewOpen(false)}>Cancel</Button>
-                <Button variant="destructive" onClick={() => review(reviewing, "denied")}>Confirm Denial</Button>
+              <div className="flex gap-2 pt-2">
+                <Button variant="outline" className="flex-1" onClick={() => setReviewOpen(false)}>Cancel</Button>
+                <Button
+                  variant="destructive"
+                  className="flex-1"
+                  onClick={() => review(reviewing, "denied")}
+                >
+                  <XCircle className="size-3.5 mr-1.5" /> Deny
+                </Button>
+                <Button
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
+                  onClick={() => review(reviewing, "approved")}
+                >
+                  <CheckCircle2 className="size-3.5 mr-1.5" /> Approve
+                </Button>
               </div>
             </div>
-          </DialogContent>
-        )}
+          )}
+        </DialogContent>
       </Dialog>
     </div>
   );

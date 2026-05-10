@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   TrendingUp, TrendingDown, DollarSign, Fuel, Wrench,
   Info, Settings, Clock, ToggleLeft, ToggleRight, Edit3, Check, X,
@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { employees, employeeWeekSchedules } from "@/lib/mockData";
+import { getEmployees, type ApiEmployee } from "@/lib/api";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
@@ -20,13 +20,13 @@ import {
 type Period = "weekly" | "monthly" | "annual";
 
 interface BurdenParams {
-  burdenPct: number;        // e.g. 30 = 30%
-  fuelPerDay: number;       // $ per billable day
-  toolsPerDay: number;      // $ per billable day
-  workDaysPerYear: number;  // e.g. 260
-  workDaysPerMonth: number; // e.g. 22
-  workDaysPerWeek: number;  // e.g. 5
-  hoursPerDay: number;      // e.g. 8
+  burdenPct: number;
+  fuelPerDay: number;
+  toolsPerDay: number;
+  workDaysPerYear: number;
+  workDaysPerMonth: number;
+  workDaysPerWeek: number;
+  hoursPerDay: number;
 }
 
 interface TechRow {
@@ -34,6 +34,18 @@ interface TechRow {
   billRate: number; utilization: number;
   shopDaysUsed: number; shopDaysAllowed: number;
   revenueYTD: number; revenueMonth: number; status: string;
+}
+
+interface WeekScheduleDay {
+  type: "billable" | "shop" | "training" | "off";
+}
+
+interface WeekSchedule {
+  techId: string;
+  techName: string;
+  cert: string;
+  days: WeekScheduleDay[];
+  shopDaysThisWeek: number;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -82,20 +94,20 @@ function getDayCell(type: string) {
 // ─── Weekly Billable Table ────────────────────────────────────────────────────
 
 function WeeklyTable({
-  techRates, onRateChange, params, hourly,
+  techRates, onRateChange, params, hourly, empSchedules, salaryData,
 }: {
   techRates: Record<string, number>;
   onRateChange: (id: string, rate: number) => void;
   params: BurdenParams;
   hourly: boolean;
+  empSchedules: WeekSchedule[];
+  salaryData: Array<{ id: string; salary: number }>;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
-  // Per-tech bill rate editing
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState("");
 
-  // Per-day revenue overrides: { techId: { dayIndex: amount } }
   const [dayRevOverrides, setDayRevOverrides] = useState<Record<string, Record<number, number>>>({});
   const [editingCell, setEditingCell] = useState<{ techId: string; dayIdx: number } | null>(null);
   const [cellEditVal, setCellEditVal] = useState("");
@@ -134,12 +146,17 @@ function WeeklyTable({
     setEditingId(null);
   }
 
-  // Total week revenue using per-day values (with overrides)
-  function getTechWeekTotal(emp: (typeof employeeWeekSchedules)[0]) {
+  function getTechWeekTotal(emp: WeekSchedule) {
     return emp.days.reduce((s, d, i) => d.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
   }
 
-  const totalWeekRev = employeeWeekSchedules.reduce((s, emp) => s + getTechWeekTotal(emp), 0);
+  const totalWeekRev = empSchedules.reduce((s, emp) => s + getTechWeekTotal(emp), 0);
+
+  const salaryCostWeek = salaryData.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0);
+  const burdenCostWeek = salaryData.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
+  const fuelCostWeek   = empSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0);
+  const toolsCostWeek  = empSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
+  const netWeekPL = totalWeekRev - salaryCostWeek - burdenCostWeek - fuelCostWeek - toolsCostWeek;
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
@@ -164,7 +181,7 @@ function WeeklyTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
-            {employeeWeekSchedules.map(emp => {
+            {empSchedules.map(emp => {
               const rate = techRates[emp.techId] ?? 0;
               const displayRate = hourly ? rate / params.hoursPerDay : rate;
               const weekTotal = getTechWeekTotal(emp);
@@ -273,11 +290,11 @@ function WeeklyTable({
             <tr className="bg-muted/40 font-semibold">
               <td className="px-4 py-3 text-sm text-foreground">TOTAL</td>
               {[0, 1, 2, 3, 4].map(i => {
-                const dayTotal = employeeWeekSchedules.reduce((s, emp) =>
+                const dayTotal = empSchedules.reduce((s, emp) =>
                   emp.days[i]?.type === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
-                const shopCount  = employeeWeekSchedules.filter(e => e.days[i]?.type === "shop").length;
-                const trainCount = employeeWeekSchedules.filter(e => e.days[i]?.type === "training").length;
-                const billCount  = employeeWeekSchedules.filter(e => e.days[i]?.type === "billable").length;
+                const shopCount  = empSchedules.filter(e => e.days[i]?.type === "shop").length;
+                const trainCount = empSchedules.filter(e => e.days[i]?.type === "training").length;
+                const billCount  = empSchedules.filter(e => e.days[i]?.type === "billable").length;
                 return (
                   <td key={i} className="px-1 py-3 text-center">
                     {billCount > 0 && (
@@ -301,31 +318,22 @@ function WeeklyTable({
       {/* Expense summary rows */}
       <div className="border-t border-border divide-y divide-border/50">
         {[
-          { label: "💼 Salary Cost (pro-rated)", value: employees.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
-          { label: `📊 Payroll Burden (${params.burdenPct}%)`, value: employees.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0), cls: "text-muted-foreground" },
-          { label: `⛽ Fuel (${fmt(params.fuelPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0), cls: "text-amber-600 dark:text-amber-400" },
-          { label: `🔧 Tools (${fmt(params.toolsPerDay)}/day)`, value: employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0), cls: "text-blue-600 dark:text-blue-400" },
+          { label: "💼 Salary Cost (pro-rated)", value: salaryCostWeek, cls: "text-muted-foreground" },
+          { label: `📊 Payroll Burden (${params.burdenPct}%)`, value: burdenCostWeek, cls: "text-muted-foreground" },
+          { label: `⛽ Fuel (${fmt(params.fuelPerDay)}/day)`, value: fuelCostWeek, cls: "text-amber-600 dark:text-amber-400" },
+          { label: `🔧 Tools (${fmt(params.toolsPerDay)}/day)`, value: toolsCostWeek, cls: "text-blue-600 dark:text-blue-400" },
         ].map(row => (
           <div key={row.label} className="px-4 py-3 flex items-center justify-between">
             <span className={`text-sm ${row.cls}`}>{row.label}</span>
             <span className={`text-base font-medium ${row.cls}`}>({fmt(row.value)})</span>
           </div>
         ))}
-        {(() => {
-          const salary = employees.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0);
-          const burden = employees.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
-          const fuel   = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.fuelPerDay, 0);
-          const tools  = employeeWeekSchedules.reduce((s, e) => s + e.days.filter(d => d.type === "billable").length * params.toolsPerDay, 0);
-          const net = totalWeekRev - salary - burden - fuel - tools;
-          return (
-            <div className="px-4 py-4 flex items-center justify-between bg-muted/30">
-              <span className="font-semibold text-base text-foreground">Net Weekly P&L</span>
-              <span className={`text-xl font-bold ${net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
-                {net >= 0 ? "+" : ""}{fmt(net)}
-              </span>
-            </div>
-          );
-        })()}
+        <div className="px-4 py-4 flex items-center justify-between bg-muted/30">
+          <span className="font-semibold text-base text-foreground">Net Weekly P&L</span>
+          <span className={`text-xl font-bold ${netWeekPL >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
+            {netWeekPL >= 0 ? "+" : ""}{fmt(netWeekPL)}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -399,9 +407,8 @@ function BurdenSettingsDialog({
               <p className="text-[10px] text-muted-foreground">Used for hourly rate conversion</p>
             </div>
           </div>
-          {/* Preview */}
           <div className="rounded-lg bg-muted/50 p-3 text-xs space-y-1">
-            <div className="font-semibold mb-1.5">Formula Preview (Sarah Johnson — $85k):</div>
+            <div className="font-semibold mb-1.5">Formula Preview (example at $85k):</div>
             <div>Daily salary: <strong>${Math.round(85000 / draft.workDaysPerYear)}</strong>/day</div>
             <div>Daily burden: <strong>${Math.round(85000 * draft.burdenPct / 100 / draft.workDaysPerYear)}</strong>/day ({draft.burdenPct}%)</div>
             <div>Hourly salary: <strong>${(85000 / draft.workDaysPerYear / draft.hoursPerDay).toFixed(2)}</strong>/hr</div>
@@ -431,22 +438,56 @@ export function ProfitabilityPage() {
   const [hourly, setHourly]   = useState(false);
   const [params, setParams]   = useState<BurdenParams>(DEFAULT_PARAMS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
+  const [techRates, setTechRates] = useState<Record<string, number>>({});
 
-  const [techRates, setTechRates] = useState<Record<string, number>>(
-    () => Object.fromEntries(employees.map(e => [e.id, e.billRate]))
-  );
+  useEffect(() => {
+    getEmployees().then(emps => {
+      setApiEmployees(emps);
+      setTechRates(prev =>
+        Object.keys(prev).length > 0
+          ? prev
+          : Object.fromEntries(emps.map(e => [String(e.id), e.billableRate]))
+      );
+    }).catch(() => {});
+  }, []);
 
   function handleRateChange(id: string, rate: number) {
     setTechRates(prev => ({ ...prev, [id]: rate }));
   }
 
-  const techRows: TechRow[] = employees.map(e => ({
-    id: e.id, name: e.name, role: e.role, salary: e.salary,
-    billRate: techRates[e.id] ?? e.billRate,
-    utilization: e.utilization,
-    shopDaysUsed: e.shopDaysUsed, shopDaysAllowed: e.shopDaysAllowed,
-    revenueYTD: e.revenueYTD, revenueMonth: e.revenueThisMonth, status: e.status,
+  const techRows: TechRow[] = apiEmployees.map(e => ({
+    id: String(e.id),
+    name: e.name,
+    role: e.role,
+    salary: e.salary,
+    billRate: techRates[String(e.id)] ?? e.billableRate,
+    utilization: e.utilizationPct,
+    shopDaysUsed: e.shopDaysUsedYtd,
+    shopDaysAllowed: e.allowedShopDays,
+    revenueYTD: 0,
+    revenueMonth: 0,
+    status: e.isActive ? "active" : "inactive",
   }));
+
+  // Derive week schedule from employee data
+  const empSchedules: WeekSchedule[] = apiEmployees.map(e => {
+    const shopDaysLeft = Math.max(0, e.allowedShopDays - e.shopDaysUsedYtd);
+    const shopDaysThisWeek = shopDaysLeft > 0 && e.allowedShopDays > 0 ? 1 : 0;
+    const billableDays = 5 - shopDaysThisWeek;
+    const days: WeekScheduleDay[] = Array(5).fill(null).map((_, i) => ({
+      type: i < billableDays ? "billable" : "shop",
+    }));
+    return {
+      techId: String(e.id),
+      techName: e.name,
+      cert: e.certifications.slice(0, 2).join(", ") || "General",
+      days,
+      shopDaysThisWeek,
+    };
+  });
+
+  const salaryData = apiEmployees.map(e => ({ id: String(e.id), salary: e.salary }));
 
   const pnlRows = useMemo(() =>
     techRows.map(t => ({ tech: t, ...calcRow(t, techRates[t.id] ?? t.billRate, period, params) })),
@@ -465,11 +506,6 @@ export function ProfitabilityPage() {
 
   const periodLabel = period === "weekly" ? "Weekly" : period === "monthly" ? "Monthly" : "Annual";
   const unitLabel   = hourly ? "/hr" : `/${period === "annual" ? "yr" : period === "monthly" ? "mo" : "wk"}`;
-
-  function displayAmt(v: number) {
-    const val = hourly ? v / (workDays(period, params) * params.hoursPerDay) : v;
-    return fmt(val, true);
-  }
 
   const chartData = pnlRows.map(r => ({
     name: r.tech.name.split(" ")[0],
@@ -491,7 +527,6 @@ export function ProfitabilityPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Hourly / Daily toggle */}
           <button
             onClick={() => setHourly(h => !h)}
             className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs hover:bg-accent/50 transition-colors"
@@ -500,7 +535,6 @@ export function ProfitabilityPage() {
             {hourly ? <ToggleRight className="size-4 text-primary"/> : <ToggleLeft className="size-4 text-muted-foreground"/>}
             <span className="font-medium">{hourly ? "Hourly" : "Daily"}</span>
           </button>
-          {/* Burden settings */}
           <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setSettingsOpen(true)}>
             <Settings className="size-3.5"/> Burden Settings
           </Button>
@@ -557,7 +591,18 @@ export function ProfitabilityPage() {
       </div>
 
       {/* Editable weekly table */}
-      <WeeklyTable techRates={techRates} onRateChange={handleRateChange} params={params} hourly={hourly}/>
+      {apiEmployees.length === 0 ? (
+        <div className="text-center py-8 text-muted-foreground text-sm">Loading employee data…</div>
+      ) : (
+        <WeeklyTable
+          techRates={techRates}
+          onRateChange={handleRateChange}
+          params={params}
+          hourly={hourly}
+          empSchedules={empSchedules}
+          salaryData={salaryData}
+        />
+      )}
 
       {/* Per-tech P&L table */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">

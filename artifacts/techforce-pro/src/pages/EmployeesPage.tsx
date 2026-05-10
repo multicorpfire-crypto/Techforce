@@ -1,104 +1,81 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
-  Award,
-  Calendar,
-  ChevronDown,
-  ChevronUp,
-  DollarSign,
-  Pencil,
-  Phone,
-  Plus,
-  TrendingUp,
-  Users,
-  Wrench,
+  Award, Calendar, ChevronDown, ChevronUp,
+  DollarSign, Pencil, Plus, TrendingUp, Users, Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { employees, employeeWeekSchedules, type Employee } from "@/lib/mockData";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
-
-// ─── localStorage override helpers ───────────────────────────────────────────
-const OVERRIDES_KEY = "tfpro_emp_overrides";
-
-function loadOverrides(): Record<string, Partial<Employee>> {
-  try { return JSON.parse(localStorage.getItem(OVERRIDES_KEY) ?? "{}"); }
-  catch { return {}; }
-}
-
-function saveOverride(id: string, data: Partial<Employee>) {
-  const all = loadOverrides();
-  all[id] = { ...all[id], ...data };
-  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(all));
-}
+import {
+  getEmployees, createEmployee, updateEmployee, roleLabel, initials,
+  type ApiEmployee,
+} from "@/lib/api";
+import { toast } from "sonner";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function getStatusBadge(status: string) {
-  if (status === "on-job") return <Badge variant="default" className="bg-emerald-600 text-[10px]">On Job</Badge>;
-  if (status === "shop")   return <Badge variant="default" className="bg-red-600 text-[10px]">Shop Day</Badge>;
-  if (status === "off")    return <Badge variant="secondary" className="text-[10px]">Off</Badge>;
-  return <Badge variant="outline" className="text-[10px]">Available</Badge>;
-}
+const ROLES = [
+  { value: "suppression_lead", label: "Suppression Lead" },
+  { value: "sprinkler_tech", label: "Sprinkler Tech" },
+  { value: "extinguisher_tech", label: "Extinguisher Tech" },
+  { value: "helper", label: "Helper / Apprentice" },
+  { value: "admin", label: "Admin" },
+];
 
 function getDayBg(type: string) {
   if (type === "billable") return "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300";
-  if (type === "shop")     return "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 font-bold";
-  if (type === "training") return "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300";
+  if (type === "shop") return "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 font-bold";
   return "bg-muted text-muted-foreground";
 }
 
-// ─── Edit dialog ─────────────────────────────────────────────────────────────
+// ─── Edit Employee Dialog ─────────────────────────────────────────────────────
 
 function EditEmployeeDialog({
-  emp,
-  onSave,
-  onClose,
+  emp, onSave, onClose,
 }: {
-  emp: Employee;
-  onSave: (id: string, data: Partial<Employee>) => void;
+  emp: ApiEmployee;
+  onSave: (updated: ApiEmployee) => void;
   onClose: () => void;
 }) {
   const [form, setForm] = useState({
-    name:     emp.name,
-    phone:    emp.phone,
-    role:     emp.role,
-    certs:    emp.certs.join(", "),
-    hireDate: emp.hireDate,
-    salary:   String(emp.salary),
-    billRate: String(emp.billRate),
+    name: emp.name,
+    role: emp.role,
+    certs: emp.certifications.join(", "),
+    salary: String(emp.salary),
+    billRate: String(emp.billableRate),
+    homeZip: emp.homeZip ?? "",
   });
+  const [saving, setSaving] = useState(false);
 
   function setField(k: string, v: string) {
     setForm(prev => ({ ...prev, [k]: v }));
   }
 
-  function handleSave() {
-    onSave(emp.id, {
-      name:     form.name.trim() || emp.name,
-      phone:    form.phone.trim() || emp.phone,
-      role:     form.role.trim() || emp.role,
-      certs:    form.certs.split(",").map(c => c.trim()).filter(Boolean),
-      hireDate: form.hireDate || emp.hireDate,
-      salary:   Number(form.salary) || emp.salary,
-      billRate: Number(form.billRate) || emp.billRate,
-    });
+  async function handleSave() {
+    setSaving(true);
+    try {
+      const updated = await updateEmployee(emp.id, {
+        name: form.name.trim() || emp.name,
+        role: form.role || emp.role,
+        certifications: form.certs.split(",").map(c => c.trim()).filter(Boolean),
+        salary: Number(form.salary) || emp.salary,
+        billableRate: Number(form.billRate) || emp.billableRate,
+        homeZip: form.homeZip.trim() || emp.homeZip,
+      });
+      onSave(updated);
+      toast.success("Employee updated");
+    } catch {
+      toast.error("Failed to save changes");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -106,8 +83,7 @@ function EditEmployeeDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Pencil className="size-4 text-primary" />
-            Edit Employee — {emp.name}
+            <Pencil className="size-4 text-primary" /> Edit Employee — {emp.name}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
@@ -117,35 +93,38 @@ function EditEmployeeDialog({
               <Input value={form.name} onChange={e => setField("name", e.target.value)} />
             </div>
             <div>
-              <Label className="text-xs">Phone</Label>
-              <Input value={form.phone} onChange={e => setField("phone", e.target.value)} />
+              <Label className="text-xs">Home Zip</Label>
+              <Input value={form.homeZip} onChange={e => setField("homeZip", e.target.value)} placeholder="21046" />
             </div>
           </div>
           <div>
-            <Label className="text-xs">Role / Title</Label>
-            <Input value={form.role} onChange={e => setField("role", e.target.value)} />
+            <Label className="text-xs">Role</Label>
+            <Select value={form.role} onValueChange={v => setField("role", v)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {ROLES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <Label className="text-xs">Certifications (comma-separated)</Label>
-            <Input value={form.certs} onChange={e => setField("certs", e.target.value)} placeholder="MD Suppression, NICET II" />
+            <Input value={form.certs} onChange={e => setField("certs", e.target.value)} placeholder="suppression, extinguisher" />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="text-xs">Hire Date</Label>
-              <Input type="date" value={form.hireDate} onChange={e => setField("hireDate", e.target.value)} />
-            </div>
             <div>
               <Label className="text-xs">Annual Salary ($)</Label>
               <Input type="number" value={form.salary} onChange={e => setField("salary", e.target.value)} />
             </div>
-          </div>
-          <div>
-            <Label className="text-xs">Bill Rate ($/day)</Label>
-            <Input type="number" value={form.billRate} onChange={e => setField("billRate", e.target.value)} />
+            <div>
+              <Label className="text-xs">Bill Rate ($/day)</Label>
+              <Input type="number" value={form.billRate} onChange={e => setField("billRate", e.target.value)} />
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={handleSave}>Save Changes</Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? "Saving…" : "Save Changes"}
+            </Button>
           </div>
         </div>
       </DialogContent>
@@ -153,9 +132,45 @@ function EditEmployeeDialog({
   );
 }
 
-// ─── Add Employee dialog ──────────────────────────────────────────────────────
+// ─── Add Employee Dialog ──────────────────────────────────────────────────────
 
-function AddEmployeeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function AddEmployeeDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (emp: ApiEmployee) => void }) {
+  const [form, setForm] = useState({
+    name: "", role: "extinguisher_tech", salary: "", billRate: "", certs: "", homeZip: "",
+  });
+  const [saving, setSaving] = useState(false);
+
+  function setField(k: string, v: string) {
+    setForm(prev => ({ ...prev, [k]: v }));
+  }
+
+  async function handleAdd() {
+    if (!form.name.trim() || !form.salary || !form.billRate) {
+      toast.error("Name, salary, and bill rate are required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const emp = await createEmployee({
+        name: form.name.trim(),
+        role: form.role,
+        salary: Number(form.salary),
+        billableRate: Number(form.billRate),
+        certifications: form.certs.split(",").map(c => c.trim()).filter(Boolean),
+        homeZip: form.homeZip.trim() || "00000",
+        isActive: true,
+      });
+      onAdd(emp);
+      onClose();
+      setForm({ name: "", role: "extinguisher_tech", salary: "", billRate: "", certs: "", homeZip: "" });
+      toast.success(`${emp.name} added`);
+    } catch {
+      toast.error("Failed to add employee");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
       <DialogContent>
@@ -164,20 +179,26 @@ function AddEmployeeDialog({ open, onClose }: { open: boolean; onClose: () => vo
         </DialogHeader>
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <div><Label className="text-xs">Full Name</Label><Input placeholder="John Smith" /></div>
-            <div><Label className="text-xs">Phone</Label><Input placeholder="(410) 555-0000" /></div>
+            <div><Label className="text-xs">Full Name *</Label><Input placeholder="John Smith" value={form.name} onChange={e => setField("name", e.target.value)} /></div>
+            <div><Label className="text-xs">Home Zip</Label><Input placeholder="21046" value={form.homeZip} onChange={e => setField("homeZip", e.target.value)} /></div>
+          </div>
+          <div>
+            <Label className="text-xs">Role *</Label>
+            <Select value={form.role} onValueChange={v => setField("role", v)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {ROLES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label className="text-xs">Role</Label><Input placeholder="Suppression Lead" /></div>
-            <div><Label className="text-xs">Annual Salary</Label><Input type="number" placeholder="55000" /></div>
+            <div><Label className="text-xs">Annual Salary ($) *</Label><Input type="number" placeholder="55000" value={form.salary} onChange={e => setField("salary", e.target.value)} /></div>
+            <div><Label className="text-xs">Bill Rate ($/day) *</Label><Input type="number" placeholder="900" value={form.billRate} onChange={e => setField("billRate", e.target.value)} /></div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label className="text-xs">Bill Rate ($/day)</Label><Input type="number" placeholder="900" /></div>
-            <div><Label className="text-xs">Certifications</Label><Input placeholder="MD Suppression, NICET II" /></div>
-          </div>
+          <div><Label className="text-xs">Certifications (comma-separated)</Label><Input placeholder="suppression, extinguisher" value={form.certs} onChange={e => setField("certs", e.target.value)} /></div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={onClose}>Add Employee</Button>
+            <Button onClick={handleAdd} disabled={saving}>{saving ? "Adding…" : "Add Employee"}</Button>
           </div>
         </div>
       </DialogContent>
@@ -192,20 +213,25 @@ export function EmployeesPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
 
-  const [expandedId, setExpandedId]     = useState<string | null>(null);
-  const [addOpen, setAddOpen]           = useState(false);
-  const [editTarget, setEditTarget]     = useState<Employee | null>(null);
-  const [overrides, setOverrides]       = useState<Record<string, Partial<Employee>>>(() => loadOverrides());
+  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<ApiEmployee | null>(null);
 
-  // Merge localStorage overrides onto base mock data
-  const mergedEmployees = employees.map(e => ({ ...e, ...overrides[e.id] } as Employee));
+  useEffect(() => {
+    getEmployees()
+      .then(setEmployees)
+      .finally(() => setLoading(false));
+  }, []);
 
-  const avgUtil        = Math.round(mergedEmployees.reduce((s, e) => s + e.utilization, 0) / mergedEmployees.length);
-  const totalRevenue   = mergedEmployees.reduce((s, e) => s + e.revenueYTD, 0);
+  const active = employees.filter(e => e.isActive);
+  const avgUtil = active.length > 0
+    ? Math.round(active.reduce((s, e) => s + e.utilizationPct, 0) / active.length)
+    : 0;
 
-  function handleSaveEdit(id: string, data: Partial<Employee>) {
-    saveOverride(id, data);
-    setOverrides(loadOverrides());
+  function handleSaveEdit(updated: ApiEmployee) {
+    setEmployees(prev => prev.map(e => e.id === updated.id ? updated : e));
     setEditTarget(null);
   }
 
@@ -215,11 +241,10 @@ export function EmployeesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Users className="size-6 text-primary shrink-0" />
-            Employees
+            <Users className="size-6 text-primary shrink-0" /> Employees
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            {mergedEmployees.length} technicians · Multicorp Fire Protection Services
+            {active.length} active technicians · Multicorp Fire Protection Services
           </p>
         </div>
         {isManager && (
@@ -237,7 +262,7 @@ export function EmployeesPage() {
               <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Active Techs</span>
               <Award className="size-4 text-primary" />
             </div>
-            <div className="text-xl font-extrabold">{mergedEmployees.length}</div>
+            <div className="text-xl font-extrabold">{active.length}</div>
           </CardContent>
         </Card>
         <Card>
@@ -254,65 +279,60 @@ export function EmployeesPage() {
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Revenue YTD</span>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Salary</span>
                   <DollarSign className="size-4 text-emerald-600" />
                 </div>
-                <div className="text-xl font-extrabold">${(totalRevenue / 1000).toFixed(0)}K</div>
+                <div className="text-xl font-extrabold">
+                  ${(active.reduce((s, e) => s + e.salary, 0) / 1000).toFixed(0)}K
+                </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">On Job Today</span>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Shop Days Used</span>
                   <Calendar className="size-4 text-blue-600" />
                 </div>
-                <div className="text-xl font-extrabold">{mergedEmployees.filter(e => e.status === "on-job").length}</div>
+                <div className="text-xl font-extrabold">
+                  {active.reduce((s, e) => s + e.shopDaysUsedYtd, 0)}
+                </div>
               </CardContent>
             </Card>
           </>
         )}
-        {!isManager && (
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">On Job Today</span>
-                <Calendar className="size-4 text-blue-600" />
-              </div>
-              <div className="text-xl font-extrabold">{mergedEmployees.filter(e => e.status === "on-job").length}</div>
-            </CardContent>
-          </Card>
-        )}
       </div>
 
       {/* Employee Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {mergedEmployees.map(emp => {
-          const netProfit  = emp.revenueYTD - (emp.salary * 0.4);
-          const utilColor  = emp.utilization >= 90 ? "text-emerald-600" : emp.utilization >= 85 ? "text-amber-600" : "text-red-600";
-          const weekSched  = employeeWeekSchedules.find(s => s.techId === emp.id);
-          const isExpanded = expandedId === emp.id;
+      {loading ? (
+        <p className="text-muted-foreground text-sm">Loading employees…</p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {employees.map(emp => {
+            const utilColor = emp.utilizationPct >= 90 ? "text-emerald-600" : emp.utilizationPct >= 85 ? "text-amber-600" : "text-red-600";
+            const isExpanded = expandedId === emp.id;
+            const shopPct = emp.allowedShopDays > 0 ? (emp.shopDaysUsedYtd / emp.allowedShopDays) * 100 : 0;
 
-          return (
-            <Card key={emp.id} className="hover:shadow-md transition-shadow overflow-hidden">
-              {/* Utilization stripe */}
-              <div className={`h-1 ${emp.utilization >= 90 ? "bg-emerald-500" : emp.utilization >= 85 ? "bg-amber-500" : "bg-red-500"}`} />
-
-              <CardHeader className="pb-2 pt-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-12 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
-                      {emp.avatar}
-                    </div>
-                    <div>
-                      <CardTitle className="text-base">{emp.name}</CardTitle>
-                      <CardDescription className="text-xs">{emp.role}</CardDescription>
-                      <div className="flex items-center gap-1 mt-1 text-[10px] text-muted-foreground">
-                        <Phone className="size-3" /> {emp.phone}
+            return (
+              <Card key={emp.id} className="hover:shadow-md transition-shadow overflow-hidden">
+                <div className={`h-1 ${emp.utilizationPct >= 90 ? "bg-emerald-500" : emp.utilizationPct >= 85 ? "bg-amber-500" : "bg-red-500"}`} />
+                <CardHeader className="pb-2 pt-4">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="size-12 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
+                        {initials(emp.name)}
+                      </div>
+                      <div>
+                        <CardTitle className="text-base">{emp.name}</CardTitle>
+                        <CardDescription className="text-xs">{roleLabel(emp.role)}</CardDescription>
+                        <div className="text-[10px] text-muted-foreground mt-0.5">
+                          {emp.isActive ? (
+                            <Badge variant="default" className="bg-emerald-600 text-[10px]">Active</Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-[10px]">Inactive</Badge>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5">
-                    {getStatusBadge(emp.status)}
                     {isManager && (
                       <Button
                         variant="ghost"
@@ -324,106 +344,101 @@ export function EmployeesPage() {
                       </Button>
                     )}
                   </div>
-                </div>
-              </CardHeader>
+                </CardHeader>
 
-              <CardContent className="space-y-4">
-                {/* Certifications */}
-                <div className="flex flex-wrap gap-1.5">
-                  {emp.certs.map(cert => (
-                    <Badge key={cert} variant="outline" className="text-[10px] px-2 py-0.5 text-primary border-primary/30 font-medium">
-                      {cert}
-                    </Badge>
-                  ))}
-                  <span className="text-[10px] text-muted-foreground ml-1 self-center">
-                    Since {new Date(emp.hireDate).getFullYear()}
-                  </span>
-                </div>
-
-                {/* Revenue & Profit — managers only */}
-                {isManager && (
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2.5">
-                      <div className="text-[10px] text-emerald-600 font-medium">Revenue YTD</div>
-                      <div className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">${(emp.revenueYTD / 1000).toFixed(0)}K</div>
-                    </div>
-                    <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5">
-                      <div className="text-[10px] text-blue-600 font-medium">Net Profit</div>
-                      <div className="text-sm font-extrabold text-blue-700 dark:text-blue-400">${(netProfit / 1000).toFixed(0)}K</div>
-                    </div>
-                    <div className="bg-muted rounded-lg p-2.5">
-                      <div className="text-[10px] text-muted-foreground font-medium">Bill Rate</div>
-                      <div className="text-sm font-extrabold">${emp.billRate.toLocaleString()}</div>
-                    </div>
+                <CardContent className="space-y-4">
+                  {/* Certifications */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {emp.certifications.map(cert => (
+                      <Badge key={cert} variant="outline" className="text-[10px] px-2 py-0.5 text-primary border-primary/30 font-medium capitalize">
+                        {cert.replace(/_/g, " ")}
+                      </Badge>
+                    ))}
+                    {emp.certifications.length === 0 && (
+                      <span className="text-[10px] text-muted-foreground">No certs on file</span>
+                    )}
                   </div>
-                )}
 
-                {/* Utilization */}
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-medium text-muted-foreground">Utilization</span>
-                    <span className={`font-bold ${utilColor}`}>{emp.utilization}%</span>
+                  {/* Revenue & Salary — managers only */}
+                  {isManager && (
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2.5">
+                        <div className="text-[10px] text-emerald-600 font-medium">Bill Rate</div>
+                        <div className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">${emp.billableRate}/day</div>
+                      </div>
+                      <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5">
+                        <div className="text-[10px] text-blue-600 font-medium">Shop Days</div>
+                        <div className="text-sm font-extrabold text-blue-700 dark:text-blue-400">{emp.shopDaysUsedYtd}/{emp.allowedShopDays}</div>
+                      </div>
+                      <div className="bg-muted rounded-lg p-2.5">
+                        <div className="text-[10px] text-muted-foreground font-medium">Salary</div>
+                        <div className="text-sm font-extrabold">${(emp.salary / 1000).toFixed(0)}K</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Utilization */}
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-medium text-muted-foreground">Utilization</span>
+                      <span className={`font-bold ${utilColor}`}>{emp.utilizationPct.toFixed(1)}%</span>
+                    </div>
+                    <Progress value={emp.utilizationPct} className="h-2.5" />
                   </div>
-                  <Progress value={emp.utilization} className="h-2.5" />
-                </div>
 
-                {/* Weekly Schedule (collapsible) */}
-                {weekSched && (
+                  {/* Shop Day Usage (collapsible) */}
                   <div>
                     <button
                       className="flex items-center gap-1.5 text-xs font-semibold text-primary w-full justify-between hover:underline"
                       onClick={() => setExpandedId(isExpanded ? null : emp.id)}
                     >
-                      <span className="flex items-center gap-1"><Wrench className="size-3" /> This Week's Schedule</span>
+                      <span className="flex items-center gap-1"><Wrench className="size-3" /> Shop Day Usage</span>
                       {isExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                     </button>
                     {isExpanded && (
-                      <div className="mt-2 space-y-2">
-                        <div className="grid grid-cols-5 gap-1">
-                          {weekSched.days.map((day, di) => (
-                            <div
-                              key={di}
-                              className={`rounded-lg px-1 py-2 text-center ${getDayBg(day.type)}`}
-                            >
-                              <div className="text-[9px] opacity-60 mb-0.5">{day.label}</div>
-                              <div className="text-xs font-bold">
-                                {day.type === "shop" ? "SHOP" : day.type === "training" ? "Train" : day.type === "off" ? "Off" : "●"}
-                              </div>
-                            </div>
-                          ))}
+                      <div className="mt-2">
+                        <div className="flex items-center justify-between text-xs mb-1">
+                          <span className="text-muted-foreground">Used YTD</span>
+                          <span className={`font-bold ${shopPct >= 100 ? "text-red-600" : shopPct >= 80 ? "text-amber-600" : "text-foreground"}`}>
+                            {emp.shopDaysUsedYtd} / {emp.allowedShopDays} days
+                          </span>
                         </div>
+                        <Progress
+                          value={Math.min(shopPct, 100)}
+                          className={`h-2 ${shopPct >= 100 ? "[&>div]:bg-red-600" : shopPct >= 80 ? "[&>div]:bg-amber-500" : ""}`}
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          {emp.allowedShopDays - emp.shopDaysUsedYtd > 0
+                            ? `${emp.allowedShopDays - emp.shopDaysUsedYtd} days remaining`
+                            : "Shop day limit reached"}
+                        </p>
                       </div>
                     )}
                   </div>
-                )}
 
-                {/* Footer — managers only */}
-                {isManager && (
-                  <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t">
-                    <span>Salary: ${(emp.salary / 1000).toFixed(0)}K/yr</span>
-                    <span
-                      className="text-primary font-medium cursor-pointer hover:underline"
-                      onClick={() => navigate(`/employees`)}
-                    >
-                      This month: ${emp.revenueThisMonth.toLocaleString()}
-                    </span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                  {/* Footer — managers only */}
+                  {isManager && (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t">
+                      <span>Zip: {emp.homeZip}</span>
+                      <button
+                        className="text-primary font-medium cursor-pointer hover:underline"
+                        onClick={() => navigate("/profitability")}
+                      >
+                        View P&L →
+                      </button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {/* Dialogs */}
-      <AddEmployeeDialog open={addOpen} onClose={() => setAddOpen(false)} />
-
+      <AddEmployeeDialog open={addOpen} onClose={() => setAddOpen(false)} onAdd={emp => setEmployees(prev => [...prev, emp])} />
       {editTarget && (
-        <EditEmployeeDialog
-          emp={editTarget}
-          onSave={handleSaveEdit}
-          onClose={() => setEditTarget(null)}
-        />
+        <EditEmployeeDialog emp={editTarget} onSave={handleSaveEdit} onClose={() => setEditTarget(null)} />
       )}
     </div>
   );

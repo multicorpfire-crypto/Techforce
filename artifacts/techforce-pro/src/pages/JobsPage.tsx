@@ -1,55 +1,37 @@
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowUpDown, Briefcase, Plus, Search, RefreshCw,
-  Calendar, Users, Filter, Clock,
+  ArrowUpDown, Briefcase, Plus, Search, RefreshCw, Calendar, Users, Filter, Clock,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
-  Tabs, TabsContent, TabsList, TabsTrigger,
-} from "@/components/ui/tabs";
-import { todayJobs, returnJobs, rescheduleJobs, employees, customers } from "@/lib/mockData";
+  getJobs, getReturnJobs, getRescheduleJobs, getCustomers, getEmployees, createJob,
+  serviceTypeLabel, jobStatusIcon, roleLabel, initials,
+  type ApiJob, type ApiCustomer, type ApiEmployee,
+} from "@/lib/api";
+import { toast } from "sonner";
 
-// ─── Types & helpers ──────────────────────────────────────────────────────────
-
-interface TodayJob {
-  id: string;
-  client: string;
-  type: string;
-  techName: string;
-  scheduledTime: string;
-  scheduledDate: string;
-  revenue: number;
-  status: string;
-  priority: string;
-  certRequired: string;
-  statusIcon: string;
-  notes?: string;
-  followUpDone?: boolean;
-  recurring?: boolean;
-}
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getStatusBadge(status: string) {
-  if (status === "completed")  return <Badge variant="default" className="bg-emerald-600 text-[10px]">✅ Done</Badge>;
-  if (status === "in-progress") return <Badge variant="default" className="bg-blue-600 text-[10px]">🔧 Active</Badge>;
-  if (status === "return")      return <Badge variant="default" className="bg-amber-600 text-[10px]">🔄 Return</Badge>;
-  if (status === "reschedule")  return <Badge variant="default" className="bg-primary text-[10px]">📅 Reschd</Badge>;
-  if (status === "emergency")   return <Badge variant="destructive" className="text-[10px]">🚨 Emergency</Badge>;
+  if (status === "completed") return <Badge variant="default" className="bg-emerald-600 text-[10px]">✅ Done</Badge>;
+  if (status === "in-progress" || status === "in_progress") return <Badge variant="default" className="bg-blue-600 text-[10px]">🔧 Active</Badge>;
+  if (status === "return" || status === "will_return") return <Badge variant="default" className="bg-amber-600 text-[10px]">🔄 Return</Badge>;
+  if (status === "reschedule") return <Badge variant="default" className="bg-primary text-[10px]">📅 Reschd</Badge>;
+  if (status === "emergency") return <Badge variant="destructive" className="text-[10px]">🚨 Emergency</Badge>;
   return <Badge variant="secondary" className="text-[10px]">⏳ Pending</Badge>;
 }
 
 function getPriorityBadge(priority: string) {
-  if (priority === "high")   return <Badge variant="destructive" className="text-[10px]">HIGH</Badge>;
+  if (priority === "high") return <Badge variant="destructive" className="text-[10px]">HIGH</Badge>;
   if (priority === "medium") return <Badge variant="default" className="bg-amber-600 text-[10px]">MED</Badge>;
   return <Badge variant="secondary" className="text-[10px]">LOW</Badge>;
 }
@@ -66,31 +48,39 @@ const SLOT_COLORS = [
   "bg-rose-100 dark:bg-rose-900/40 border-rose-200 dark:border-rose-700 text-rose-800 dark:text-rose-200",
 ];
 
-const DISPATCH_DATA: Record<string, { time: string; client: string; type: string; status: string; color: string }[]> = {
-  "Sarah Johnson": [
-    { time: "8 AM",  client: "ABC Restaurant",    type: "Hood Suppression",      status: "in-progress", color: SLOT_COLORS[0] },
-    { time: "12 PM", client: "Olive Garden",       type: "Extinguisher Annual",   status: "pending",     color: SLOT_COLORS[1] },
-  ],
-  "Derek Williams": [
-    { time: "7 AM",  client: "Lincoln Elementary", type: "Sprinkler Test",        status: "completed",   color: SLOT_COLORS[2] },
-    { time: "1 PM",  client: "Metro Office Park",  type: "Sprinkler Inspection",  status: "pending",     color: SLOT_COLORS[3] },
-  ],
-  "Angela Davis": [
-    { time: "9 AM",  client: "Harbor Condos",      type: "Extinguisher Annual",   status: "in-progress", color: SLOT_COLORS[4] },
-    { time: "2 PM",  client: "Chipotle",            type: "Hood Suppression",      status: "pending",     color: SLOT_COLORS[0] },
-  ],
-  "Marcus Taylor": [
-    { time: "8 AM",  client: "Sunrise Group Home", type: "Fire Safety Inspection","status": "pending",   color: SLOT_COLORS[1] },
-  ],
-  "Kevin Park": [
-    { time: "10 AM", client: "Towson Town Center", type: "Extinguisher + Exit",   status: "pending",     color: SLOT_COLORS[2] },
-    { time: "3 PM",  client: "Patapsco High",      type: "Sprinkler Annual",      status: "pending",     color: SLOT_COLORS[3] },
-  ],
-};
+function parseHour(timeStr: string | null): number | null {
+  if (!timeStr) return null;
+  const t = timeStr.trim().toUpperCase();
+  const match = t.match(/^(\d+)(?::(\d+))?\s*(AM|PM)?$/);
+  if (!match) return null;
+  let h = Number(match[1]);
+  const ampm = match[3];
+  if (ampm === "PM" && h < 12) h += 12;
+  if (ampm === "AM" && h === 12) h = 0;
+  return h;
+}
 
-function DispatchBoard() {
-  const techNames = Object.keys(DISPATCH_DATA);
+function hourToSlot(hour: number): string {
+  if (hour < 12) return `${hour} AM`;
+  if (hour === 12) return "12 PM";
+  return `${hour - 12} PM`;
+}
+
+function DispatchBoard({ jobs }: { jobs: ApiJob[] }) {
   const navigate = useNavigate();
+
+  // Group jobs by employee name
+  const byEmp: Record<string, { jobs: ApiJob[]; color: string }> = {};
+  let colorIdx = 0;
+  for (const job of jobs) {
+    const name = job.employeeName ?? "Unassigned";
+    if (!byEmp[name]) {
+      byEmp[name] = { jobs: [], color: SLOT_COLORS[colorIdx++ % SLOT_COLORS.length] };
+    }
+    byEmp[name].jobs.push(job);
+  }
+
+  const techNames = Object.keys(byEmp);
 
   return (
     <div className="space-y-4">
@@ -111,14 +101,21 @@ function DispatchBoard() {
             </thead>
             <tbody className="divide-y divide-border/50">
               {techNames.map(tech => {
-                const jobs = DISPATCH_DATA[tech];
-                const jobsBySlot = Object.fromEntries(jobs.map(j => [j.time, j]));
+                const { jobs: techJobs, color } = byEmp[tech];
+                const jobsBySlot: Record<string, ApiJob> = {};
+                for (const job of techJobs) {
+                  const hour = parseHour(job.scheduledTime);
+                  if (hour !== null) {
+                    const slot = hourToSlot(hour);
+                    if (!jobsBySlot[slot]) jobsBySlot[slot] = job;
+                  }
+                }
                 return (
                   <tr key={tech} className="hover:bg-muted/10 transition-colors">
                     <td className="sticky left-0 z-10 bg-card px-4 py-3 font-semibold text-sm border-r border-border">
                       <div className="flex items-center gap-2">
                         <div className="size-7 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-xs shrink-0">
-                          {tech.split(" ").map(w => w[0]).join("")}
+                          {initials(tech)}
                         </div>
                         <span className="truncate">{tech.split(" ")[0]}</span>
                       </div>
@@ -129,13 +126,13 @@ function DispatchBoard() {
                         <td key={slot} className="px-1.5 py-2 align-top">
                           {job ? (
                             <div
-                              className={`rounded-lg border px-2 py-1.5 cursor-pointer hover:opacity-80 transition-opacity ${job.color}`}
-                              onClick={() => navigate("/jobs")}
-                              title={`${job.client} — ${job.type}`}
+                              className={`rounded-lg border px-2 py-1.5 cursor-pointer hover:opacity-80 transition-opacity ${color}`}
+                              onClick={() => navigate(`/jobs/${job.id}`)}
+                              title={`${job.customerName} — ${serviceTypeLabel(job.serviceType)}`}
                             >
-                              <div className="font-semibold truncate text-[11px]">{job.client}</div>
-                              <div className="text-[10px] opacity-75 truncate">{job.type}</div>
-                              <div className="text-[9px] mt-0.5 opacity-60 capitalize">{job.status.replace("-", " ")}</div>
+                              <div className="font-semibold truncate text-[11px]">{job.customerName.replace(/\s*-.*/, "")}</div>
+                              <div className="text-[10px] opacity-75 truncate">{serviceTypeLabel(job.serviceType)}</div>
+                              <div className="text-[9px] mt-0.5 opacity-60 capitalize">{job.status.replace(/_/g, " ")}</div>
                             </div>
                           ) : (
                             <div className="h-14 rounded-lg border border-dashed border-border/40 bg-muted/10 flex items-center justify-center opacity-30 hover:opacity-60 cursor-pointer transition-opacity"
@@ -149,37 +146,42 @@ function DispatchBoard() {
                   </tr>
                 );
               })}
+              {techNames.length === 0 && (
+                <tr>
+                  <td colSpan={TIME_SLOTS.length + 1} className="py-10 text-center text-sm text-muted-foreground">
+                    No jobs with scheduled times to display.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Legend */}
       <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="font-semibold">Status:</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-emerald-500 shrink-0" /> Completed</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-blue-500 shrink-0" /> In Progress</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-muted-foreground/40 shrink-0" /> Pending</span>
-        <span className="ml-auto text-[11px]">Click any cell to view job details or assign a technician</span>
+        <span className="ml-auto text-[11px]">Click any job to view details</span>
       </div>
 
-      {/* Tech summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {techNames.map(tech => {
-          const jobs    = DISPATCH_DATA[tech];
-          const done    = jobs.filter(j => j.status === "completed").length;
-          const active  = jobs.filter(j => j.status === "in-progress").length;
-          const pending = jobs.filter(j => j.status === "pending").length;
+        {techNames.slice(0, 5).map(tech => {
+          const techJobs = byEmp[tech].jobs;
+          const done = techJobs.filter(j => j.status === "completed").length;
+          const active = techJobs.filter(j => j.status === "in-progress" || j.status === "in_progress").length;
+          const pending = techJobs.filter(j => j.status === "pending").length;
           return (
             <Card key={tech} className="hover:border-primary/30 transition-colors cursor-pointer" onClick={() => navigate("/employees")}>
               <CardContent className="p-3">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-xs">
-                    {tech.split(" ").map(w => w[0]).join("")}
+                    {initials(tech)}
                   </div>
                   <div className="min-w-0">
                     <div className="font-semibold text-xs truncate">{tech.split(" ")[0]}</div>
-                    <div className="text-[10px] text-muted-foreground">{jobs.length} jobs today</div>
+                    <div className="text-[10px] text-muted-foreground">{techJobs.length} jobs</div>
                   </div>
                 </div>
                 <div className="flex gap-2 text-[10px]">
@@ -196,31 +198,133 @@ function DispatchBoard() {
   );
 }
 
+// ─── Job Queue (returns / reschedules) ────────────────────────────────────────
+
+function JobQueue({ jobs, emptyMsg }: { jobs: ApiJob[]; emptyMsg: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className="space-y-2">
+      {jobs.length === 0 && (
+        <p className="text-sm text-muted-foreground py-6 text-center">{emptyMsg}</p>
+      )}
+      {jobs.map(job => (
+        <div
+          key={job.id}
+          className="flex items-center gap-3 py-3 px-4 rounded-lg border bg-card hover:bg-muted/20 transition-colors cursor-pointer"
+          onClick={() => navigate(`/jobs/${job.id}`)}
+        >
+          <div className="text-base shrink-0">{jobStatusIcon(job.status)}</div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-sm text-primary truncate">{job.customerName}</span>
+              <span className="text-xs font-bold text-emerald-600 shrink-0">${job.revenue.toLocaleString()}</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground truncate">{serviceTypeLabel(job.serviceType)}</div>
+            <div className="text-[10px] text-muted-foreground">
+              {job.employeeName ?? "Unassigned"} · {job.scheduledDate ?? "No date"} · {job.priority} priority
+            </div>
+          </div>
+          <div className="shrink-0">{getStatusBadge(job.status)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
+
+const SERVICE_TYPE_OPTIONS = [
+  { value: "hood_suppression", label: "Hood Suppression" },
+  { value: "extinguisher_inspection", label: "Extinguisher Inspection" },
+  { value: "sprinkler_test", label: "Sprinkler Test" },
+  { value: "exit_light_check", label: "Exit Light Check" },
+  { value: "full_inspection", label: "Full Fire Safety Inspection" },
+  { value: "standpipe_test", label: "Standpipe Test" },
+  { value: "fire_alarm", label: "Fire Alarm Inspection" },
+  { value: "emergency", label: "Emergency Service" },
+  { value: "mixed", label: "Mixed Services" },
+];
 
 export function JobsPage() {
   const navigate = useNavigate();
+
+  const [allJobs, setAllJobs] = useState<ApiJob[]>([]);
+  const [returnJobs, setReturnJobs] = useState<ApiJob[]>([]);
+  const [rescheduleJobs, setRescheduleJobs] = useState<ApiJob[]>([]);
+  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [search, setSearch] = useState("");
   const [techFilter, setTechFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [createOpen, setCreateOpen] = useState(false);
 
-  const allJobs = (todayJobs as TodayJob[]);
+  // Create Job form state
+  const [form, setForm] = useState({
+    customerId: "", employeeId: "", serviceType: "extinguisher_inspection",
+    scheduledDate: "", scheduledTime: "", revenue: "", priority: "medium", notes: "",
+  });
+  const [formSaving, setFormSaving] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      getJobs().then(setAllJobs),
+      getReturnJobs().then(setReturnJobs),
+      getRescheduleJobs().then(setRescheduleJobs),
+      getCustomers().then(setCustomers),
+      getEmployees().then(setEmployees),
+    ]).finally(() => setLoading(false));
+  }, []);
+
+  function setField(k: string, v: string) {
+    setForm(prev => ({ ...prev, [k]: v }));
+  }
+
+  async function handleCreateJob() {
+    if (!form.customerId || !form.serviceType) {
+      toast.error("Customer and service type are required");
+      return;
+    }
+    setFormSaving(true);
+    try {
+      const newJob = await createJob({
+        customerId: Number(form.customerId),
+        employeeId: form.employeeId ? Number(form.employeeId) : null,
+        serviceType: form.serviceType,
+        priority: form.priority,
+        scheduledDate: form.scheduledDate || null,
+        scheduledTime: form.scheduledTime || null,
+        revenue: Number(form.revenue) || 0,
+        status: "pending",
+        notes: form.notes || null,
+      });
+      setAllJobs(prev => [newJob, ...prev]);
+      setCreateOpen(false);
+      setForm({ customerId: "", employeeId: "", serviceType: "extinguisher_inspection", scheduledDate: "", scheduledTime: "", revenue: "", priority: "medium", notes: "" });
+      toast.success("Job created");
+    } catch {
+      toast.error("Failed to create job");
+    } finally {
+      setFormSaving(false);
+    }
+  }
 
   const filteredJobs = allJobs.filter(j => {
-    const matchSearch = j.client.toLowerCase().includes(search.toLowerCase()) ||
-      j.techName.toLowerCase().includes(search.toLowerCase()) ||
-      j.type.toLowerCase().includes(search.toLowerCase());
-    const matchTech = techFilter === "all" || j.techName === techFilter;
+    const q = search.toLowerCase();
+    const matchSearch = !q ||
+      j.customerName.toLowerCase().includes(q) ||
+      (j.employeeName ?? "").toLowerCase().includes(q) ||
+      j.serviceType.toLowerCase().includes(q);
+    const matchTech = techFilter === "all" || j.employeeName === techFilter;
     const matchStatus = statusFilter === "all" || j.status === statusFilter;
     return matchSearch && matchTech && matchStatus;
   });
 
-  const uniqueTechs = [...new Set(allJobs.map(j => j.techName))];
-
-  const todayRevenue     = allJobs.reduce((s, j) => s + j.revenue, 0);
+  const uniqueTechs = [...new Set(allJobs.map(j => j.employeeName).filter(Boolean))] as string[];
+  const totalRevenue = allJobs.reduce((s, j) => s + j.revenue, 0);
+  const completedCount = allJobs.filter(j => j.status === "completed").length;
   const completedRevenue = allJobs.filter(j => j.status === "completed").reduce((s, j) => s + j.revenue, 0);
-  const completedCount   = allJobs.filter(j => j.status === "completed").length;
 
   return (
     <div className="space-y-6">
@@ -228,11 +332,10 @@ export function JobsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Briefcase className="size-6 text-primary shrink-0" />
-            Job Management
+            <Briefcase className="size-6 text-primary shrink-0" /> Job Management
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            {allJobs.length} jobs today · ${todayRevenue.toLocaleString()} revenue · {completedCount} completed (${completedRevenue.toLocaleString()})
+            {allJobs.length} jobs · ${totalRevenue.toLocaleString()} revenue · {completedCount} completed (${completedRevenue.toLocaleString()})
           </p>
         </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -248,47 +351,57 @@ export function JobsPage() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-xs">Customer</Label>
-                  <Select>
+                  <Label className="text-xs">Customer *</Label>
+                  <Select value={form.customerId} onValueChange={v => setField("customerId", v)}>
                     <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
                     <SelectContent>
-                      {customers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                      {customers.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
                   <Label className="text-xs">Assigned Tech</Label>
-                  <Select>
-                    <SelectTrigger><SelectValue placeholder="Select tech" /></SelectTrigger>
+                  <Select value={form.employeeId} onValueChange={v => setField("employeeId", v)}>
+                    <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
                     <SelectContent>
-                      {employees.map(e => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
+                      <SelectItem value="">Unassigned</SelectItem>
+                      {employees.filter(e => e.isActive).map(e => (
+                        <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
               <div>
-                <Label className="text-xs">Job Type</Label>
-                <Input placeholder="e.g. Hood Suppression Inspection" />
+                <Label className="text-xs">Service Type *</Label>
+                <Select value={form.serviceType} onValueChange={v => setField("serviceType", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {SERVICE_TYPE_OPTIONS.map(st => (
+                      <SelectItem key={st.value} value={st.value}>{st.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">Scheduled Date</Label>
-                  <Input type="date" />
+                  <Input type="date" value={form.scheduledDate} onChange={e => setField("scheduledDate", e.target.value)} />
                 </div>
                 <div>
                   <Label className="text-xs">Scheduled Time</Label>
-                  <Input type="time" />
+                  <Input type="time" value={form.scheduledTime} onChange={e => setField("scheduledTime", e.target.value)} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">Revenue ($)</Label>
-                  <Input type="number" placeholder="0" />
+                  <Input type="number" placeholder="0" value={form.revenue} onChange={e => setField("revenue", e.target.value)} />
                 </div>
                 <div>
                   <Label className="text-xs">Priority</Label>
-                  <Select>
-                    <SelectTrigger><SelectValue placeholder="Priority" /></SelectTrigger>
+                  <Select value={form.priority} onValueChange={v => setField("priority", v)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="high">High</SelectItem>
                       <SelectItem value="medium">Medium</SelectItem>
@@ -297,30 +410,15 @@ export function JobsPage() {
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="text-xs">Service Type</Label>
-                  <Select>
-                    <SelectTrigger><SelectValue placeholder="Service type" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="suppression">Suppression</SelectItem>
-                      <SelectItem value="extinguisher">Extinguisher</SelectItem>
-                      <SelectItem value="sprinkler">Sprinkler</SelectItem>
-                      <SelectItem value="exit-light">Exit Light</SelectItem>
-                      <SelectItem value="mixed">Mixed</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex items-end">
-                  <div className="flex items-center gap-2 pb-2">
-                    <input type="checkbox" id="recurring" className="rounded" />
-                    <Label htmlFor="recurring" className="text-xs cursor-pointer">Recurring job</Label>
-                  </div>
-                </div>
+              <div>
+                <Label className="text-xs">Notes</Label>
+                <Textarea placeholder="Job notes…" rows={2} value={form.notes} onChange={e => setField("notes", e.target.value)} />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                <Button onClick={() => setCreateOpen(false)}>Create Job</Button>
+                <Button onClick={handleCreateJob} disabled={formSaving || !form.customerId}>
+                  {formSaving ? "Creating…" : "Create Job"}
+                </Button>
               </div>
             </div>
           </DialogContent>
@@ -328,7 +426,6 @@ export function JobsPage() {
       </div>
 
       <Tabs defaultValue="all" className="space-y-4">
-        {/* Tab bar + filters */}
         <div className="flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <TabsList className="w-full sm:w-auto">
@@ -353,7 +450,6 @@ export function JobsPage() {
             </TabsList>
           </div>
 
-          {/* Search + filter row (only for All tab) */}
           <div className="flex flex-wrap gap-2">
             <div className="relative flex-1 min-w-[180px] max-w-xs">
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -375,201 +471,111 @@ export function JobsPage() {
                 <SelectValue placeholder="All statuses" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all"          className="text-xs">All Statuses</SelectItem>
-                <SelectItem value="pending"      className="text-xs">Pending</SelectItem>
-                <SelectItem value="in-progress"  className="text-xs">In Progress</SelectItem>
-                <SelectItem value="completed"    className="text-xs">Completed</SelectItem>
-                <SelectItem value="return"       className="text-xs">Return</SelectItem>
-                <SelectItem value="emergency"    className="text-xs">Emergency</SelectItem>
+                <SelectItem value="all" className="text-xs">All Statuses</SelectItem>
+                <SelectItem value="pending" className="text-xs">Pending</SelectItem>
+                <SelectItem value="in-progress" className="text-xs">In Progress</SelectItem>
+                <SelectItem value="completed" className="text-xs">Completed</SelectItem>
+                <SelectItem value="return" className="text-xs">Return</SelectItem>
+                <SelectItem value="reschedule" className="text-xs">Reschedule</SelectItem>
+                <SelectItem value="emergency" className="text-xs">Emergency</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
 
-        {/* All Jobs */}
+        {/* All Jobs Tab */}
         <TabsContent value="all">
-          {/* Desktop Table */}
-          <Card className="hidden md:block">
-            <CardContent className="pt-6">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b-2 border-foreground/20">
-                    <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Time</th>
-                    <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Priority</th>
-                    <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">
-                      <span className="flex items-center gap-1">Client / Job <ArrowUpDown className="size-3" /></span>
-                    </th>
-                    <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Tech</th>
-                    <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cert</th>
-                    <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Revenue</th>
-                    <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredJobs.map(job => (
-                    <tr
-                      key={job.id}
-                      className="border-b border-muted/50 hover:bg-muted/20 transition-colors cursor-pointer"
-                      onClick={() => navigate(`/jobs/${job.id}`)}
-                    >
-                      <td className="py-3 px-2 text-xs font-medium">{job.scheduledTime}</td>
-                      <td className="py-3 px-2">{getPriorityBadge(job.priority)}</td>
-                      <td className="py-3 px-2">
-                        <div className="flex items-center gap-1.5">
-                          <div className="font-semibold text-xs text-primary hover:underline">{job.client}</div>
-                          {job.recurring && (
-                            <Badge variant="secondary" className="text-[9px] px-1 py-0 bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300 gap-0.5">
-                              <RefreshCw className="size-2" /> Recurring
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">{job.type}</div>
-                      </td>
-                      <td className="py-3 px-2 text-xs">{job.techName}</td>
-                      <td className="py-3 px-2">
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-primary border-primary/40">{job.certRequired}</Badge>
-                      </td>
-                      <td className="py-3 px-2 text-right text-xs font-bold text-emerald-600">${job.revenue.toLocaleString()}</td>
-                      <td className="py-3 px-2">{getStatusBadge(job.status)}</td>
-                    </tr>
-                  ))}
-                  {filteredJobs.length === 0 && (
+          {loading ? (
+            <p className="text-sm text-muted-foreground py-4">Loading jobs…</p>
+          ) : (
+            <>
+              {/* Desktop Table */}
+              <div className="rounded-lg border hidden md:block overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/30 border-b">
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">
-                        No jobs match your filters.
-                      </td>
+                      <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Date</th>
+                      <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Priority</th>
+                      <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">
+                        <span className="flex items-center gap-1">Client / Job <ArrowUpDown className="size-3" /></span>
+                      </th>
+                      <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Tech</th>
+                      <th className="text-right py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Revenue</th>
+                      <th className="text-left py-3 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Status</th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
+                  </thead>
+                  <tbody>
+                    {filteredJobs.map(job => (
+                      <tr
+                        key={job.id}
+                        className="border-b border-muted/50 hover:bg-muted/20 transition-colors cursor-pointer"
+                        onClick={() => navigate(`/jobs/${job.id}`)}
+                      >
+                        <td className="py-3 px-3 text-xs text-muted-foreground">{job.scheduledDate ?? "—"}</td>
+                        <td className="py-3 px-3">{getPriorityBadge(job.priority)}</td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-xs text-primary">{job.customerName}</div>
+                          <div className="text-[11px] text-muted-foreground">{serviceTypeLabel(job.serviceType)}</div>
+                        </td>
+                        <td className="py-3 px-3 text-xs text-muted-foreground">{job.employeeName ?? "Unassigned"}</td>
+                        <td className="py-3 px-3 text-right text-xs font-bold text-emerald-600">${job.revenue.toLocaleString()}</td>
+                        <td className="py-3 px-3">{getStatusBadge(job.status)}</td>
+                      </tr>
+                    ))}
+                    {filteredJobs.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-sm text-muted-foreground">No jobs match your filters.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-          {/* Mobile Cards */}
-          <div className="md:hidden space-y-2">
-            {filteredJobs.map(job => (
-              <Card key={job.id} className="cursor-pointer hover:shadow-sm transition-shadow"
-                onClick={() => navigate(`/jobs/${job.id}`)}>
-                <CardContent className="p-3">
-                  <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                        <span className="text-sm">{job.statusIcon}</span>
-                        <span className="text-sm font-bold truncate text-primary">{job.client}</span>
-                        {job.recurring && (
-                          <Badge variant="secondary" className="text-[9px] px-1 py-0 bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
-                            Recurring
-                          </Badge>
-                        )}
+              {/* Mobile Cards */}
+              <div className="md:hidden space-y-2">
+                {filteredJobs.map(job => (
+                  <div
+                    key={job.id}
+                    className="rounded-lg border p-3 hover:bg-muted/20 transition-colors cursor-pointer"
+                    onClick={() => navigate(`/jobs/${job.id}`)}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 mb-0.5">
+                          <span>{jobStatusIcon(job.status)}</span>
+                          <span className="font-bold text-sm text-primary truncate">{job.customerName}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">{serviceTypeLabel(job.serviceType)}</div>
                       </div>
-                      <div className="text-xs text-muted-foreground truncate">{job.type}</div>
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-bold text-emerald-600">${job.revenue.toLocaleString()}</div>
+                        {getPriorityBadge(job.priority)}
+                      </div>
                     </div>
-                    <span className="text-sm font-bold text-emerald-600 shrink-0">${job.revenue.toLocaleString()}</span>
+                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                      <span>{job.employeeName ?? "Unassigned"} · {job.scheduledDate ?? "No date"}</span>
+                      {getStatusBadge(job.status)}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">{job.scheduledTime}</span>
-                    <span className="text-muted-foreground">·</span>
-                    <span className="text-muted-foreground">{job.techName}</span>
-                    <span className="ml-auto">{getStatusBadge(job.status)}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-            {filteredJobs.length === 0 && (
-              <Card>
-                <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                  No jobs match your filters.
-                </CardContent>
-              </Card>
-            )}
-          </div>
+                ))}
+              </div>
+            </>
+          )}
         </TabsContent>
 
         {/* Dispatch Board */}
         <TabsContent value="dispatch">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Users className="size-4 text-primary" />
-              </div>
-              <div>
-                <div className="font-semibold text-sm">Today's Dispatch Board</div>
-                <div className="text-xs text-muted-foreground">Visual overview of technician assignments — {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
-              </div>
-            </div>
-            <DispatchBoard />
-          </div>
+          <DispatchBoard jobs={allJobs} />
         </TabsContent>
 
         {/* Returns */}
         <TabsContent value="returns">
-          <div className="space-y-3">
-            {returnJobs.length === 0 ? (
-              <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No return jobs.</CardContent></Card>
-            ) : returnJobs.map(job => (
-              <Card key={job.id} className="border-amber-200 dark:border-amber-800 cursor-pointer hover:shadow-sm"
-                onClick={() => navigate(`/jobs/${job.id}`)}>
-                <CardContent className="p-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">🔄</span>
-                      <div>
-                        <span className="font-semibold text-sm">{job.techName}</span>
-                        <span className="text-muted-foreground text-sm"> — {job.client}</span>
-                      </div>
-                    </div>
-                    <Badge variant="default" className="bg-amber-600 text-xs self-start sm:self-auto">Pending Return</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground mb-1">{job.type}</p>
-                  <p className="text-xs bg-amber-100/60 dark:bg-amber-900/20 p-2 rounded-lg">{job.notes}</p>
-                  <div className="flex items-center justify-between mt-2 text-xs text-muted-foreground">
-                    <span>Scheduled: {job.scheduledDate}</span>
-                    <span className="font-bold text-emerald-600">${job.revenue.toLocaleString()}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <JobQueue jobs={returnJobs} emptyMsg="No return jobs. 🎉" />
         </TabsContent>
 
         {/* Reschedules */}
         <TabsContent value="reschedule">
-          <div className="space-y-3">
-            {rescheduleJobs.length === 0 ? (
-              <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No rescheduled jobs.</CardContent></Card>
-            ) : rescheduleJobs.map(job => (
-              <Card
-                key={job.id}
-                className={`cursor-pointer hover:shadow-sm ${job.followUpDone ? "border-emerald-200 dark:border-emerald-800" : "border-primary/30"}`}
-                onClick={() => navigate(`/jobs/${job.id}`)}
-              >
-                <CardContent className="p-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">{job.followUpDone ? "✅" : "📅"}</span>
-                      <div>
-                        <span className="font-semibold text-sm">{job.techName}</span>
-                        <span className="text-muted-foreground text-sm"> — {job.client}</span>
-                      </div>
-                    </div>
-                    {job.followUpDone
-                      ? <Badge variant="default" className="bg-emerald-600 text-xs self-start sm:self-auto">Ready</Badge>
-                      : <Badge className="bg-primary text-xs self-start sm:self-auto">⚠ Confirm Follow-up</Badge>
-                    }
-                  </div>
-                  <p className="text-xs text-muted-foreground mb-1">{job.type}</p>
-                  <p className="text-xs bg-muted/50 p-2 rounded-lg"><strong>Note:</strong> {job.notes}</p>
-                  <div className="flex items-center justify-between mt-3">
-                    <Button size="sm" variant={job.followUpDone ? "outline" : "default"}
-                      className="text-xs h-7" onClick={e => e.stopPropagation()}>
-                      {job.followUpDone ? "Reschedule Job" : "Confirm Follow-Up"}
-                    </Button>
-                    <span className="text-xs font-bold text-emerald-600">${job.revenue.toLocaleString()}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <JobQueue jobs={rescheduleJobs} emptyMsg="No jobs pending reschedule. 🎉" />
         </TabsContent>
       </Tabs>
     </div>

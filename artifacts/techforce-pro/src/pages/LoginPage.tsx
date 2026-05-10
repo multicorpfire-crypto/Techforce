@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Flame, ChevronRight, Shield, Wrench, UserCircle, Users } from "lucide-react";
 import { useAuth, type Role } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { employees, customers } from "@/lib/mockData";
+import { getEmployees, getCustomers, initials, roleLabel, type ApiEmployee, type ApiCustomer } from "@/lib/api";
 
 interface RoleOption {
   role: Role;
@@ -60,6 +60,13 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState<RoleOption | null>(null);
   const [pickedId, setPickedId] = useState<string>("");
+  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
+  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+
+  useEffect(() => {
+    getEmployees().then(setEmployees).catch(() => {});
+    getCustomers().then(setCustomers).catch(() => {});
+  }, []);
 
   function handleEnter(option: RoleOption) {
     if (option.requiresPicker === null) {
@@ -81,14 +88,14 @@ export function LoginPage() {
   function handleConfirm() {
     if (!selected || !pickedId) return;
     if (selected.requiresPicker === "employee") {
-      const emp = employees.find(e => e.id === pickedId);
+      const emp = employees.find(e => String(e.id) === pickedId);
       if (!emp) return;
-      login({ role: selected.role, name: emp.name, id: emp.id });
+      login({ role: selected.role, name: emp.name, id: String(emp.id) });
       navigate(getRedirectPath(selected.role));
     } else {
-      const cust = customers.find(c => c.id === pickedId);
+      const cust = customers.find(c => String(c.id) === pickedId);
       if (!cust) return;
-      login({ role: selected.role, name: cust.name, id: cust.id });
+      login({ role: selected.role, name: cust.name, id: String(cust.id) });
       navigate(getRedirectPath(selected.role));
     }
   }
@@ -151,35 +158,41 @@ export function LoginPage() {
                   ? employees.map(emp => (
                     <button
                       key={emp.id}
-                      onClick={() => setPickedId(emp.id)}
-                      className={`w-full text-left rounded-lg border p-3 transition-all flex items-center gap-3 ${pickedId === emp.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                      onClick={() => setPickedId(String(emp.id))}
+                      className={`w-full text-left rounded-lg border p-3 transition-all flex items-center gap-3 ${pickedId === String(emp.id) ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
                     >
                       <div className="size-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm">
-                        {emp.avatar}
+                        {initials(emp.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-sm">{emp.name}</div>
-                        <div className="text-xs text-muted-foreground">{emp.role}</div>
+                        <div className="text-xs text-muted-foreground">{roleLabel(emp.role)}</div>
                       </div>
-                      <Badge variant="outline" className="text-[10px]">{emp.certs.join(", ")}</Badge>
+                      <Badge variant="outline" className="text-[10px]">{emp.certifications.slice(0, 2).join(", ") || "General"}</Badge>
                     </button>
                   ))
                   : customers.map(cust => (
                     <button
                       key={cust.id}
-                      onClick={() => setPickedId(cust.id)}
-                      className={`w-full text-left rounded-lg border p-3 transition-all flex items-center gap-3 ${pickedId === cust.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                      onClick={() => setPickedId(String(cust.id))}
+                      className={`w-full text-left rounded-lg border p-3 transition-all flex items-center gap-3 ${pickedId === String(cust.id) ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
                     >
                       <div className="size-9 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center font-bold text-amber-700 dark:text-amber-300 text-sm">
                         {cust.name.charAt(0)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-sm">{cust.name}</div>
-                        <div className="text-xs text-muted-foreground">{cust.type} · {cust.locations.length} location{cust.locations.length !== 1 ? "s" : ""}</div>
+                        <div className="text-xs text-muted-foreground">{cust.facilityType} · {cust.inspectionFrequency} inspection</div>
                       </div>
                     </button>
                   ))}
               </div>
+              {employees.length === 0 && selected.requiresPicker === "employee" && (
+                <p className="text-xs text-muted-foreground text-center py-2">Loading employees…</p>
+              )}
+              {customers.length === 0 && selected.requiresPicker === "customer" && (
+                <p className="text-xs text-muted-foreground text-center py-2">Loading customers…</p>
+              )}
               <div className="flex gap-2 pt-2">
                 <Button variant="outline" className="flex-1" onClick={() => setSelected(null)}>Back</Button>
                 <Button className="flex-1" disabled={!pickedId} onClick={handleConfirm}>

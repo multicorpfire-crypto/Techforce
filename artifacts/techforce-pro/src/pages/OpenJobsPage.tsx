@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Bot,
   Briefcase,
@@ -36,104 +36,94 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { employees } from "@/lib/mockData";
-
-// ─── Types ───────────────────────────────────────────────────────────────
+import {
+  getOpenJobs,
+  getEmployees,
+  initials,
+  type ApiOpenJob,
+  type ApiEmployee,
+} from "@/lib/api";
 
 type Priority = "high" | "medium" | "low";
-type ServiceCategory = "suppression" | "extinguisher" | "sprinkler" | "exit-light" | "mixed";
 
-interface OpenJob {
-  id: string;
-  type: string;
-  client: string;
-  address: string;
-  cert: string;
-  priority: Priority;
-  revenue: number;
-  dueDate: string;
-  serviceCategory: ServiceCategory;
-  notes: string;
-}
-
-// ─── Open Job Data ────────────────────────────────────────────────────────
-
-const INITIAL_JOBS: OpenJob[] = [
-  { id: "OJ-1", type: "Hood Suppression Check", client: "Chipotle — Rt 1", address: "8775 Baltimore National Pike, Ellicott City, MD", cert: "Suppression", priority: "high", revenue: 500, dueDate: "Jun 12", serviceCategory: "suppression", notes: "Annual inspection overdue" },
-  { id: "OJ-2", type: "Emergency Standpipe Test", client: "Harbor Condos — Tower B", address: "102 Harbor Way, Baltimore, MD 21230", cert: "Sprinkler", priority: "high", revenue: 900, dueDate: "Jun 11", serviceCategory: "sprinkler", notes: "Board requested ASAP — code compliance" },
-  { id: "OJ-3", type: "Hood Suppression Semi-Annual", client: "Olive Garden — Towson", address: "825 Dulaney Valley Rd, Towson, MD 21204", cert: "Suppression", priority: "high", revenue: 450, dueDate: "Jun 12", serviceCategory: "suppression", notes: "Due from last contract cycle" },
-  { id: "OJ-4", type: "Sprinkler Flow Test", client: "Columbia Gateway", address: "8950 Route 108, Columbia, MD 21045", cert: "Sprinkler", priority: "high", revenue: 1200, dueDate: "Jun 11", serviceCategory: "sprinkler", notes: "Annual code requirement — authority notified" },
-  { id: "OJ-5", type: "Exit Light Replacement (x8)", client: "Towson Mall", address: "825 Dulaney Valley Rd, Towson, MD 21204", cert: "Exit Lights", priority: "medium", revenue: 240, dueDate: "Jun 13", serviceCategory: "exit-light", notes: "Bulbs in stock on Truck #105" },
-  { id: "OJ-6", type: "Extinguisher Annual (x20)", client: "BCOGov — Warehouse", address: "4100 Industrial Blvd, Baltimore, MD 21226", cert: "Extinguisher", priority: "medium", revenue: 500, dueDate: "Jun 16", serviceCategory: "extinguisher", notes: "" },
-  { id: "OJ-7", type: "Extinguisher Round (x12)", client: "Patapsco HS", address: "8100 Wise Ave, Dundalk, MD 21222", cert: "Extinguisher", priority: "medium", revenue: 300, dueDate: "Jun 14", serviceCategory: "extinguisher", notes: "" },
-  { id: "OJ-8", type: "Exit Light Inspection (x14)", client: "Metro Office Park — Bldg C", address: "460 Commerce Dr, Columbia, MD 21046", cert: "Exit Lights", priority: "medium", revenue: 280, dueDate: "Jun 15", serviceCategory: "exit-light", notes: "" },
-  { id: "OJ-9", type: "Extinguisher Swap (x6)", client: "Sunrise Group Home", address: "78 Elm St, Essex, MD 21221", cert: "Extinguisher", priority: "low", revenue: 180, dueDate: "Jun 18", serviceCategory: "extinguisher", notes: "" },
-  { id: "OJ-10", type: "Truck Inventory Check", client: "Internal — Shop", address: "9693 Gerwig Lane, Columbia, MD 21046", cert: "Any", priority: "low", revenue: 0, dueDate: "Jun 15", serviceCategory: "mixed", notes: "Monthly inventory cycle" },
-];
-
-// ─── Cert → employee matching ─────────────────────────────────────────────
-
-function getEligibleTechs(cert: string) {
-  if (cert === "Any") return employees.filter(e => e.role !== "admin");
-  return employees.filter(e =>
-    e.certs.some(c => c.toLowerCase().includes(cert.toLowerCase().replace("exit lights", "exit")))
-  );
-}
-
-function aiPickTech(job: OpenJob, assigned: Record<string, string>) {
-  const eligible = getEligibleTechs(job.cert);
-  if (eligible.length === 0) return employees[0];
-  // Pick the one with fewest other assigned jobs today (prefer lower shop days used)
-  return eligible
-    .filter(e => Object.values(assigned).filter(id => id === e.id).length < 3)
-    .sort((a, b) => a.shopDaysUsed - b.shopDaysUsed)[0] ?? eligible[0];
-}
-
-// ─── Style helpers ────────────────────────────────────────────────────────
-
-function getPriorityStyle(p: Priority) {
+function getPriorityStyle(p: string) {
   if (p === "high")   return { badge: "destructive" as const, bar: "bg-red-500", label: "HIGH" };
   if (p === "medium") return { badge: "default" as const, bar: "bg-amber-500", label: "MED" };
   return { badge: "secondary" as const, bar: "bg-gray-400", label: "LOW" };
 }
 
-function getCatColor(cat: ServiceCategory) {
-  const m: Record<ServiceCategory, string> = {
-    suppression: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
-    extinguisher: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
-    sprinkler: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300",
-    "exit-light": "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
-    mixed: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
-  };
-  return m[cat];
+function getCertColor(cert: string): string {
+  const c = cert.toLowerCase();
+  if (c.includes("suppression"))  return "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300";
+  if (c.includes("sprinkler"))    return "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300";
+  if (c.includes("extinguisher")) return "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300";
+  if (c.includes("exit"))         return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300";
+  return "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300";
 }
 
-// ─── Component ────────────────────────────────────────────────────────────
+function getEligibleTechs(cert: string, emps: ApiEmployee[]): ApiEmployee[] {
+  if (!cert || cert === "Any" || cert === "any") return emps.filter(e => e.role !== "admin");
+  return emps.filter(e =>
+    e.certifications.some(c =>
+      c.toLowerCase().includes(cert.toLowerCase().replace("exit lights", "exit").replace("extinguisher", "ext"))
+    ) || e.certifications.length === 0
+  );
+}
+
+function aiPickTech(
+  job: ApiOpenJob,
+  assigned: Record<string, string>,
+  emps: ApiEmployee[],
+): ApiEmployee | undefined {
+  const eligible = getEligibleTechs(job.certRequired, emps);
+  if (eligible.length === 0) return emps[0];
+  return eligible
+    .filter(e => Object.values(assigned).filter(id => id === String(e.id)).length < 3)
+    .sort((a, b) => a.shopDaysUsedYtd - b.shopDaysUsedYtd)[0] ?? eligible[0];
+}
 
 export function OpenJobsPage() {
+  const [openJobs, setOpenJobs] = useState<ApiOpenJob[]>([]);
+  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | Priority>("all");
-  const [assigned, setAssigned] = useState<Record<string, string>>({}); // jobId → empId
-  const [aiRunning, setAiRunning] = useState<string | null>(null); // jobId being AI-assigned
+  const [assigned, setAssigned] = useState<Record<string, string>>({}); // jobId → empId (strings)
+  const [aiRunning, setAiRunning] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<{ jobId: string; empId: string } | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
   const [bulkDone, setBulkDone] = useState(false);
-  const [detailJob, setDetailJob] = useState<OpenJob | null>(null);
+  const [detailJob, setDetailJob] = useState<ApiOpenJob | null>(null);
+
+  useEffect(() => {
+    Promise.all([getOpenJobs(), getEmployees()])
+      .then(([jobs, emps]) => {
+        setOpenJobs(jobs);
+        setEmployees(emps);
+        // Seed existing assignments from DB
+        const init: Record<string, string> = {};
+        for (const j of jobs) {
+          if (j.assignedEmployeeId) init[String(j.id)] = String(j.assignedEmployeeId);
+        }
+        setAssigned(init);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
 
   const filteredJobs = filter === "all"
-    ? INITIAL_JOBS
-    : INITIAL_JOBS.filter(j => j.priority === filter);
+    ? openJobs
+    : openJobs.filter(j => j.priority === filter);
 
   const assignedCount = Object.keys(assigned).length;
-  const totalRevenue = INITIAL_JOBS.reduce((s, j) => s + j.revenue, 0);
-  const highCount = INITIAL_JOBS.filter(j => j.priority === "high").length;
+  const highCount = openJobs.filter(j => j.priority === "high").length;
 
-  function runAI(job: OpenJob) {
-    setAiRunning(job.id);
+  function runAI(job: ApiOpenJob) {
+    setAiRunning(String(job.id));
     setAiResult(null);
     setTimeout(() => {
-      const pick = aiPickTech(job, assigned);
+      const pick = aiPickTech(job, assigned, employees);
       setAiRunning(null);
-      setAiResult({ jobId: job.id, empId: pick.id });
+      if (pick) setAiResult({ jobId: String(job.id), empId: String(pick.id) });
     }, 1200);
   }
 
@@ -144,11 +134,8 @@ export function OpenJobsPage() {
   }
 
   function rerunAI() {
-    const job = INITIAL_JOBS.find(j => j.id === aiResult?.jobId);
-    if (job) {
-      setAiResult(null);
-      runAI(job);
-    }
+    const job = openJobs.find(j => String(j.id) === aiResult?.jobId);
+    if (job) { setAiResult(null); runAI(job); }
   }
 
   function manualAssign(jobId: string, empId: string) {
@@ -166,21 +153,24 @@ export function OpenJobsPage() {
   function runBulkAI() {
     setBulkRunning(true);
     setBulkDone(false);
-    const unassignedHigh = INITIAL_JOBS.filter(j => j.priority === "high" && !assigned[j.id]);
+    const unassignedHigh = openJobs.filter(j => j.priority === "high" && !assigned[String(j.id)]);
     let delay = 0;
     const next: Record<string, string> = { ...assigned };
     for (const job of unassignedHigh) {
       delay += 400;
       setTimeout(() => {
-        const pick = aiPickTech(job, next);
-        next[job.id] = pick.id;
-        setAssigned({ ...next });
+        const pick = aiPickTech(job, next, employees);
+        if (pick) {
+          next[String(job.id)] = String(pick.id);
+          setAssigned({ ...next });
+        }
       }, delay);
     }
     setTimeout(() => { setBulkRunning(false); setBulkDone(true); }, delay + 200);
   }
 
-  const suggestedEmp = aiResult ? employees.find(e => e.id === aiResult.empId) : null;
+  const suggestedEmp = aiResult ? employees.find(e => String(e.id) === aiResult.empId) : null;
+  const suggestedJobName = aiResult ? openJobs.find(j => String(j.id) === aiResult.jobId)?.clientName : null;
 
   return (
     <div className="space-y-6">
@@ -200,7 +190,7 @@ export function OpenJobsPage() {
             variant={bulkDone ? "outline" : "default"}
             size="sm"
             className="gap-1.5"
-            disabled={bulkRunning}
+            disabled={bulkRunning || loading}
             onClick={bulkRunning ? undefined : runBulkAI}
           >
             {bulkRunning
@@ -217,26 +207,28 @@ export function OpenJobsPage() {
         <Card>
           <CardContent className="p-4">
             <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">Total Open</div>
-            <div className="text-2xl font-extrabold">{INITIAL_JOBS.length}</div>
-            <div className="text-[10px] text-muted-foreground">{assignedCount} assigned, {INITIAL_JOBS.length - assignedCount} pending</div>
-            <Progress value={(assignedCount / INITIAL_JOBS.length) * 100} className="h-1.5 mt-2" />
+            <div className="text-2xl font-extrabold">{openJobs.length}</div>
+            <div className="text-[10px] text-muted-foreground">{assignedCount} assigned, {openJobs.length - assignedCount} pending</div>
+            <Progress value={openJobs.length ? (assignedCount / openJobs.length) * 100 : 0} className="h-1.5 mt-2" />
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">High Priority</div>
             <div className="text-2xl font-extrabold text-red-600">{highCount}</div>
-            <div className="text-[10px] text-muted-foreground">{INITIAL_JOBS.filter(j => j.priority === "high" && assigned[j.id]).length} assigned</div>
+            <div className="text-[10px] text-muted-foreground">
+              {openJobs.filter(j => j.priority === "high" && assigned[String(j.id)]).length} assigned
+            </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-1 mb-1">
               <DollarSign className="size-3 text-emerald-600" />
-              <div className="text-xs font-semibold text-muted-foreground uppercase">Potential Revenue</div>
+              <div className="text-xs font-semibold text-muted-foreground uppercase">Eligible Techs</div>
             </div>
-            <div className="text-2xl font-extrabold text-emerald-600">${totalRevenue.toLocaleString()}</div>
-            <div className="text-[10px] text-muted-foreground">if all completed</div>
+            <div className="text-2xl font-extrabold text-emerald-600">{employees.filter(e => e.role !== "admin").length}</div>
+            <div className="text-[10px] text-muted-foreground">available for dispatch</div>
           </CardContent>
         </Card>
         <Card>
@@ -252,15 +244,20 @@ export function OpenJobsPage() {
       <Tabs value={filter} onValueChange={v => setFilter(v as typeof filter)}>
         <div className="overflow-x-auto">
           <TabsList className="w-max min-w-full sm:w-auto">
-            <TabsTrigger value="all">All ({INITIAL_JOBS.length})</TabsTrigger>
+            <TabsTrigger value="all">All ({openJobs.length})</TabsTrigger>
             <TabsTrigger value="high" className="text-red-600 data-[state=active]:text-red-600">
               High ({highCount})
             </TabsTrigger>
-            <TabsTrigger value="medium">Medium ({INITIAL_JOBS.filter(j => j.priority === "medium").length})</TabsTrigger>
-            <TabsTrigger value="low">Low ({INITIAL_JOBS.filter(j => j.priority === "low").length})</TabsTrigger>
+            <TabsTrigger value="medium">Medium ({openJobs.filter(j => j.priority === "medium").length})</TabsTrigger>
+            <TabsTrigger value="low">Low ({openJobs.filter(j => j.priority === "low").length})</TabsTrigger>
           </TabsList>
         </div>
       </Tabs>
+
+      {/* Loading state */}
+      {loading && (
+        <div className="text-center py-8 text-muted-foreground text-sm">Loading open jobs…</div>
+      )}
 
       {/* AI Result Banner */}
       {aiResult && suggestedEmp && (
@@ -275,9 +272,11 @@ export function OpenJobsPage() {
                   <Sparkles className="size-3.5" /> AI Recommendation
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Assign <strong>{INITIAL_JOBS.find(j => j.id === aiResult.jobId)?.client}</strong> →{" "}
+                  Assign <strong>{suggestedJobName}</strong> →{" "}
                   <strong className="text-foreground">{suggestedEmp.name}</strong>{" "}
-                  <span className="text-[11px]">({suggestedEmp.certs.join(", ")} · {suggestedEmp.shopDaysAllowed - suggestedEmp.shopDaysUsed} shop days left)</span>
+                  <span className="text-[11px]">
+                    ({suggestedEmp.certifications.slice(0, 2).join(", ") || "General"} · {suggestedEmp.allowedShopDays - suggestedEmp.shopDaysUsedYtd} shop days left)
+                  </span>
                 </p>
               </div>
               <div className="flex gap-2 shrink-0">
@@ -300,10 +299,11 @@ export function OpenJobsPage() {
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {filteredJobs.map(job => {
           const pStyle = getPriorityStyle(job.priority);
-          const assignedEmpId = assigned[job.id];
-          const assignedEmp = assignedEmpId ? employees.find(e => e.id === assignedEmpId) : null;
-          const isRunningAI = aiRunning === job.id;
-          const eligible = getEligibleTechs(job.cert);
+          const jobKey = String(job.id);
+          const assignedEmpId = assigned[jobKey];
+          const assignedEmp = assignedEmpId ? employees.find(e => String(e.id) === assignedEmpId) : null;
+          const isRunningAI = aiRunning === jobKey;
+          const eligible = getEligibleTechs(job.certRequired, employees);
 
           return (
             <Card
@@ -319,28 +319,20 @@ export function OpenJobsPage() {
                       className="text-sm font-bold text-primary cursor-pointer hover:underline leading-tight"
                       onClick={() => setDetailJob(job)}
                     >
-                      {job.client}
+                      {job.clientName}
                     </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">{job.type}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{job.title}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <Badge variant={pStyle.badge} className="text-[9px]">{pStyle.label}</Badge>
-                    {job.revenue > 0 && (
-                      <div className="text-xs font-bold text-emerald-600 mt-1">${job.revenue.toLocaleString()}</div>
-                    )}
                   </div>
                 </div>
 
                 {/* Meta */}
                 <div className="space-y-1 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="size-3 shrink-0" />
-                    <span className="truncate">{job.address}</span>
-                  </div>
                   <div className="flex items-center gap-3">
-                    <span className="flex items-center gap-1"><Clock className="size-3" /> Due {job.dueDate}</span>
-                    <Badge variant="outline" className={`text-[9px] px-1.5 ${getCatColor(job.serviceCategory)}`}>
-                      {job.cert}
+                    <Badge variant="outline" className={`text-[9px] px-1.5 ${getCertColor(job.certRequired)}`}>
+                      {job.certRequired || "Any cert"}
                     </Badge>
                   </div>
                   {job.notes && (
@@ -353,18 +345,20 @@ export function OpenJobsPage() {
                   <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2">
                     <div className="flex items-center gap-2">
                       <div className="size-7 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-[10px] font-bold text-emerald-700">
-                        {assignedEmp.avatar}
+                        {initials(assignedEmp.name)}
                       </div>
                       <div>
                         <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{assignedEmp.name}</div>
-                        <div className="text-[10px] text-muted-foreground">{assignedEmp.certs.join(", ")}</div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {assignedEmp.certifications.slice(0, 2).join(", ") || "General"}
+                        </div>
                       </div>
                     </div>
                     <Button
                       variant="ghost"
                       size="sm"
                       className="h-7 text-[10px] text-red-500 hover:text-red-700 hover:bg-red-50"
-                      onClick={() => unassign(job.id)}
+                      onClick={() => unassign(jobKey)}
                     >
                       <X className="size-3 mr-1" /> Unassign
                     </Button>
@@ -393,14 +387,16 @@ export function OpenJobsPage() {
                           <DropdownMenuItem disabled>No eligible techs</DropdownMenuItem>
                         ) : (
                           eligible.map(emp => (
-                            <DropdownMenuItem key={emp.id} onClick={() => manualAssign(job.id, emp.id)}>
+                            <DropdownMenuItem key={emp.id} onClick={() => manualAssign(jobKey, String(emp.id))}>
                               <div className="flex items-center gap-2">
                                 <span className="size-5 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary">
-                                  {emp.avatar}
+                                  {initials(emp.name)}
                                 </span>
                                 <div>
                                   <div className="text-xs font-medium">{emp.name}</div>
-                                  <div className="text-[10px] text-muted-foreground">{emp.shopDaysAllowed - emp.shopDaysUsed} shop days left</div>
+                                  <div className="text-[10px] text-muted-foreground">
+                                    {emp.allowedShopDays - emp.shopDaysUsedYtd} shop days left
+                                  </div>
                                 </div>
                               </div>
                             </DropdownMenuItem>
@@ -422,34 +418,25 @@ export function OpenJobsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Briefcase className="size-5 text-primary" />
-              {detailJob?.client}
+              {detailJob?.clientName}
             </DialogTitle>
           </DialogHeader>
           {detailJob && (
             <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
                 <div className="bg-muted/50 rounded-lg p-3">
-                  <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Service Type</div>
-                  <div className="font-medium">{detailJob.type}</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Job Title</div>
+                  <div className="font-medium">{detailJob.title}</div>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
-                  <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Revenue</div>
-                  <div className="font-bold text-emerald-600">${detailJob.revenue.toLocaleString()}</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Priority</div>
+                  <Badge variant={getPriorityStyle(detailJob.priority).badge} className="text-[9px]">
+                    {detailJob.priority.toUpperCase()}
+                  </Badge>
                 </div>
-                <div className="bg-muted/50 rounded-lg p-3">
-                  <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Due Date</div>
-                  <div className="font-medium">{detailJob.dueDate}</div>
-                </div>
-                <div className="bg-muted/50 rounded-lg p-3">
+                <div className="bg-muted/50 rounded-lg p-3 col-span-2">
                   <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Cert Required</div>
-                  <div className="font-medium">{detailJob.cert}</div>
-                </div>
-              </div>
-              <div className="bg-muted/50 rounded-lg p-3">
-                <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Address</div>
-                <div className="font-medium flex items-center gap-1.5">
-                  <MapPin className="size-3.5 text-muted-foreground" />
-                  {detailJob.address}
+                  <div className="font-medium">{detailJob.certRequired || "Any"}</div>
                 </div>
               </div>
               {detailJob.notes && (
@@ -461,21 +448,23 @@ export function OpenJobsPage() {
               <div>
                 <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-2">Eligible Technicians</div>
                 <div className="space-y-2">
-                  {getEligibleTechs(detailJob.cert).map(emp => (
+                  {getEligibleTechs(detailJob.certRequired, employees).map(emp => (
                     <div key={emp.id} className="flex items-center justify-between rounded-lg border p-2.5">
                       <div className="flex items-center gap-2">
                         <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                          {emp.avatar}
+                          {initials(emp.name)}
                         </div>
                         <div>
                           <div className="text-xs font-semibold">{emp.name}</div>
-                          <div className="text-[10px] text-muted-foreground">{emp.certs.join(", ")} · {emp.shopDaysAllowed - emp.shopDaysUsed} shop days left</div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {emp.certifications.slice(0, 2).join(", ") || "General"} · {emp.allowedShopDays - emp.shopDaysUsedYtd} shop days left
+                          </div>
                         </div>
                       </div>
-                      {assigned[detailJob.id] === emp.id ? (
+                      {assigned[String(detailJob.id)] === String(emp.id) ? (
                         <Badge className="text-[9px] bg-emerald-600"><UserCheck className="size-3 mr-1" />Assigned</Badge>
                       ) : (
-                        <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { manualAssign(detailJob.id, emp.id); setDetailJob(null); }}>
+                        <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { manualAssign(String(detailJob.id), String(emp.id)); setDetailJob(null); }}>
                           Assign
                         </Button>
                       )}
@@ -485,7 +474,7 @@ export function OpenJobsPage() {
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => setDetailJob(null)}>Close</Button>
-                {!assigned[detailJob.id] && (
+                {!assigned[String(detailJob.id)] && (
                   <Button className="gap-1.5" onClick={() => { runAI(detailJob); setDetailJob(null); }}>
                     <Sparkles className="size-3.5" /> AI Auto-Assign
                   </Button>
@@ -497,11 +486,11 @@ export function OpenJobsPage() {
       </Dialog>
 
       {/* Empty state */}
-      {filteredJobs.length === 0 && (
+      {!loading && filteredJobs.length === 0 && (
         <Card>
           <CardContent className="py-16 text-center">
             <Zap className="size-10 text-muted-foreground mx-auto mb-3" />
-            <div className="text-muted-foreground text-sm">No {filter} priority open jobs.</div>
+            <div className="text-muted-foreground text-sm">No {filter === "all" ? "" : filter + " priority"} open jobs.</div>
           </CardContent>
         </Card>
       )}

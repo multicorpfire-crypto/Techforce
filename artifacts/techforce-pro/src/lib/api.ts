@@ -1,0 +1,246 @@
+export const API_BASE = "/api";
+
+// ─── Types matching DB schema ─────────────────────────────────────────────────
+
+export interface ApiEmployee {
+  id: number;
+  name: string;
+  role: string;
+  salary: number;
+  billableRate: number;
+  homeZip: string;
+  certifications: string[];
+  allowedShopDays: number;
+  shopDaysUsedYtd: number;
+  utilizationPct: number;
+  isActive: boolean;
+}
+
+export interface ApiCustomer {
+  id: number;
+  name: string;
+  facilityType: string;
+  address: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  inspectionFrequency: string;
+  isActive: boolean;
+}
+
+export interface ApiJob {
+  id: number;
+  customerId: number;
+  employeeId: number | null;
+  serviceType: string;
+  status: string;
+  priority: string;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+  revenue: number;
+  quantity: number;
+  notes: string | null;
+  requiresFollowUp: boolean;
+  followUpConfirmed: boolean;
+  certificationRequired: string;
+  customerName: string;
+  customerAddress: string;
+  employeeName: string | null;
+}
+
+export interface ApiInvoice {
+  id: number;
+  invoiceNumber: string;
+  customerId: number;
+  jobId: number | null;
+  lineItems: Array<{ service: string; quantity: number; rate: number; total: number }>;
+  totalAmount: number;
+  status: string;
+  generatedAt: string;
+  customerName: string;
+}
+
+export interface DashboardSummary {
+  shopDayCostYtd: number;
+  teamUtilizationPct: number;
+  revenueYtd: number;
+  activeTechCount: number;
+  openJobCount: number;
+  returnJobCount: number;
+  rescheduleJobCount: number;
+  projectedAnnualSavings: number;
+}
+
+export interface ProfitLeak {
+  employeeId: number;
+  employeeName: string;
+  message: string;
+  severity: string;
+  dollarAmount: number;
+}
+
+export interface CalendarEntry {
+  employeeId: number;
+  employeeName: string;
+  certification: string;
+  date: string;
+  type: string;
+  revenue: number;
+  jobId: number | null;
+  customerName: string | null;
+  status: string | null;
+}
+
+export interface ApiOpenJob {
+  id: number;
+  title: string;
+  clientName: string;
+  certRequired: string;
+  priority: string;
+  notes: string | null;
+  assignedEmployeeId: number | null;
+  assignedEmployeeName: string | null;
+}
+
+// ─── Fetch helper ─────────────────────────────────────────────────────────────
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${url}`, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`API ${url} failed (${res.status}): ${text}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ─── Employees ────────────────────────────────────────────────────────────────
+
+export const getEmployees = () => request<ApiEmployee[]>("/employees");
+export const createEmployee = (body: Record<string, unknown>) =>
+  request<ApiEmployee>("/employees", { method: "POST", body: JSON.stringify(body) });
+export const updateEmployee = (id: number, body: Record<string, unknown>) =>
+  request<ApiEmployee>(`/employees/${id}`, { method: "PUT", body: JSON.stringify(body) });
+
+// ─── Customers ────────────────────────────────────────────────────────────────
+
+export const getCustomers = () => request<ApiCustomer[]>("/customers");
+export const createCustomer = (body: Record<string, unknown>) =>
+  request<ApiCustomer>("/customers", { method: "POST", body: JSON.stringify(body) });
+export const updateCustomer = (id: number, body: Record<string, unknown>) =>
+  request<ApiCustomer>(`/customers/${id}`, { method: "PUT", body: JSON.stringify(body) });
+
+// ─── Jobs ─────────────────────────────────────────────────────────────────────
+
+export const getJobs = (params?: Record<string, string>) => {
+  const qs = params ? "?" + new URLSearchParams(params).toString() : "";
+  return request<ApiJob[]>(`/jobs${qs}`);
+};
+export const getReturnJobs = () => request<ApiJob[]>("/jobs/returns");
+export const getRescheduleJobs = () => request<ApiJob[]>("/jobs/reschedules");
+export const createJob = (body: Record<string, unknown>) =>
+  request<ApiJob>("/jobs", { method: "POST", body: JSON.stringify(body) });
+export const updateJob = (id: number, body: Record<string, unknown>) =>
+  request<ApiJob>(`/jobs/${id}`, { method: "PUT", body: JSON.stringify(body) });
+
+// ─── Invoices ─────────────────────────────────────────────────────────────────
+
+export const getInvoices = () => request<ApiInvoice[]>("/invoices");
+export const createInvoice = (body: Record<string, unknown>) =>
+  request<ApiInvoice>("/invoices", { method: "POST", body: JSON.stringify(body) });
+export const updateInvoice = (id: number, body: { status: string }) =>
+  request<ApiInvoice>(`/invoices/${id}`, { method: "PUT", body: JSON.stringify(body) });
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+
+export const getDashboardSummary = () => request<DashboardSummary>("/dashboard/summary");
+export const getProfitLeaks = () => request<ProfitLeak[]>("/dashboard/profit-leaks");
+export const getTeamCalendar = () => request<CalendarEntry[]>("/dashboard/team-calendar");
+export const getEmployeeROI = () =>
+  request<Array<{
+    employeeId: number; employeeName: string; role: string;
+    revenueYtd: number; salaryCostYtd: number; shopDayCost: number;
+    netProfit: number; utilizationPct: number; shopDaysUsed: number; shopDaysAllowed: number;
+  }>>("/dashboard/employee-roi");
+
+// ─── Open Jobs ────────────────────────────────────────────────────────────────
+
+export const getOpenJobs = () => request<ApiOpenJob[]>("/open-jobs");
+
+// ─── Utility helpers ──────────────────────────────────────────────────────────
+
+export function roleLabel(role: string): string {
+  const map: Record<string, string> = {
+    suppression_lead: "Suppression Lead",
+    sprinkler_tech: "Sprinkler Tech",
+    extinguisher_tech: "Extinguisher Tech",
+    helper: "Helper / Apprentice",
+    admin: "Admin",
+  };
+  return map[role] ?? role.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
+export function initials(name: string): string {
+  return name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
+}
+
+export function jobStatusIcon(status: string): string {
+  const icons: Record<string, string> = {
+    completed: "✅",
+    in_progress: "🔧",
+    "in-progress": "🔧",
+    return: "🔄",
+    will_return: "🔄",
+    reschedule: "📅",
+    emergency: "🚨",
+    pending: "⏳",
+  };
+  return icons[status] ?? "⏳";
+}
+
+export function serviceTypeLabel(s: string): string {
+  const map: Record<string, string> = {
+    hood_suppression: "Hood Suppression",
+    extinguisher_inspection: "Extinguisher Inspection",
+    sprinkler_test: "Sprinkler Test",
+    exit_light_check: "Exit Light Check",
+    full_inspection: "Full Fire Safety Inspection",
+    standpipe_test: "Standpipe Test",
+    fire_alarm: "Fire Alarm Inspection",
+    suppression: "Hood Suppression",
+    extinguisher: "Extinguisher Inspection",
+    sprinkler: "Sprinkler Test",
+    "exit-light": "Exit Light Check",
+    mixed: "Mixed Services",
+    emergency: "Emergency Service",
+  };
+  return map[s] ?? s.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
+export function getWeekDates(weekOffset: number): { label: string; date: string }[] {
+  const now = new Date();
+  const day = now.getDay();
+  const daysToMon = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + daysToMon + weekOffset * 7);
+  const labels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  return labels.map((label, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return { label, date: d.toISOString().slice(0, 10) };
+  });
+}
+
+export function formatWeekLabel(weekOffset: number): string {
+  const dates = getWeekDates(weekOffset);
+  if (dates.length === 0) return "";
+  const fmt = (d: string) => {
+    const [, m, day] = d.split("-");
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return `${months[Number(m) - 1]} ${Number(day)}`;
+  };
+  const year = dates[0].date.split("-")[0];
+  return `${fmt(dates[0].date)} – ${fmt(dates[4].date)}, ${year}`;
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
-import { employees, todayJobs } from "@/lib/mockData";
+import { getEmployees, getJobs, initials, serviceTypeLabel, type ApiEmployee, type ApiJob } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
 import { seedClockHistoryIfNeeded, addClockEntry, getLastClockEntry } from "@/lib/clockHistory";
@@ -95,31 +95,39 @@ const operationalAlerts = [
 export function SupervisorPortalPage() {
   const navigate = useNavigate();
 
+  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
+  const [jobs, setJobs] = useState<ApiJob[]>([]);
+
+  useEffect(() => {
+    getEmployees().then(setEmployees).catch(() => {});
+    getJobs().then(setJobs).catch(() => {});
+  }, []);
+
   // Read live data on render
   const liveStatuses = readLiveStatuses();
   const allTimeOffRequests = readTimeOffRequests();
 
-  // Derive live tech tracker from real employees + todayJobs + localStorage
+  // Derive live tech tracker from real employees + jobs + localStorage
   const liveTechData = employees.map((emp, idx) => {
-    const myJobs = todayJobs.filter(j => j.techId === emp.id);
-    const completedJobs = myJobs.filter(j => (liveStatuses[j.id] ?? j.status) === "completed");
+    const myJobs = jobs.filter(j => j.employeeId === emp.id);
+    const completedJobs = myJobs.filter(j => (liveStatuses[String(j.id)] ?? j.status) === "completed");
 
     // Find the most-progressed active job
     const activeJob = myJobs.find(j => {
-      const s = liveStatuses[j.id] ?? j.status;
+      const s = liveStatuses[String(j.id)] ?? j.status;
       return s === "in-progress" || s === "on-site" || s === "en-route";
     });
 
     const allDone = myJobs.length > 0 && completedJobs.length === myJobs.length;
     const techStatus = activeJob
-      ? ((liveStatuses[activeJob.id] === "en-route") ? "en-route" : "on-job")
+      ? ((liveStatuses[String(activeJob.id)] === "en-route") ? "en-route" : "on-job")
       : allDone
         ? "done"
         : myJobs.length > 0 ? "standby" : "shop";
 
-    const activeStatus = activeJob ? (liveStatuses[activeJob.id] ?? activeJob.status) as TechStatus : null;
+    const activeStatus = activeJob ? (liveStatuses[String(activeJob.id)] ?? activeJob.status) as TechStatus : null;
     const location = activeJob
-      ? (activeStatus === "en-route" ? `→ ${activeJob.client}` : activeJob.client)
+      ? (activeStatus === "en-route" ? `→ ${activeJob.customerName}` : activeJob.customerName)
       : allDone ? "All jobs complete" : "Shop / Standby";
 
     const progress = myJobs.length > 0
@@ -131,13 +139,13 @@ export function SupervisorPortalPage() {
       : allDone ? "Done for day" : "Standby";
 
     return {
-      id: emp.id,
+      id: String(emp.id),
       name: emp.name.split(" ").map((n, i) => i === 0 ? n : n[0] + ".").join(" "),
       fullName: emp.name,
-      avatar: emp.avatar,
+      avatar: initials(emp.name),
       status: techStatus,
       location,
-      address: activeJob?.address ?? "9693 Gerwig Lane, Columbia MD 21046",
+      address: activeJob?.customerAddress ?? "9693 Gerwig Lane, Columbia MD 21046",
       progress,
       eta,
       gps: GPS_COORDS[idx] ?? "39.2156° N, 76.8585° W",
@@ -154,7 +162,7 @@ export function SupervisorPortalPage() {
   const doneCount = liveTechData.filter(t => t.status === "done").length;
 
   const completedJobsCount = Object.values(liveStatuses).filter(s => s === "completed").length;
-  const totalTodayJobs = todayJobs.length;
+  const totalTodayJobs = jobs.length;
 
   // Time-off / shop-day requests from localStorage (pending only shown)
   const [pendingOverrides, setPendingOverrides] = useState<Partial<Record<string, "approved" | "denied">>>({});
@@ -163,7 +171,6 @@ export function SupervisorPortalPage() {
 
   function handleRequest(id: string, action: "approved" | "denied") {
     setPendingOverrides(prev => ({ ...prev, [id]: action }));
-    // Persist back to localStorage
     try {
       const all = readTimeOffRequests();
       const updated = all.map(r => r.id === id ? { ...r, status: action } : r);
@@ -240,7 +247,7 @@ export function SupervisorPortalPage() {
               <Wrench className="size-3.5 text-blue-600" />
             </div>
             <div className="text-xl font-extrabold">{totalTodayJobs}</div>
-            <Progress value={(completedJobsCount / totalTodayJobs) * 100} className="h-1 mt-2" />
+            <Progress value={totalTodayJobs > 0 ? (completedJobsCount / totalTodayJobs) * 100 : 0} className="h-1 mt-2" />
             <div className="text-[10px] text-muted-foreground mt-1">{completedJobsCount} completed</div>
           </CardContent>
         </Card>
@@ -306,17 +313,20 @@ export function SupervisorPortalPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
+              {liveTechData.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-4">Loading team data…</p>
+              )}
               {liveTechData.map(tech => {
                 const statusColor =
-                  tech.status === "on-job"  ? "text-emerald-600" :
-                  tech.status === "en-route"? "text-blue-600"    :
-                  tech.status === "done"    ? "text-emerald-400" :
-                  tech.status === "shop"    ? "text-red-600"     : "text-gray-500";
+                  tech.status === "on-job"   ? "text-emerald-600" :
+                  tech.status === "en-route" ? "text-blue-600"    :
+                  tech.status === "done"     ? "text-emerald-400" :
+                  tech.status === "shop"     ? "text-red-600"     : "text-gray-500";
                 const statusDot =
-                  tech.status === "on-job"  ? "bg-emerald-600"   :
-                  tech.status === "en-route"? "bg-blue-500"      :
-                  tech.status === "done"    ? "bg-emerald-300"   :
-                  tech.status === "shop"    ? "bg-red-500"       : "bg-gray-300";
+                  tech.status === "on-job"   ? "bg-emerald-600"   :
+                  tech.status === "en-route" ? "bg-blue-500"      :
+                  tech.status === "done"     ? "bg-emerald-300"   :
+                  tech.status === "shop"     ? "bg-red-500"       : "bg-gray-300";
                 const statusLabel =
                   tech.status === "on-job"   ? "On Job"   :
                   tech.status === "en-route" ? "En Route" :
@@ -587,9 +597,9 @@ export function SupervisorPortalPage() {
               <Select>
                 <SelectTrigger><SelectValue placeholder="Choose a job..." /></SelectTrigger>
                 <SelectContent>
-                  {todayJobs.map(j => (
-                    <SelectItem key={j.id} value={j.id}>
-                      {j.client} — {j.type}
+                  {jobs.map(j => (
+                    <SelectItem key={String(j.id)} value={String(j.id)}>
+                      {j.customerName} — {serviceTypeLabel(j.serviceType)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -602,7 +612,7 @@ export function SupervisorPortalPage() {
                   <SelectTrigger><SelectValue placeholder="Current tech" /></SelectTrigger>
                   <SelectContent>
                     {employees.map(e => (
-                      <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+                      <SelectItem key={String(e.id)} value={String(e.id)}>{e.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -613,7 +623,7 @@ export function SupervisorPortalPage() {
                   <SelectTrigger><SelectValue placeholder="Assign to..." /></SelectTrigger>
                   <SelectContent>
                     {employees.map(e => (
-                      <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+                      <SelectItem key={String(e.id)} value={String(e.id)}>{e.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -650,7 +660,9 @@ export function SupervisorPortalPage() {
                 <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
                 <SelectContent>
                   {employees.map(e => (
-                    <SelectItem key={e.id} value={e.id}>{e.name} — {e.certs.join(", ")}</SelectItem>
+                    <SelectItem key={String(e.id)} value={String(e.id)}>
+                      {e.name} — {e.certifications.join(", ") || "General"}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -675,7 +687,7 @@ export function SupervisorPortalPage() {
                   <SelectContent>
                     <SelectItem value="auto">Auto — Nearest Available</SelectItem>
                     {employees.map(e => (
-                      <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+                      <SelectItem key={String(e.id)} value={String(e.id)}>{e.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
