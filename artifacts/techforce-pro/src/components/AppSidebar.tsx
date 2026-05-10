@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Database,
   DollarSign,
   FileBadge,
   FileCheck,
@@ -90,12 +91,13 @@ const managerFinanceNav = [
 ];
 
 const managerAdminNav = [
-  { href: "/analytics",  label: "Analytics",      icon: PieChart },
-  { href: "/catalogs",   label: "Catalogs",       icon: Box },
-  { href: "/gps-tracking",label: "GPS Tracking",  icon: Navigation },
-  { href: "/invites",    label: "Portal Invites", icon: LinkIcon },
-  { href: "/enquiries",  label: "Enquiries",      icon: MessageSquare },
-  { href: "/settings",   label: "Settings",       icon: Settings },
+  { href: "/analytics",       label: "Analytics",       icon: PieChart },
+  { href: "/catalogs",        label: "Catalogs",        icon: Box },
+  { href: "/gps-tracking",   label: "GPS Tracking",    icon: Navigation },
+  { href: "/invites",         label: "Portal Invites",  icon: LinkIcon },
+  { href: "/enquiries",       label: "Enquiries",       icon: MessageSquare },
+  { href: "/data-management", label: "Data Management", icon: Database },
+  { href: "/settings",        label: "Settings",        icon: Settings },
 ];
 
 const managerCommsNav = [

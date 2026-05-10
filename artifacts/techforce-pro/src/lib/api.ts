@@ -147,6 +147,8 @@ export const createEmployee = (body: Record<string, unknown>) =>
   request<ApiEmployee>("/employees", { method: "POST", body: JSON.stringify(body) });
 export const updateEmployee = (id: number, body: Record<string, unknown>) =>
   request<ApiEmployee>(`/employees/${id}`, { method: "PUT", body: JSON.stringify(body) });
+export const deleteEmployee = (id: number) =>
+  fetch(`${API_BASE}/employees/${id}`, { method: "DELETE" }).then(r => { if (!r.ok) throw new Error("Delete failed"); });
 
 // ─── Customers ────────────────────────────────────────────────────────────────
 
@@ -155,6 +157,36 @@ export const createCustomer = (body: Record<string, unknown>) =>
   request<ApiCustomer>("/customers", { method: "POST", body: JSON.stringify(body) });
 export const updateCustomer = (id: number, body: Record<string, unknown>) =>
   request<ApiCustomer>(`/customers/${id}`, { method: "PUT", body: JSON.stringify(body) });
+export const deleteCustomer = (id: number) =>
+  fetch(`${API_BASE}/customers/${id}`, { method: "DELETE" }).then(r => { if (!r.ok) throw new Error("Delete failed"); });
+
+// ─── Admin / Data Management ──────────────────────────────────────────────────
+
+export interface AdminSeedResult {
+  success: boolean;
+  seeded: { employees: string[]; customers: string[]; locations: number; jobs: number; invoices: number };
+}
+export interface AdminExportData {
+  exportedAt: string;
+  version: string;
+  data: {
+    employees: ApiEmployee[];
+    customers: ApiCustomer[];
+    customerLocations: ApiCustomerLocation[];
+    jobs: ApiJob[];
+    openJobs: ApiOpenJob[];
+    invoices: ApiInvoice[];
+    recurringSchedules: ApiRecurringSchedule[];
+  };
+}
+export const adminSeedDemo = () =>
+  request<AdminSeedResult>("/admin/seed-demo", { method: "POST" });
+export const adminClearAll = () =>
+  fetch(`${API_BASE}/admin/clear-all`, { method: "DELETE" }).then(r => r.json() as Promise<{ success: boolean; message: string }>);
+export const adminExport = () =>
+  request<AdminExportData>("/admin/export");
+export const adminImport = (data: Record<string, unknown[]>, clearFirst: boolean) =>
+  request<{ success: boolean; imported: Record<string, number> }>("/admin/import", { method: "POST", body: JSON.stringify({ data, clearFirst }) });
 
 // ─── Customer Locations ───────────────────────────────────────────────────────
 
