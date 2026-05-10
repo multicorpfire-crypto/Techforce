@@ -79,6 +79,17 @@ export function seedLicensesIfNeeded(empIds: string[]): void {
 
 // ─── CRUD helpers ─────────────────────────────────────────────────────────────
 
+/**
+ * Wipe all license data from localStorage, including the seed flag.
+ * Call this when all employees are removed so stale licenses don't linger.
+ */
+export function clearLicenses(): void {
+  localStorage.removeItem(LICENSES_KEY);
+  Object.keys(localStorage)
+    .filter(k => k.startsWith("tfpro_licenses_seeded"))
+    .forEach(k => localStorage.removeItem(k));
+}
+
 export function loadLicenses(): License[] {
   try {
     const raw = localStorage.getItem(LICENSES_KEY);

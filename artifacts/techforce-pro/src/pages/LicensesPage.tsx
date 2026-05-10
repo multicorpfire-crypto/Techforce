@@ -40,6 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/contexts/AuthContext";
 import { getEmployees, type ApiEmployee } from "@/lib/api";
 import {
+  clearLicenses,
   deleteLicense,
   daysUntilExpiry,
   generateLicenseId,
@@ -432,16 +433,28 @@ export function LicensesPage() {
       .then(emps => {
         const active = emps.filter(e => e.isActive);
         setApiEmployees(active);
-        // Seed licenses AFTER we know real employee IDs so the keys match
-        seedLicensesIfNeeded(active.map(e => String(e.id)));
-        // Force re-render so KPI stats reflect freshly-seeded data
+        if (active.length === 0) {
+          // No employees in the system — wipe any stale license localStorage
+          // so orphaned seeds from a previous demo don't show up as "9 across 0 techs"
+          clearLicenses();
+        } else {
+          // Seed licenses AFTER we know real employee IDs so the keys match
+          seedLicensesIfNeeded(active.map(e => String(e.id)));
+        }
+        // Force re-render so KPI stats reflect freshly-seeded / cleared data
         refresh();
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
-  const allLicenses  = loadLicenses();
+  // Only count licenses for employees that actually exist in the DB.
+  // This prevents orphaned localStorage entries from inflating KPI numbers
+  // when the system has been cleared.
+  const knownEmpIds  = new Set(apiEmployees.map(e => String(e.id)));
+  const allLicenses  = apiEmployees.length === 0
+    ? []
+    : loadLicenses().filter(l => knownEmpIds.has(l.empId));
   const allExpiring  = allLicenses.filter(l => getExpiryStatus(l.expiryDate) !== "ok");
 
   // Technician view — show their own licenses only
