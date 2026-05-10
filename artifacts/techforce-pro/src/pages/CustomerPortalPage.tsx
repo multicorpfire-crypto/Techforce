@@ -19,6 +19,7 @@ import {
   Paperclip,
   Phone,
   Plus,
+  Receipt,
   Reply,
   Search,
   Send,
@@ -65,8 +66,15 @@ import {
 } from "@/lib/messaging";
 import {
   getEmployees,
+  getJobs,
+  getInvoices,
+  createJob,
+  serviceTypeLabel,
   type ApiEmployee,
+  type ApiJob,
+  type ApiInvoice,
 } from "@/lib/api";
+import { downloadInvoicePdf } from "@/lib/docDownload";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -457,14 +465,42 @@ export function CustomerPortalPage() {
   const userId   = user?.id ?? "cust-1";
   const userName = user?.name ?? "Customer";
 
-  // Load real employees for messaging (only manager + supervisor)
+  // ── Real API data ──
   const [staffList, setStaffList] = useState<ApiEmployee[]>([]);
+  const [apiJobs, setApiJobs] = useState<ApiJob[]>([]);
+  const [apiInvoices, setApiInvoices] = useState<ApiInvoice[]>([]);
+  const [loadingApi, setLoadingApi] = useState(true);
+
+  // Parse numeric customer ID from auth userId (e.g. "cust-1" → 1, "1" → 1)
+  const customerId = parseInt(userId.replace(/\D/g, "")) || 1;
+
   useEffect(() => {
-    getEmployees().then(emps => {
-      // Only show manager (admin role) and supervisor (suppression_lead) as recipients
-      setStaffList(emps.filter(e => e.role === "admin" || e.role === "suppression_lead"));
-    });
+    Promise.all([
+      getEmployees().then(emps =>
+        setStaffList(emps.filter(e => e.role === "admin" || e.role === "suppression_lead"))
+      ),
+      getJobs().then(setApiJobs),
+      getInvoices().then(setApiInvoices),
+    ]).finally(() => setLoadingApi(false));
   }, []);
+
+  // Derived: jobs + invoices for this customer
+  const myJobs = apiJobs.filter(j => j.customerId === customerId);
+  const myInvoices = apiInvoices.filter(inv => inv.customerId === customerId);
+  const upcomingApiJobs = myJobs
+    .filter(j => j.status !== "completed")
+    .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
+  const completedApiJobs = myJobs.filter(j => j.status === "completed");
+  const unpaidInvoices = myInvoices.filter(inv => inv.status !== "paid");
+  const totalOutstanding = unpaidInvoices.reduce((s, inv) => s + inv.totalAmount, 0);
+
+  // ── Service request form state ──
+  const [reqLocation, setReqLocation] = useState("");
+  const [reqServiceType, setReqServiceType] = useState("");
+  const [reqUrgency, setReqUrgency] = useState("");
+  const [reqDate, setReqDate] = useState("");
+  const [reqNotes, setReqNotes] = useState("");
+  const [reqSaving, setReqSaving] = useState(false);
 
   // Compose recipients — only manager and supervisor
   const empRecipients = staffList.map(e => ({
@@ -568,6 +604,33 @@ export function CustomerPortalPage() {
 
   const locationCommsData = historyLocation ? (locationComms[historyLocation] ?? []) : [];
 
+  // ── Handle service request submission ──
+  async function handleServiceRequest() {
+    if (!reqServiceType) return;
+    setReqSaving(true);
+    try {
+      await createJob({
+        customerId,
+        serviceType: reqServiceType,
+        status: "pending",
+        priority: reqUrgency === "emergency" ? "high" : reqUrgency === "urgent" ? "high" : "medium",
+        scheduledDate: reqDate || new Date().toISOString().split("T")[0],
+        scheduledTime: "08:00",
+        certRequired: "any",
+        notes: [reqLocation ? `Location: ${reqLocation}` : "", reqNotes].filter(Boolean).join(" — ") || "Customer service request",
+        revenue: 0,
+      });
+      toast.success("Service request submitted! We'll be in touch shortly.");
+      setRequestOpen(false);
+      setReqLocation(""); setReqServiceType(""); setReqUrgency(""); setReqDate(""); setReqNotes("");
+      getJobs().then(setApiJobs);
+    } catch {
+      toast.error("Failed to submit request. Please try again.");
+    } finally {
+      setReqSaving(false);
+    }
+  }
+
   // Customer info (static for portal view)
   const customerInfo = {
     name: "Howard County Public Schools",
@@ -603,14 +666,18 @@ export function CustomerPortalPage() {
       {/* Account Summary */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Account Value</div>
-          <div className="text-xl font-extrabold text-emerald-600">{customerInfo.annualValue}</div>
-          <div className="text-[10px] text-muted-foreground">annual contract</div>
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Open Balance</div>
+          <div className="text-xl font-extrabold text-amber-600">
+            {loadingApi ? "—" : `$${totalOutstanding.toLocaleString()}`}
+          </div>
+          <div className="text-[10px] text-muted-foreground">{unpaidInvoices.length} unpaid invoice{unpaidInvoices.length !== 1 ? "s" : ""}</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Locations</div>
-          <div className="text-xl font-extrabold">{customerInfo.locationCount}</div>
-          <div className="text-[10px] text-muted-foreground">service sites</div>
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Scheduled Jobs</div>
+          <div className="text-xl font-extrabold text-primary">
+            {loadingApi ? "—" : upcomingApiJobs.length}
+          </div>
+          <div className="text-[10px] text-muted-foreground">{completedApiJobs.length} completed YTD</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Contract Status</div>
@@ -620,9 +687,9 @@ export function CustomerPortalPage() {
           <div className="text-[10px] text-muted-foreground mt-1">Expires {customerInfo.contractExpiry}</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Compliance</div>
-          <div className="text-xl font-extrabold text-emerald-600">83%</div>
-          <div className="text-[10px] text-muted-foreground">5/6 locations current</div>
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Locations</div>
+          <div className="text-xl font-extrabold">{customerInfo.locationCount}</div>
+          <div className="text-[10px] text-muted-foreground">service sites</div>
         </CardContent></Card>
       </div>
 
@@ -631,6 +698,13 @@ export function CustomerPortalPage() {
         <div className="overflow-x-auto">
           <TabsList className="h-9 w-max min-w-full sm:w-auto">
             <TabsTrigger value="overview" className="text-xs">Overview</TabsTrigger>
+            <TabsTrigger value="invoices" className="text-xs gap-1.5">
+              <Receipt className="size-3.5" />
+              Invoices
+              {unpaidInvoices.length > 0 && (
+                <Badge className="text-[9px] h-4 min-w-4 px-1 bg-amber-600">{unpaidInvoices.length}</Badge>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="history" className="text-xs gap-1.5">
               <History className="size-3.5" /> Job History
             </TabsTrigger>
@@ -649,34 +723,60 @@ export function CustomerPortalPage() {
           {/* Upcoming Services */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Calendar className="size-4 text-primary" /> Upcoming Services
-              </CardTitle>
-              <CardDescription>{upcomingServices.length} scheduled inspections</CardDescription>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Calendar className="size-4 text-primary" /> Upcoming Services
+                  </CardTitle>
+                  <CardDescription>
+                    {loadingApi ? "Loading…" : `${upcomingApiJobs.length} scheduled job${upcomingApiJobs.length !== 1 ? "s" : ""}`}
+                  </CardDescription>
+                </div>
+                <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setRequestOpen(true)}>
+                  <Plus className="size-3.5" /> Request Service
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                {upcomingServices.map(svc => (
-                  <div key={svc.id} className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
-                    <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <Calendar className="size-5 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold">{svc.location}</h3>
-                        <Badge variant={svc.status === "scheduled" ? "default" : "secondary"} className={`text-[10px] ${svc.status === "scheduled" ? "bg-emerald-600" : ""}`}>
-                          {svc.status}
-                        </Badge>
+              {loadingApi ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Loading jobs…</p>
+              ) : upcomingApiJobs.length === 0 ? (
+                <div className="text-center py-6">
+                  <Calendar className="size-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">No upcoming scheduled services.</p>
+                  <Button variant="link" size="sm" className="text-xs mt-1" onClick={() => setRequestOpen(true)}>
+                    Request a service visit →
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {upcomingApiJobs.map(job => {
+                    const statusColor = job.status === "completed" ? "bg-emerald-600" : job.status === "in-progress" || job.status === "in_progress" ? "bg-blue-600" : job.status === "return" || job.status === "will_return" ? "bg-amber-600" : "bg-gray-500";
+                    const statusLabel = job.status === "completed" ? "Completed" : job.status === "in-progress" || job.status === "in_progress" ? "In Progress" : job.status === "return" || job.status === "will_return" ? "Return Visit" : "Pending";
+                    return (
+                      <div key={job.id} className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
+                        <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                          <Calendar className="size-5 text-primary" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-bold truncate">{job.customerAddress || job.customerName}</h3>
+                            <Badge className={`text-[10px] shrink-0 text-white ${statusColor}`}>{statusLabel}</Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">{serviceTypeLabel(job.serviceType)}</p>
+                          <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Clock className="size-3" />
+                              {job.scheduledDate ?? "TBD"} {job.scheduledTime ? `· ${job.scheduledTime}` : ""}
+                            </span>
+                            {job.employeeName && <span>Tech: {job.employeeName}</span>}
+                          </div>
+                        </div>
                       </div>
-                      <p className="text-xs text-muted-foreground">{svc.type}</p>
-                      <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
-                        <span className="flex items-center gap-1"><Clock className="size-3" /> {svc.date} · {svc.time}</span>
-                        <span>Tech: {svc.tech}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -950,6 +1050,89 @@ export function CustomerPortalPage() {
           )}
         </TabsContent>
 
+        {/* ── Tab: Invoices ── */}
+        <TabsContent value="invoices" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Receipt className="size-4 text-primary" /> Your Invoices
+                  </CardTitle>
+                  <CardDescription>
+                    {loadingApi ? "Loading…" : `${myInvoices.length} invoice${myInvoices.length !== 1 ? "s" : ""} · $${totalOutstanding.toLocaleString()} outstanding`}
+                  </CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {loadingApi ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Loading invoices…</p>
+              ) : myInvoices.length === 0 ? (
+                <div className="text-center py-8">
+                  <Receipt className="size-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">No invoices on file yet.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myInvoices.map(inv => {
+                    const isPaid = inv.status === "paid";
+                    const isDraft = inv.status === "draft";
+                    const statusColor = isPaid ? "bg-emerald-600" : isDraft ? "bg-gray-500" : inv.status === "overdue" ? "bg-red-600" : "bg-amber-600";
+                    const statusLabel = isPaid ? "Paid" : isDraft ? "Processing" : inv.status === "overdue" ? "Overdue" : "Pending";
+                    return (
+                      <div key={inv.id} className="flex items-center gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
+                        <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                          <FileText className="size-5 text-primary" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-bold">{inv.invoiceNumber}</p>
+                            <Badge className={`text-[10px] text-white shrink-0 ${statusColor}`}>{statusLabel}</Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">{inv.techName ? `Tech: ${inv.techName}` : "Multicorp Fire Protection Services"}</p>
+                          <div className="flex items-center justify-between mt-1">
+                            <span className="text-[11px] text-muted-foreground">{new Date(inv.generatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+                            <span className="text-sm font-extrabold text-emerald-600">${inv.totalAmount.toLocaleString()}</span>
+                          </div>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1 text-xs h-8 shrink-0"
+                          onClick={() => downloadInvoicePdf({ ...inv, customerName: inv.customerName, lineItems: inv.lineItems })}
+                        >
+                          <Download className="size-3" /> PDF
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          {totalOutstanding > 0 && (
+            <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/10">
+              <CardContent className="p-4 flex items-center gap-4">
+                <div className="size-10 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                  <Receipt className="size-5 text-amber-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
+                    Balance Due: ${totalOutstanding.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {unpaidInvoices.length} unpaid invoice{unpaidInvoices.length !== 1 ? "s" : ""}. Contact us to arrange payment.
+                  </p>
+                </div>
+                <Button size="sm" className="gap-1.5 shrink-0" onClick={() => { setSubject("Payment Inquiry"); setComposeOpen(true); }}>
+                  <Mail className="size-3.5" /> Contact Us
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
         {/* ── Tab: Messages ── */}
         <TabsContent value="messages" className="mt-4">
           <div className="grid gap-4 lg:grid-cols-5">
@@ -1126,33 +1309,33 @@ export function CustomerPortalPage() {
           <div className="flex-1 overflow-y-auto space-y-4">
             <div>
               <Label className="text-xs">Location</Label>
-              <Select>
+              <Select value={reqLocation} onValueChange={setReqLocation}>
                 <SelectTrigger><SelectValue placeholder="Select location..." /></SelectTrigger>
                 <SelectContent>
                   {customerLocations.map(loc => (
-                    <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+                    <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs">Service Type</Label>
-                <Select>
+                <Label className="text-xs">Service Type *</Label>
+                <Select value={reqServiceType} onValueChange={setReqServiceType}>
                   <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ext-annual">Extinguisher Annual</SelectItem>
-                    <SelectItem value="suppression">Suppression Inspection</SelectItem>
-                    <SelectItem value="sprinkler">Sprinkler Test</SelectItem>
-                    <SelectItem value="exit-light">Exit Light Inspection</SelectItem>
-                    <SelectItem value="full">Full Fire Safety</SelectItem>
+                    <SelectItem value="extinguisher_inspection">Extinguisher Annual</SelectItem>
+                    <SelectItem value="hood_suppression">Suppression Inspection</SelectItem>
+                    <SelectItem value="sprinkler_test">Sprinkler Test</SelectItem>
+                    <SelectItem value="exit_light_check">Exit Light Inspection</SelectItem>
+                    <SelectItem value="full_inspection">Full Fire Safety</SelectItem>
                     <SelectItem value="emergency">Emergency Service</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div>
                 <Label className="text-xs">Urgency</Label>
-                <Select>
+                <Select value={reqUrgency} onValueChange={setReqUrgency}>
                   <SelectTrigger><SelectValue placeholder="Priority" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="routine">Routine</SelectItem>
@@ -1165,16 +1348,22 @@ export function CustomerPortalPage() {
             </div>
             <div>
               <Label className="text-xs">Preferred Date (optional)</Label>
-              <Input type="date" />
+              <Input type="date" value={reqDate} onChange={e => setReqDate(e.target.value)} />
             </div>
             <div>
               <Label className="text-xs">Notes</Label>
-              <Textarea placeholder="Any additional details..." rows={3} />
+              <Textarea placeholder="Any additional details..." rows={3} value={reqNotes} onChange={e => setReqNotes(e.target.value)} />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-3 border-t">
             <Button variant="outline" onClick={() => setRequestOpen(false)}>Cancel</Button>
-            <Button onClick={() => setRequestOpen(false)}>Submit Request</Button>
+            <Button
+              disabled={!reqServiceType || reqSaving}
+              onClick={handleServiceRequest}
+              className="gap-1.5"
+            >
+              {reqSaving ? "Submitting…" : "Submit Request"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

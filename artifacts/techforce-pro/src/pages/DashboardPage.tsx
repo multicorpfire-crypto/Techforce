@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import {
   AlertTriangle, ArrowRight, CalendarDays, Clock,
   DollarSign, Flame, TrendingDown, TrendingUp, Users, Wrench, Zap,
+  FileText, Receipt, PlusCircle, ClipboardList, Building2,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -14,9 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import {
-  getDashboardSummary, getProfitLeaks, getEmployees, getJobs, getTeamCalendar, getCustomers, createJob,
+  getDashboardSummary, getProfitLeaks, getEmployees, getJobs, getTeamCalendar, getCustomers, createJob, getInvoices,
   getWeekDates, initials, serviceTypeLabel, jobStatusIcon,
-  type ApiEmployee, type ApiJob, type ApiCustomer, type DashboardSummary, type ProfitLeak, type CalendarEntry,
+  type ApiEmployee, type ApiJob, type ApiCustomer, type ApiInvoice, type DashboardSummary, type ProfitLeak, type CalendarEntry,
 } from "@/lib/api";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -58,6 +59,7 @@ export function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
   const [jobs, setJobs] = useState<ApiJob[]>([]);
+  const [invoices, setInvoices] = useState<ApiInvoice[]>([]);
   const [leaks, setLeaks] = useState<ProfitLeak[]>([]);
   const [calendar, setCalendar] = useState<CalendarEntry[]>([]);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
@@ -68,6 +70,7 @@ export function DashboardPage() {
       getDashboardSummary().then(setSummary).catch(() => null),
       getEmployees().then(setEmployees).catch(() => null),
       getJobs().then(setJobs).catch(() => null),
+      getInvoices().then(setInvoices).catch(() => null),
       getProfitLeaks().then(setLeaks).catch(() => null),
       getTeamCalendar().then(setCalendar).catch(() => null),
       getCustomers().then(setCustomers).catch(() => null),
@@ -95,6 +98,11 @@ export function DashboardPage() {
   const pendingJobs = jobs.filter(j => j.status === "pending").length;
   const issueJobs = jobs.filter(j => j.status === "return" || j.status === "will_return" || j.status === "reschedule").length;
   const totalJobs = jobs.length || 1;
+
+  // Invoice KPIs
+  const pendingInvoices = invoices.filter(inv => inv.status === "draft" || inv.status === "pending");
+  const overdueInvoices = invoices.filter(inv => inv.status === "overdue");
+  const pendingInvoiceTotal = pendingInvoices.reduce((s, inv) => s + inv.totalAmount, 0);
 
   // KPI stats
   const stats = [
@@ -134,6 +142,9 @@ export function DashboardPage() {
         serviceType: "emergency",
         status: "pending",
         priority: "high",
+        scheduledDate: new Date().toISOString().split("T")[0],
+        scheduledTime: "08:00",
+        certRequired: "any",
         notes: emergencyForm.description || "Emergency dispatch",
         revenue: Number(emergencyForm.revenue) || 0,
       });
@@ -233,6 +244,25 @@ export function DashboardPage() {
         </Dialog>
       </div>
 
+      {/* Quick Actions */}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" className="gap-1.5" asChild>
+          <Link to="/jobs"><PlusCircle className="size-3.5" /> New Job</Link>
+        </Button>
+        <Button size="sm" variant="outline" className="gap-1.5" asChild>
+          <Link to="/open-jobs"><ClipboardList className="size-3.5" /> Open Jobs</Link>
+        </Button>
+        <Button size="sm" variant="outline" className="gap-1.5" asChild>
+          <Link to="/estimates"><FileText className="size-3.5" /> Estimates</Link>
+        </Button>
+        <Button size="sm" variant="outline" className="gap-1.5" asChild>
+          <Link to="/invoices"><Receipt className="size-3.5" /> Invoices</Link>
+        </Button>
+        <Button size="sm" variant="outline" className="gap-1.5" asChild>
+          <Link to="/customers"><Building2 className="size-3.5" /> Customers</Link>
+        </Button>
+      </div>
+
       {/* KPI Cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {stats.map(stat => (
@@ -286,6 +316,34 @@ export function DashboardPage() {
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-blue-500" /> {activeJobs} In Progress</span>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-gray-400" /> {pendingJobs} Pending</span>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-amber-500" /> {issueJobs} Needs Attention</span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Invoice Overview */}
+      <Card className="cursor-pointer hover:shadow-sm transition-shadow" onClick={() => navigate("/invoices")}>
+        <CardContent className="p-4 sm:p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <Receipt className="size-4 text-primary" />
+            <span className="text-sm font-bold">Invoice Overview</span>
+            <ArrowRight className="size-3 text-muted-foreground ml-auto" />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-lg border p-3 text-center">
+              <div className="text-xs text-muted-foreground mb-1">Pending</div>
+              <div className="text-xl font-extrabold text-amber-600">{loading ? "—" : pendingInvoices.length}</div>
+              <div className="text-[10px] text-muted-foreground">${loading ? "—" : pendingInvoiceTotal.toLocaleString()} total</div>
+            </div>
+            <div className="rounded-lg border p-3 text-center">
+              <div className="text-xs text-muted-foreground mb-1">Overdue</div>
+              <div className="text-xl font-extrabold text-red-600">{loading ? "—" : overdueInvoices.length}</div>
+              <div className="text-[10px] text-muted-foreground">{overdueInvoices.length > 0 ? "Action needed" : "All clear"}</div>
+            </div>
+            <div className="rounded-lg border p-3 text-center">
+              <div className="text-xs text-muted-foreground mb-1">Total Invoices</div>
+              <div className="text-xl font-extrabold">{loading ? "—" : invoices.length}</div>
+              <div className="text-[10px] text-muted-foreground">${loading ? "—" : invoices.reduce((s, inv) => s + inv.totalAmount, 0).toLocaleString()} billed</div>
+            </div>
           </div>
         </CardContent>
       </Card>

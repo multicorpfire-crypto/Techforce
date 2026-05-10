@@ -166,14 +166,12 @@ export function TechPortalPage() {
     return filtered;
   })();
 
-  // Read open job assignments from localStorage
-  const assignedOpenJobKeys = currentTech
-    ? loadAssignedOpenJobIds(String(currentTech.id))
-    : new Set<string>();
-
-  const assignedOpenJobs: ApiJob[] = openJobs
-    .filter(oj => assignedOpenJobKeys.has(String(oj.id)))
-    .map(oj => openJobToApiJob(oj, currentTech?.id ?? 0));
+  // Use API-based open job assignments (assignedEmployeeId is set by the API)
+  const assignedOpenJobs: ApiJob[] = currentTech
+    ? openJobs
+        .filter(oj => oj.assignedEmployeeId === currentTech.id)
+        .map(oj => openJobToApiJob(oj, currentTech.id))
+    : [];
 
   // Combine regular jobs + assigned open jobs; fallback to first 4 jobs if none
   const myJobs: ApiJob[] = (() => {
