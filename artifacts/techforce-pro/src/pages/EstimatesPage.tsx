@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import {
   FileCheck, Plus, Search, Send, CheckCircle2, XCircle,
   ArrowRight, FileText, DollarSign, TrendingUp, Clock,
-  Trash2, Eye, RefreshCw, Edit3, Briefcase,
+  Trash2, Eye, RefreshCw, Edit3, Briefcase, Download,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { customers, employees } from "@/lib/mockData";
 import { getEmployees, createJob, type ApiEmployee } from "@/lib/api";
+import { downloadEstimatePdf } from "@/lib/docDownload";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -364,7 +365,7 @@ function EstimateDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-2xl w-full">
+      <DialogContent className="max-w-2xl w-full max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <FileCheck className="size-5 text-primary" />
@@ -373,7 +374,7 @@ function EstimateDetailDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           {/* Meta grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             {([
@@ -442,7 +443,29 @@ function EstimateDetailDialog({
             </div>
           )}
 
-          <div className="flex flex-wrap justify-end gap-2 pt-1 border-t">
+        </div>
+
+        <div className="flex flex-wrap justify-between gap-2 pt-3 border-t shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => downloadEstimatePdf({
+              estimateNumber: est.id,
+              customerName:   est.customerName,
+              contactName:    est.contact,
+              techName:       est.techName,
+              created:        est.created,
+              validUntil:     est.validUntil,
+              lineItems:      est.lineItems.map(l => ({ service: l.service, description: l.description, qty: l.qty, unitPrice: l.unitPrice })),
+              notes:          est.notes,
+              taxPct:         est.taxPct,
+              status:         est.status,
+            })}
+          >
+            <Download className="size-3.5" /> Download Quote
+          </Button>
+          <div className="flex flex-wrap gap-2">
             {est.status === "draft" && (
               <Button className="gap-1.5" onClick={() => { onAction(est.id, "send"); onClose(); }}>
                 <Send className="size-4" /> Send to Customer
@@ -504,19 +527,19 @@ function ConvertToJobDialog({
     setSaving(true);
     try {
       await createJob({
-        customerId:            Number(safeEst.customerId) || 1,
-        employeeId:            employeeId ? Number(employeeId) : null,
-        serviceType:           primaryService,
-        scheduledDate:         jobDate,
-        scheduledTime:         null,
-        priority:              "medium",
-        revenue:               total,
-        quantity:              safeEst.lineItems.reduce((s, l) => s + l.qty, 0),
-        notes:                 notes || safeEst.notes || null,
-        status:                "pending",
-        requiresFollowUp:      false,
-        followUpConfirmed:     false,
-        certificationRequired: "any",
+        customerId:        Number(safeEst.customerId) || 1,
+        employeeId:        employeeId ? Number(employeeId) : null,
+        serviceType:       primaryService,
+        scheduledDate:     jobDate,
+        scheduledTime:     "08:00",
+        priority:          "medium",
+        revenue:           total,
+        quantity:          safeEst.lineItems.reduce((s, l) => s + l.qty, 0),
+        notes:             notes || safeEst.notes || null,
+        status:            "pending",
+        requiresFollowUp:  false,
+        followUpConfirmed: false,
+        certRequired:      "any",
       });
       toast.success(`Job created from ${safeEst.id}`);
       onConverted(safeEst.id);
@@ -530,13 +553,13 @@ function ConvertToJobDialog({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Briefcase className="size-5 text-purple-600"/> Convert to Job
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 py-1">
+        <div className="space-y-4 py-1 flex-1 overflow-y-auto">
           {/* Summary */}
           <div className="rounded-lg bg-muted/40 p-3 space-y-1.5 text-sm">
             <div className="flex justify-between">
@@ -772,6 +795,23 @@ export function EstimatesPage() {
                         <Button size="sm" variant="ghost" className="h-7 px-2" title="View"
                           onClick={() => { setDetailEst(est); setDetailOpen(true); }}>
                           <Eye className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="sm" variant="ghost" className="h-7 px-2" title="Download Quote"
+                          onClick={() => downloadEstimatePdf({
+                            estimateNumber: est.id,
+                            customerName:   est.customerName,
+                            contactName:    est.contact,
+                            techName:       est.techName,
+                            created:        est.created,
+                            validUntil:     est.validUntil,
+                            lineItems:      est.lineItems.map(l => ({ service: l.service, description: l.description, qty: l.qty, unitPrice: l.unitPrice })),
+                            notes:          est.notes,
+                            taxPct:         est.taxPct,
+                            status:         est.status,
+                          })}
+                        >
+                          <Download className="size-3.5" />
                         </Button>
                         {est.status === "draft" && (
                           <Button size="sm" variant="ghost" className="h-7 px-2" title="Edit"
