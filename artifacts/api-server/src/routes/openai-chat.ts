@@ -1,8 +1,10 @@
 import { Router } from "express";
+type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+
 type AIChatMessage =
   | { role: "system"; content: string }
   | { role: "user"; content: string }
-  | { role: "assistant"; content: string | null }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
   | { role: "tool"; content: string; tool_call_id: string };
 import { db } from "@workspace/db";
 import { conversations, messages, appointments } from "@workspace/db/schema";
@@ -275,7 +277,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
       const msg = choice.message;
 
       if (msg.tool_calls && msg.tool_calls.length > 0) {
-        chatMessages.push({ role: "assistant", content: msg.content ?? "" });
+        chatMessages.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls as ToolCall[] });
 
         for (const tc of msg.tool_calls) {
           const fn = (tc as { id: string; function: { name: string; arguments: string } }).function;
