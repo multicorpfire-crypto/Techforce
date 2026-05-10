@@ -49,6 +49,17 @@ Workforce management platform for Multicorp Fire Protection Services — schedul
 - Company: Multicorp Fire Protection Services, 9693 Gerwig Lane, Columbia MD 21046, (410) 876-5000
 - 5 employees seeded (IDs 1-5), 6 customers seeded (IDs 1-6), 6 jobs + 6 open jobs + 3 invoices
 
+## Fleet / GPS Tracking
+
+- `lib/db/src/schema/vans.ts` — vans table: id, name, licensePlate, make, model, year, color, assignedEmployeeId, gpsTrackerId, gpsTrackerSerial, gpsTrackerModel, gpsTrackerInstalledAt, lat, lng, speed, heading, lastLocationUpdate, status, notes
+- `artifacts/api-server/src/routes/vans.ts` — CRUD + `GET /api/vans/locations` (polls & simulates movement), `POST /api/vans/:id/install-tracker`, `DELETE /api/vans/:id/tracker`
+- `artifacts/techforce-pro/src/pages/GPSTrackingPage.tsx` — Leaflet map (react-leaflet), live polling every 5s, van sidebar, Add/Edit/Delete Van dialogs, Install/Remove Tracker dialogs
+- Simulation: each poll call drifts lat/lng by a small random amount for vans with GPS trackers — simulates real movement
+- Map center: Columbia MD 39.2037, -76.8610 (9693 Gerwig Lane area)
+- 6 vans seeded: Van 1–3 & Van 5 have GPS trackers installed; Van 4 & Van 6 have no tracker yet
+- Managers can: add vans, edit van details, install tracker (with serial + model), remove tracker, delete van from fleet
+- Color coding: blue=moving (>5mph), amber=idle (<5mph), green=parked, gray=no tracker
+
 ## Gotchas
 
 - Always run `pnpm --filter @workspace/api-spec run codegen` after changing `openapi.yaml`

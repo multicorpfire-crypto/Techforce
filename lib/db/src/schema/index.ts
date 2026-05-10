@@ -8,3 +8,4 @@ export * from "./conversations";
 export * from "./messages";
 export * from "./tasks";
 export * from "./serviceRequests";
+export * from "./vans";

@@ -14,6 +14,7 @@ import appointmentsRouter from "./appointments";
 import openaiRouter from "./openai-chat";
 import tasksRouter from "./tasks";
 import serviceRequestsRouter from "./service-requests";
+import vansRouter from "./vans";
 
 const router: IRouter = Router();
 
@@ -33,5 +34,7 @@ router.use(appointmentsRouter);
 router.use(openaiRouter);
 router.use(tasksRouter);
 router.use(serviceRequestsRouter);
+// vans/locations BEFORE vans/:id
+router.use(vansRouter);
 
 export default router;

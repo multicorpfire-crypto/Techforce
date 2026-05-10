@@ -1,444 +1,793 @@
-import { useState } from "react";
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
-  Car,
-  Clock,
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Cpu,
+  Edit3,
   MapPin,
   Navigation,
-  Phone,
+  Plus,
+  Radio,
   RefreshCw,
-  Search,
   Signal,
+  SignalZero,
+  Trash2,
   Truck,
+  X,
+  Zap,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-// import { employees } from "@/lib/mockData";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/contexts/AuthContext";
 
-// Simulated vehicle / GPS tracking data
-interface VehicleTracker {
-  id: string;
-  techId: string;
-  techName: string;
-  vehicle: string;
-  vehiclePlate: string;
-  lat: number;
-  lng: number;
-  address: string;
+// ─── Types ─────────────────────────────────────────────────────────────────
+
+interface Van {
+  id: number;
+  name: string;
+  licensePlate: string;
+  make: string;
+  model: string;
+  year: number;
+  color: string;
+  assignedEmployeeId: number | null;
+  gpsTrackerId: string | null;
+  gpsTrackerSerial: string | null;
+  gpsTrackerModel: string | null;
+  gpsTrackerInstalledAt: string | null;
+  lat: string | null;
+  lng: string | null;
   speed: number;
-  heading: string;
-  status: "moving" | "idle" | "parked" | "off";
-  currentJob: string | null;
-  lastUpdate: string;
-  clockInTime: string | null;
-  clockInLocation: string | null;
-  mileageTodayMi: number;
-  engineStatus: "running" | "off";
+  heading: number;
+  lastLocationUpdate: string | null;
+  status: string;
+  notes: string | null;
+  createdAt: string;
 }
 
-const vehicleTrackers: VehicleTracker[] = [
-  {
-    id: "VT-001", techId: "E-001", techName: "Marcus Johnson",
-    vehicle: "Truck #101 — 2023 Ford F-250", vehiclePlate: "MD 8F2 T91",
-    lat: 39.2048, lng: -76.8611, address: "6181 Old Dobbin Ln, Columbia, MD 21045",
-    speed: 0, heading: "N/A", status: "parked", currentJob: "Applebee's — Columbia",
-    lastUpdate: "2 min ago", clockInTime: "7:45 AM", clockInLocation: "Shop — 8750 Bollman Pl, Savage, MD",
-    mileageTodayMi: 18.4, engineStatus: "running"
-  },
-  {
-    id: "VT-002", techId: "E-002", techName: "Sarah Chen",
-    vehicle: "Truck #102 — 2022 Chevy Silverado", vehiclePlate: "MD 3K7 P45",
-    lat: 39.2679, lng: -76.7984, address: "Route 40 near Ellicott City, MD",
-    speed: 42, heading: "SW", status: "moving", currentJob: null,
-    lastUpdate: "Just now", clockInTime: "7:30 AM", clockInLocation: "Home — 2145 Maplewood Dr, Catonsville, MD",
-    mileageTodayMi: 32.1, engineStatus: "running"
-  },
-  {
-    id: "VT-003", techId: "E-003", techName: "Derek Williams",
-    vehicle: "Truck #103 — 2023 Ford F-250", vehiclePlate: "MD 5R9 W12",
-    lat: 39.1812, lng: -76.6685, address: "1739 W Nursery Rd, Linthicum Heights, MD",
-    speed: 0, heading: "N/A", status: "parked", currentJob: "Hilton BWI Airport",
-    lastUpdate: "5 min ago", clockInTime: "8:00 AM", clockInLocation: "Shop — 8750 Bollman Pl, Savage, MD",
-    mileageTodayMi: 24.7, engineStatus: "running"
-  },
-  {
-    id: "VT-004", techId: "E-004", techName: "Mike Rodriguez",
-    vehicle: "Truck #104 — 2021 Ram 1500", vehiclePlate: "MD 1V3 J78",
-    lat: 39.1367, lng: -76.8234, address: "8750 Bollman Pl, Savage, MD 20763",
-    speed: 0, heading: "N/A", status: "parked", currentJob: null,
-    lastUpdate: "30 min ago", clockInTime: "8:15 AM", clockInLocation: "Shop — 8750 Bollman Pl, Savage, MD",
-    mileageTodayMi: 0, engineStatus: "off"
-  },
-  {
-    id: "VT-005", techId: "E-005", techName: "Chris Taylor",
-    vehicle: "Truck #105 — 2022 Ford F-150", vehiclePlate: "MD 7T2 K56",
-    lat: 39.2123, lng: -76.8456, address: "6060 Majors Ln, Columbia, MD 21045",
-    speed: 0, heading: "N/A", status: "idle", currentJob: "Wells Fargo — Columbia",
-    lastUpdate: "1 min ago", clockInTime: "7:50 AM", clockInLocation: "Home — 1089 Kings Valley Ct, Damasc., MD",
-    mileageTodayMi: 41.3, engineStatus: "running"
-  },
-  {
-    id: "VT-006", techId: "E-006", techName: "James Brown",
-    vehicle: "Truck #106 — 2023 Chevy Silverado", vehiclePlate: "MD 4M8 B34",
-    lat: 39.2534, lng: -76.8123, address: "Baltimore National Pike, near Catonsville",
-    speed: 35, heading: "E", status: "moving", currentJob: null,
-    lastUpdate: "Just now", clockInTime: "7:40 AM", clockInLocation: "Shop — 8750 Bollman Pl, Savage, MD",
-    mileageTodayMi: 28.9, engineStatus: "running"
-  },
-];
+// ─── Leaflet icon fix ───────────────────────────────────────────────────────
+// Vite/webpack strips the default icon URLs — use explicit asset URLs
+delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+});
 
-// Clock in/out history
-const clockHistory = [
-  { tech: "Marcus Johnson", action: "Clock In", time: "7:45 AM", location: "39.1367° N, 76.8234° W — Shop, Savage MD", vehicle: "Truck #101" },
-  { tech: "Sarah Chen", action: "Clock In", time: "7:30 AM", location: "39.2891° N, 76.7341° W — Home, Catonsville MD", vehicle: "Truck #102" },
-  { tech: "James Brown", action: "Clock In", time: "7:40 AM", location: "39.1367° N, 76.8234° W — Shop, Savage MD", vehicle: "Truck #106" },
-  { tech: "Chris Taylor", action: "Clock In", time: "7:50 AM", location: "39.3012° N, 77.2034° W — Home, Damascus MD", vehicle: "Truck #105" },
-  { tech: "Derek Williams", action: "Clock In", time: "8:00 AM", location: "39.1367° N, 76.8234° W — Shop, Savage MD", vehicle: "Truck #103" },
-  { tech: "Mike Rodriguez", action: "Clock In", time: "8:15 AM", location: "39.1367° N, 76.8234° W — Shop, Savage MD", vehicle: "Truck #104" },
-];
+function vanDivIcon(van: Van, selected: boolean) {
+  const speed = van.speed ?? 0;
+  const hasGps = !!van.gpsTrackerId;
+  let color = "#6b7280"; // gray = no tracker
+  if (hasGps) {
+    if (van.status === "inactive") color = "#6b7280";
+    else if (speed > 5) color = "#2563eb";       // moving = blue
+    else if (speed > 0) color = "#f59e0b";       // creeping = amber
+    else color = "#16a34a";                       // parked = green
+  }
+  const size = selected ? 42 : 34;
+  const html = `
+    <div style="
+      width:${size}px;height:${size}px;border-radius:50%;
+      background:${color};border:3px solid white;
+      box-shadow:0 2px 8px rgba(0,0,0,0.35);
+      display:flex;align-items:center;justify-content:center;
+      transition:all .2s;
+    ">
+      <svg xmlns='http://www.w3.org/2000/svg' width='${Math.round(size*0.52)}' height='${Math.round(size*0.52)}' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>
+        <path d='M1 3h15l4 5v4H1V3z'/><path d='M1 12v4h1'/><path d='M16 16h4'/><circle cx='5.5' cy='18.5' r='2.5'/><circle cx='18.5' cy='18.5' r='2.5'/>
+      </svg>
+    </div>`;
+  return L.divIcon({ html, className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+}
 
-function getStatusColor(status: VehicleTracker["status"]) {
-  switch (status) {
-    case "moving": return { bg: "bg-blue-600", text: "text-blue-600", light: "bg-blue-100 dark:bg-blue-900/30" };
-    case "idle": return { bg: "bg-amber-500", text: "text-amber-600", light: "bg-amber-100 dark:bg-amber-900/30" };
-    case "parked": return { bg: "bg-emerald-500", text: "text-emerald-600", light: "bg-emerald-100 dark:bg-emerald-900/30" };
-    case "off": return { bg: "bg-gray-400", text: "text-gray-500", light: "bg-gray-100 dark:bg-gray-800" };
+// ─── Map auto-pan to selected van ─────────────────────────────────────────
+function MapPanner({ van }: { van: Van | null }) {
+  const map = useMap();
+  const prev = useRef<number | null>(null);
+  useEffect(() => {
+    if (!van?.lat || !van?.lng) return;
+    if (van.id === prev.current) return;
+    prev.current = van.id;
+    map.panTo([parseFloat(van.lat), parseFloat(van.lng)], { animate: true });
+  }, [van, map]);
+  return null;
+}
+
+// ─── API helpers ────────────────────────────────────────────────────────────
+const API = "/api";
+async function fetchVans(): Promise<Van[]> {
+  const r = await fetch(`${API}/vans`);
+  return r.json();
+}
+async function pollLocations(): Promise<Van[]> {
+  const r = await fetch(`${API}/vans/locations`);
+  return r.json();
+}
+async function createVan(body: Partial<Van>): Promise<Van> {
+  const r = await fetch(`${API}/vans`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+async function updateVan(id: number, body: Partial<Van>): Promise<Van> {
+  const r = await fetch(`${API}/vans/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+async function deleteVan(id: number): Promise<void> {
+  await fetch(`${API}/vans/${id}`, { method: "DELETE" });
+}
+async function installTracker(id: number, body: { serial: string; model: string }): Promise<Van> {
+  const r = await fetch(`${API}/vans/${id}/install-tracker`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+async function removeTracker(id: number): Promise<Van> {
+  const r = await fetch(`${API}/vans/${id}/tracker`, { method: "DELETE" });
+  return r.json();
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────
+function vanStatus(van: Van): "moving" | "idle" | "parked" | "offline" {
+  if (!van.gpsTrackerId) return "offline";
+  if (van.status === "inactive") return "offline";
+  if (van.speed > 5) return "moving";
+  if (van.speed > 0) return "idle";
+  return "parked";
+}
+function statusMeta(s: ReturnType<typeof vanStatus>) {
+  switch (s) {
+    case "moving":  return { label: "Moving",  dot: "bg-blue-500",    text: "text-blue-600",    badge: "border-blue-400 text-blue-600" };
+    case "idle":    return { label: "Idle",    dot: "bg-amber-400",   text: "text-amber-600",   badge: "border-amber-400 text-amber-600" };
+    case "parked":  return { label: "Parked",  dot: "bg-emerald-500", text: "text-emerald-600", badge: "border-emerald-500 text-emerald-600" };
+    case "offline": return { label: "No GPS",  dot: "bg-gray-400",    text: "text-gray-500",    badge: "border-gray-300 text-gray-500" };
   }
 }
+function fmtUpdate(ts: string | null) {
+  if (!ts) return "—";
+  const diff = Math.round((Date.now() - new Date(ts).getTime()) / 1000);
+  if (diff < 10) return "Just now";
+  if (diff < 60) return `${diff}s ago`;
+  return `${Math.round(diff / 60)}m ago`;
+}
 
-export function GPSTrackingPage() {
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedVehicle, setSelectedVehicle] = useState<VehicleTracker | null>(null);
+// ─── Dialogs ────────────────────────────────────────────────────────────────
 
-  const filteredVehicles = vehicleTrackers.filter(v => {
-    const matchesSearch = v.techName.toLowerCase().includes(search.toLowerCase()) ||
-      v.vehicle.toLowerCase().includes(search.toLowerCase()) ||
-      v.address.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === "all" || v.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-md mx-4 rounded-xl border border-border bg-card shadow-2xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <h2 className="font-semibold text-base text-foreground">{title}</h2>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors">
+            <X className="size-4" />
+          </button>
+        </div>
+        <div className="px-5 py-4 space-y-4">{children}</div>
+      </div>
+    </div>
+  );
+}
 
-  const movingCount = vehicleTrackers.filter(v => v.status === "moving").length;
-  const parkedCount = vehicleTrackers.filter(v => v.status === "parked").length;
-  const idleCount = vehicleTrackers.filter(v => v.status === "idle").length;
-  const totalMileage = vehicleTrackers.reduce((s, v) => s + v.mileageTodayMi, 0);
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs font-medium">{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+// ─── Add Van Dialog ────────────────────────────────────────────────────────
+function AddVanDialog({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (v: Van) => void }) {
+  const [form, setForm] = useState({ name: "", licensePlate: "", make: "Ford", model: "Transit 250", year: "2023", color: "White", notes: "" });
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    if (!form.name || !form.licensePlate) return;
+    setSaving(true);
+    try {
+      const v = await createVan({ ...form, year: parseInt(form.year) || 2023 });
+      onSave(v);
+      onClose();
+      setForm({ name: "", licensePlate: "", make: "Ford", model: "Transit 250", year: "2023", color: "White", notes: "" });
+    } finally { setSaving(false); }
+  }
+
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Navigation className="size-6 text-primary shrink-0" />
-            GPS Fleet Tracking
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Live vehicle locations, clock in/out GPS stamps, and fleet status
-          </p>
+    <Dialog open={open} onClose={onClose} title="Add New Van">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2">
+          <Field label="Van Name / Label *">
+            <Input value={form.name} onChange={set("name")} placeholder="e.g. Van 7 — Smith" className="h-9 text-sm" />
+          </Field>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5 self-start sm:self-auto">
-          <RefreshCw className="size-3.5" /> Refresh
+        <Field label="License Plate *">
+          <Input value={form.licensePlate} onChange={set("licensePlate")} placeholder="MD-XXXX-FC" className="h-9 text-sm" />
+        </Field>
+        <Field label="Year">
+          <Input value={form.year} onChange={set("year")} type="number" min="2000" max="2030" className="h-9 text-sm" />
+        </Field>
+        <Field label="Make">
+          <Input value={form.make} onChange={set("make")} placeholder="Ford" className="h-9 text-sm" />
+        </Field>
+        <Field label="Model">
+          <Input value={form.model} onChange={set("model")} placeholder="Transit 250" className="h-9 text-sm" />
+        </Field>
+        <div className="col-span-2">
+          <Field label="Color">
+            <Input value={form.color} onChange={set("color")} placeholder="White" className="h-9 text-sm" />
+          </Field>
+        </div>
+        <div className="col-span-2">
+          <Field label="Notes (optional)">
+            <Input value={form.notes} onChange={set("notes")} placeholder="Any additional info…" className="h-9 text-sm" />
+          </Field>
+        </div>
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button variant="outline" className="flex-1 text-sm h-9" onClick={onClose}>Cancel</Button>
+        <Button className="flex-1 text-sm h-9" onClick={submit} disabled={saving || !form.name || !form.licensePlate}>
+          {saving ? "Adding…" : "Add Van"}
         </Button>
       </div>
+    </Dialog>
+  );
+}
 
-      {/* Summary KPIs */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Fleet Size</div>
-            <div className="text-xl font-extrabold">{vehicleTrackers.length}</div>
-            <div className="text-[10px] text-muted-foreground">vehicles tracked</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Moving</span>
-              <div className="size-2.5 rounded-full bg-blue-600 animate-pulse" />
-            </div>
-            <div className="text-xl font-extrabold text-blue-600">{movingCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase">On Site</span>
-              <div className="size-2.5 rounded-full bg-emerald-500" />
-            </div>
-            <div className="text-xl font-extrabold text-emerald-600">{parkedCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Idle</span>
-              <div className="size-2.5 rounded-full bg-amber-500" />
-            </div>
-            <div className="text-xl font-extrabold text-amber-600">{idleCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Total Miles Today</div>
-            <div className="text-xl font-extrabold">{totalMileage.toFixed(1)}</div>
-            <div className="text-[10px] text-muted-foreground">fleet-wide</div>
-          </CardContent>
-        </Card>
+// ─── Edit Van Dialog ────────────────────────────────────────────────────────
+function EditVanDialog({ van, open, onClose, onSave }: { van: Van | null; open: boolean; onClose: () => void; onSave: (v: Van) => void }) {
+  const [form, setForm] = useState({ name: "", licensePlate: "", make: "", model: "", year: "", color: "", status: "active", notes: "" });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (van) setForm({
+      name: van.name, licensePlate: van.licensePlate,
+      make: van.make, model: van.model, year: String(van.year),
+      color: van.color, status: van.status, notes: van.notes ?? "",
+    });
+  }, [van]);
+
+  async function submit() {
+    if (!van) return;
+    setSaving(true);
+    try {
+      const v = await updateVan(van.id, { ...form, year: parseInt(form.year) });
+      onSave(v);
+      onClose();
+    } finally { setSaving(false); }
+  }
+
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
+
+  return (
+    <Dialog open={open} onClose={onClose} title={`Edit — ${van?.name ?? ""}`}>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2">
+          <Field label="Van Name / Label">
+            <Input value={form.name} onChange={set("name")} className="h-9 text-sm" />
+          </Field>
+        </div>
+        <Field label="License Plate">
+          <Input value={form.licensePlate} onChange={set("licensePlate")} className="h-9 text-sm" />
+        </Field>
+        <Field label="Year">
+          <Input value={form.year} onChange={set("year")} type="number" className="h-9 text-sm" />
+        </Field>
+        <Field label="Make">
+          <Input value={form.make} onChange={set("make")} className="h-9 text-sm" />
+        </Field>
+        <Field label="Model">
+          <Input value={form.model} onChange={set("model")} className="h-9 text-sm" />
+        </Field>
+        <Field label="Color">
+          <Input value={form.color} onChange={set("color")} className="h-9 text-sm" />
+        </Field>
+        <Field label="Status">
+          <select value={form.status} onChange={set("status")} className="w-full h-9 text-sm rounded-md border border-input bg-background px-3">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="maintenance">Maintenance</option>
+          </select>
+        </Field>
+        <div className="col-span-2">
+          <Field label="Notes">
+            <Input value={form.notes} onChange={set("notes")} className="h-9 text-sm" />
+          </Field>
+        </div>
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button variant="outline" className="flex-1 text-sm h-9" onClick={onClose}>Cancel</Button>
+        <Button className="flex-1 text-sm h-9" onClick={submit} disabled={saving}>
+          {saving ? "Saving…" : "Save Changes"}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+// ─── Install Tracker Dialog ─────────────────────────────────────────────────
+function InstallTrackerDialog({ van, open, onClose, onSave }: { van: Van | null; open: boolean; onClose: () => void; onSave: (v: Van) => void }) {
+  const [serial, setSerial] = useState("");
+  const [model, setModel] = useState("CalAmp LMU-4230");
+  const [saving, setSaving] = useState(false);
+  const autoSerial = `GPS-FC-${String(van?.id ?? "").padStart(3, "0")}-${Date.now().toString().slice(-4)}`;
+
+  async function submit() {
+    if (!van) return;
+    setSaving(true);
+    try {
+      const v = await installTracker(van.id, { serial: serial || autoSerial, model });
+      onSave(v);
+      onClose();
+    } finally { setSaving(false); }
+  }
+
+  const MODELS = ["CalAmp LMU-4230", "Samsara VG34", "Verizon Connect Reveal", "Geotab GO9", "Spireon FleetLocate", "LynxFM Fleet Tracker"];
+
+  return (
+    <Dialog open={open} onClose={onClose} title={`Install GPS Tracker — ${van?.name ?? ""}`}>
+      <div className="rounded-lg border border-blue-200 bg-blue-50/60 dark:border-blue-800 dark:bg-blue-950/20 p-3 flex gap-2.5 items-start">
+        <Cpu className="size-4 text-blue-500 mt-0.5 shrink-0" />
+        <p className="text-xs text-blue-700 dark:text-blue-300">
+          After physically mounting the tracker in the van, enter the serial number from the device label and select the model. The tracker will begin transmitting live location within 60 seconds.
+        </p>
+      </div>
+      <Field label="Tracker Serial Number">
+        <Input
+          value={serial}
+          onChange={e => setSerial(e.target.value)}
+          placeholder={`Auto-assign: ${autoSerial}`}
+          className="h-9 text-sm font-mono"
+        />
+        <p className="text-[10px] text-muted-foreground mt-1">Leave blank to auto-assign a serial number.</p>
+      </Field>
+      <Field label="Tracker Model">
+        <select
+          value={model}
+          onChange={e => setModel(e.target.value)}
+          className="w-full h-9 text-sm rounded-md border border-input bg-background px-3"
+        >
+          {MODELS.map(m => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </Field>
+      <div className="rounded-lg bg-muted/50 p-3 space-y-1">
+        <p className="text-xs font-semibold text-foreground">Installation checklist</p>
+        {["Mount tracker in OBD-II port or hardwire under dashboard", "Verify solid LED indicator (green = connected)", "Enter serial number above and click Activate"].map(item => (
+          <div key={item} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Check className="size-3 text-emerald-500 mt-0.5 shrink-0" />
+            {item}
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button variant="outline" className="flex-1 text-sm h-9" onClick={onClose}>Cancel</Button>
+        <Button className="flex-1 text-sm h-9 gap-1.5" onClick={submit} disabled={saving}>
+          <Zap className="size-3.5" />
+          {saving ? "Activating…" : "Activate Tracker"}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+// ─── Delete Confirm Dialog ─────────────────────────────────────────────────
+function ConfirmDialog({ open, title, message, onConfirm, onClose, danger }: {
+  open: boolean; title: string; message: string;
+  onConfirm: () => void; onClose: () => void; danger?: boolean;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-sm mx-4 rounded-xl border border-border bg-card shadow-2xl">
+        <div className="px-5 py-4 border-b border-border">
+          <h2 className="font-semibold text-base">{title}</h2>
+        </div>
+        <div className="px-5 py-4">
+          <p className="text-sm text-muted-foreground">{message}</p>
+        </div>
+        <div className="flex gap-2 px-5 pb-4">
+          <Button variant="outline" className="flex-1 text-sm h-9" onClick={onClose}>Cancel</Button>
+          <Button
+            className={`flex-1 text-sm h-9 ${danger ? "bg-red-600 hover:bg-red-700 text-white" : ""}`}
+            onClick={() => { onConfirm(); onClose(); }}
+          >
+            Confirm
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Page ───────────────────────────────────────────────────────────────
+
+export function GPSTrackingPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
+
+  const [vans, setVans] = useState<Van[]>([]);
+  const [selected, setSelected] = useState<Van | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [lastPoll, setLastPoll] = useState<Date | null>(null);
+  const [polling, setPolling] = useState(false);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [showAddVan, setShowAddVan] = useState(false);
+  const [editVan, setEditVan] = useState<Van | null>(null);
+  const [installTrackerVan, setInstallTrackerVan] = useState<Van | null>(null);
+  const [removeTrackerVan, setRemoveTrackerVan] = useState<Van | null>(null);
+  const [deleteVanTarget, setDeleteVanTarget] = useState<Van | null>(null);
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const data = await fetchVans();
+      setVans(data);
+      setSelected(prev => prev ? data.find(v => v.id === prev.id) ?? prev : null);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  const poll = useCallback(async () => {
+    setPolling(true);
+    try {
+      const data = await pollLocations();
+      setVans(data);
+      setSelected(prev => prev ? data.find(v => v.id === prev.id) ?? prev : null);
+      setLastPoll(new Date());
+    } finally {
+      setPolling(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    // Wait for initial load then start polling
+    const t = setTimeout(() => {
+      poll();
+      intervalRef.current = setInterval(poll, 5000);
+    }, 1500);
+    return () => {
+      clearTimeout(t);
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [load, poll]);
+
+  const tracked = vans.filter(v => v.gpsTrackerId && v.lat && v.lng);
+  const moving = vans.filter(v => v.gpsTrackerId && (v.speed ?? 0) > 5);
+  const noTracker = vans.filter(v => !v.gpsTrackerId);
+
+  return (
+    <div className="flex flex-col h-[calc(100vh-4.5rem)] -m-4 md:-m-6 overflow-hidden">
+
+      {/* ── Header ── */}
+      <div className="flex items-center justify-between px-4 md:px-6 py-3 border-b border-border bg-card/95 backdrop-blur shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="size-9 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+            <Navigation className="size-5 text-blue-600" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold tracking-tight text-foreground">Fleet Live Tracking</h1>
+            <p className="text-[11px] text-muted-foreground">
+              {tracked.length} tracked · {moving.length} moving · {noTracker.length} without GPS
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 ml-2">
+            <span className={`size-2 rounded-full ${polling ? "bg-blue-500 animate-pulse" : "bg-emerald-500"}`} />
+            <span className="text-[10px] text-muted-foreground">
+              {polling ? "Updating…" : lastPoll ? `Updated ${fmtUpdate(lastPoll.toISOString())}` : "Live"}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={poll}
+            disabled={polling}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs hover:bg-accent/50 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`size-3.5 text-muted-foreground ${polling ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          {isManager && (
+            <Button size="sm" className="gap-1.5 text-xs h-8" onClick={() => setShowAddVan(true)}>
+              <Plus className="size-3.5" /> Add Van
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Main Content */}
-      <div className="grid gap-6 lg:grid-cols-5">
-        {/* Map Area */}
-        <Card className="lg:col-span-3">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <MapPin className="size-4 text-primary" />
-              Live Fleet Map
-            </CardTitle>
-            <CardDescription>Real-time vehicle positions — Columbia / Baltimore Metro area</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {/* Simulated map */}
-            <div className="relative w-full aspect-[16/10] rounded-lg bg-gradient-to-br from-emerald-50 via-blue-50 to-blue-100 dark:from-emerald-950/20 dark:via-blue-950/20 dark:to-blue-900/20 border overflow-hidden">
-              {/* Grid lines */}
-              <div className="absolute inset-0 opacity-20">
-                {[...Array(8)].map((_, i) => (
-                  <div key={`h-${i}`} className="absolute w-full border-t border-gray-400" style={{ top: `${(i + 1) * 11.1}%` }} />
-                ))}
-                {[...Array(12)].map((_, i) => (
-                  <div key={`v-${i}`} className="absolute h-full border-l border-gray-400" style={{ left: `${(i + 1) * 7.7}%` }} />
-                ))}
-              </div>
+      {/* ── Body ── */}
+      <div className="flex flex-1 overflow-hidden">
 
-              {/* Road outlines */}
-              <div className="absolute inset-0">
-                <div className="absolute top-[30%] left-0 right-0 h-[2px] bg-gray-300 dark:bg-gray-600 opacity-60" /> {/* I-70 */}
-                <div className="absolute top-0 bottom-0 left-[60%] w-[2px] bg-gray-300 dark:bg-gray-600 opacity-60" /> {/* I-95 */}
-                <div className="absolute top-[50%] left-[20%] right-[20%] h-[2px] bg-gray-300 dark:bg-gray-600 opacity-40" /> {/* Route 1 */}
-              </div>
-
-              {/* Area labels */}
-              <div className="absolute top-[15%] left-[25%] text-[9px] text-muted-foreground font-medium opacity-50">Ellicott City</div>
-              <div className="absolute top-[45%] left-[35%] text-[9px] text-muted-foreground font-medium opacity-50">Columbia</div>
-              <div className="absolute top-[70%] left-[30%] text-[9px] text-muted-foreground font-medium opacity-50">Savage</div>
-              <div className="absolute top-[55%] left-[65%] text-[9px] text-muted-foreground font-medium opacity-50">BWI Area</div>
-              <div className="absolute top-[10%] left-[60%] text-[9px] text-muted-foreground font-medium opacity-50">Catonsville</div>
-
-              {/* Vehicle pins */}
-              {vehicleTrackers.map((v, i) => {
-                const positions = [
-                  { top: "40%", left: "38%" },   // Marcus - Columbia
-                  { top: "18%", left: "52%" },   // Sarah - Ellicott City route
-                  { top: "58%", left: "68%" },   // Derek - BWI
-                  { top: "68%", left: "32%" },   // Mike - Shop/Savage
-                  { top: "43%", left: "42%" },   // Chris - Columbia
-                  { top: "22%", left: "45%" },   // James - Catonsville route
-                ];
-                const pos = positions[i] || { top: "50%", left: "50%" };
-                const sc = getStatusColor(v.status);
-                const isSelected = selectedVehicle?.id === v.id;
-
+        {/* ── Van List Sidebar ── */}
+        <div className="w-64 shrink-0 border-r border-border bg-card/80 overflow-y-auto flex flex-col">
+          {loading ? (
+            <div className="p-4 space-y-3">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="h-16 rounded-lg bg-muted/40 animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <div className="p-2 space-y-1">
+              {vans.map(van => {
+                const st = vanStatus(van);
+                const meta = statusMeta(st);
+                const isSelected = selected?.id === van.id;
                 return (
-                  <div
-                    key={v.id}
-                    className={`absolute cursor-pointer transition-all duration-200 ${isSelected ? "z-20 scale-125" : "z-10 hover:scale-110"}`}
-                    style={{ top: pos.top, left: pos.left, transform: "translate(-50%, -50%)" }}
-                    onClick={() => setSelectedVehicle(isSelected ? null : v)}
+                  <button
+                    key={van.id}
+                    onClick={() => setSelected(isSelected ? null : van)}
+                    className={`w-full text-left rounded-lg p-2.5 transition-colors border ${
+                      isSelected
+                        ? "border-primary/30 bg-primary/5"
+                        : "border-transparent hover:bg-muted/50"
+                    }`}
                   >
-                    <div className="relative">
-                      <div className={`size-8 rounded-full ${sc.bg} border-2 border-white shadow-lg flex items-center justify-center`}>
-                        <Truck className="size-4 text-white" />
-                      </div>
-                      {v.status === "moving" && (
-                        <div className={`absolute -top-1 -right-1 size-3 rounded-full ${sc.bg} animate-ping`} />
-                      )}
-                      <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[8px] font-bold text-foreground bg-white/90 dark:bg-background/90 rounded px-1 shadow-sm">
-                        {v.techName.split(" ")[0]}
+                    <div className="flex items-start gap-2">
+                      <div className={`mt-0.5 size-2 rounded-full shrink-0 ${meta.dot}`} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-foreground truncate">{van.name}</span>
+                          {isSelected && <ChevronRight className="size-3 text-primary shrink-0" />}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground truncate">{van.licensePlate} · {van.year} {van.make}</div>
+                        <div className="flex items-center gap-1 mt-0.5">
+                          {van.gpsTrackerId ? (
+                            <>
+                              <Signal className="size-2.5 text-emerald-500" />
+                              <span className={`text-[10px] font-medium ${meta.text}`}>{meta.label}</span>
+                              {(van.speed ?? 0) > 0 && (
+                                <span className="text-[10px] text-muted-foreground">{van.speed} mph</span>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <SignalZero className="size-2.5 text-muted-foreground" />
+                              <span className="text-[10px] text-muted-foreground">No tracker</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
+            </div>
+          )}
 
-              {/* Shop marker */}
-              <div className="absolute" style={{ top: "72%", left: "30%", transform: "translate(-50%, -50%)" }}>
-                <div className="size-6 rounded-md bg-primary/20 border border-primary flex items-center justify-center">
-                  <Car className="size-3 text-primary" />
+          {/* Summary footer */}
+          <div className="mt-auto border-t border-border/50 p-3 space-y-1">
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span>Total vans</span><span className="font-semibold text-foreground">{vans.length}</span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="size-1.5 bg-blue-500 rounded-full inline-block" /> Moving</span>
+              <span className="font-semibold text-blue-600">{moving.length}</span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="size-1.5 bg-emerald-500 rounded-full inline-block" /> Parked</span>
+              <span className="font-semibold text-emerald-600">{vans.filter(v => v.gpsTrackerId && (v.speed ?? 0) === 0 && v.lat).length}</span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="size-1.5 bg-gray-400 rounded-full inline-block" /> No GPS</span>
+              <span className="font-semibold">{noTracker.length}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Map + Detail ── */}
+        <div className="flex flex-col flex-1 overflow-hidden">
+
+          {/* ── Leaflet Map ── */}
+          <div className="flex-1 overflow-hidden relative">
+            <MapContainer
+              center={[39.2037, -76.8610]}
+              zoom={12}
+              style={{ height: "100%", width: "100%" }}
+              zoomControl={true}
+            >
+              <TileLayer
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              />
+              <MapPanner van={selected} />
+              {vans.map(van => {
+                if (!van.lat || !van.lng) return null;
+                const lat = parseFloat(van.lat);
+                const lng = parseFloat(van.lng);
+                if (isNaN(lat) || isNaN(lng)) return null;
+                const st = vanStatus(van);
+                const meta = statusMeta(st);
+                return (
+                  <Marker
+                    key={van.id}
+                    position={[lat, lng]}
+                    icon={vanDivIcon(van, selected?.id === van.id)}
+                    eventHandlers={{ click: () => setSelected(van) }}
+                  >
+                    <Popup>
+                      <div className="min-w-36">
+                        <div className="font-bold text-sm">{van.name}</div>
+                        <div className="text-xs text-gray-500">{van.licensePlate} · {van.year} {van.make} {van.model}</div>
+                        <div className={`text-xs font-semibold mt-1 ${meta.text}`}>{meta.label} {van.speed > 0 ? `· ${van.speed} mph` : ""}</div>
+                        {van.lastLocationUpdate && (
+                          <div className="text-[10px] text-gray-400 mt-0.5">Updated {fmtUpdate(van.lastLocationUpdate)}</div>
+                        )}
+                      </div>
+                    </Popup>
+                  </Marker>
+                );
+              })}
+            </MapContainer>
+
+            {/* Legend overlay */}
+            <div className="absolute bottom-4 right-4 z-[1000] rounded-lg border border-border bg-card/95 backdrop-blur shadow-lg p-2.5 text-[10px] space-y-1">
+              {[
+                { dot: "bg-blue-500", label: "Moving" },
+                { dot: "bg-amber-400", label: "Idle (<5 mph)" },
+                { dot: "bg-emerald-500", label: "Parked" },
+                { dot: "bg-gray-400", label: "No GPS tracker" },
+              ].map(item => (
+                <div key={item.label} className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className={`size-2.5 rounded-full ${item.dot}`} />
+                  {item.label}
                 </div>
-                <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[7px] font-bold text-primary bg-white/80 dark:bg-background/80 rounded px-1">
-                  SHOP
-                </div>
-              </div>
+              ))}
             </div>
 
-            {/* Selected vehicle detail overlay */}
-            {selectedVehicle && (
-              <div className="mt-4 p-4 rounded-lg border bg-muted/30">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="text-sm font-bold">{selectedVehicle.techName}</h3>
-                      <Badge variant="secondary" className={`text-[10px] ${getStatusColor(selectedVehicle.status).text}`}>
-                        {selectedVehicle.status}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{selectedVehicle.vehicle}</p>
-                    <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                      <MapPin className="size-3" /> {selectedVehicle.address}
-                    </p>
-                    {selectedVehicle.currentJob && (
-                      <p className="text-xs font-medium text-primary mt-1">
-                        On Job: {selectedVehicle.currentJob}
-                      </p>
-                    )}
-                  </div>
-                  <div className="text-right text-xs space-y-1">
-                    <div className="text-muted-foreground">Speed: <span className="font-bold text-foreground">{selectedVehicle.speed} mph</span></div>
-                    <div className="text-muted-foreground">Miles today: <span className="font-bold text-foreground">{selectedVehicle.mileageTodayMi} mi</span></div>
-                    <div className="text-muted-foreground">Engine: <span className={`font-bold ${selectedVehicle.engineStatus === "running" ? "text-emerald-600" : "text-gray-500"}`}>{selectedVehicle.engineStatus}</span></div>
-                    <div className="text-muted-foreground">Updated: <span className="font-bold text-foreground">{selectedVehicle.lastUpdate}</span></div>
-                  </div>
+            {/* "No vans on map" hint */}
+            {!loading && tracked.length === 0 && (
+              <div className="absolute inset-0 z-[500] flex items-center justify-center pointer-events-none">
+                <div className="bg-card/90 backdrop-blur border border-border rounded-xl p-5 text-center shadow-lg pointer-events-auto max-w-xs">
+                  <MapPin className="size-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-sm font-medium text-foreground">No vans with GPS trackers yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {isManager ? "Select a van from the list and install a GPS tracker to see it on the map." : "GPS trackers have not been installed on any vans yet."}
+                  </p>
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
 
-        {/* Vehicle List */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Truck className="size-4 text-primary" />
-              Fleet Vehicles
-            </CardTitle>
-            <CardDescription>{vehicleTrackers.length} vehicles</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-2 mb-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-2 top-2 size-3.5 text-muted-foreground" />
-                <Input placeholder="Search..." className="pl-7 h-8 text-xs" value={search} onChange={e => setSearch(e.target.value)} />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[100px] h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="moving">Moving</SelectItem>
-                  <SelectItem value="parked">Parked</SelectItem>
-                  <SelectItem value="idle">Idle</SelectItem>
-                  <SelectItem value="off">Off</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          {/* ── Van Detail Panel ── */}
+          {selected && (
+            <div className="shrink-0 border-t border-border bg-card/95 backdrop-blur overflow-x-auto">
+              <div className="flex items-start gap-4 p-4 min-w-[600px]">
+                {/* Icon */}
+                <div className="size-12 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                  <Truck className="size-6 text-muted-foreground" />
+                </div>
 
-            <div className="space-y-2">
-              {filteredVehicles.map(v => {
-                const sc = getStatusColor(v.status);
-                const isSelected = selectedVehicle?.id === v.id;
-                return (
-                  <div
-                    key={v.id}
-                    className={`p-3 rounded-lg border cursor-pointer transition-colors ${isSelected ? "border-primary bg-primary/5" : "hover:bg-muted/20"}`}
-                    onClick={() => setSelectedVehicle(isSelected ? null : v)}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="relative shrink-0">
-                        <div className={`size-9 rounded-full ${sc.light} flex items-center justify-center`}>
-                          <Truck className={`size-4 ${sc.text}`} />
-                        </div>
-                        <div className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-white ${sc.bg}`} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold">{v.techName}</span>
-                          <Badge variant="secondary" className={`text-[9px] ${sc.text}`}>{v.status}</Badge>
-                        </div>
-                        <p className="text-[10px] text-muted-foreground truncate">{v.address}</p>
-                        <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
-                          <span className="flex items-center gap-0.5"><Truck className="size-2.5" /> {v.vehicle.split("—")[0].trim()}</span>
-                          {v.speed > 0 && <span className="font-medium text-blue-600">{v.speed} mph</span>}
-                          <span>{v.lastUpdate}</span>
-                        </div>
-                      </div>
-                      <Phone className="size-3.5 text-muted-foreground hover:text-primary shrink-0" />
-                    </div>
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-foreground">{selected.name}</h3>
+                    <Badge variant="outline" className={`text-[10px] ${statusMeta(vanStatus(selected)).badge}`}>
+                      {statusMeta(vanStatus(selected)).label}
+                    </Badge>
+                    {selected.status === "inactive" && (
+                      <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-400">Inactive</Badge>
+                    )}
                   </div>
-                );
-              })}
+                  <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-xs text-muted-foreground">
+                    <span>{selected.year} {selected.make} {selected.model} · {selected.color}</span>
+                    <span>Plate: <span className="font-mono font-medium text-foreground">{selected.licensePlate}</span></span>
+                    {selected.speed > 0 && <span>Speed: <span className="font-medium text-foreground">{selected.speed} mph</span></span>}
+                    {selected.lat && selected.lng && (
+                      <span>
+                        GPS: <span className="font-mono text-[10px] text-foreground">{parseFloat(selected.lat).toFixed(4)}°N, {Math.abs(parseFloat(selected.lng)).toFixed(4)}°W</span>
+                      </span>
+                    )}
+                    {selected.lastLocationUpdate && (
+                      <span>Last update: <span className="text-foreground">{fmtUpdate(selected.lastLocationUpdate)}</span></span>
+                    )}
+                  </div>
+                  {selected.gpsTrackerId ? (
+                    <div className="flex items-center gap-1.5 mt-1.5 text-xs">
+                      <Radio className="size-3 text-emerald-500" />
+                      <span className="text-emerald-600 font-medium">Tracker active</span>
+                      <span className="text-muted-foreground">·</span>
+                      <span className="text-muted-foreground font-mono text-[10px]">{selected.gpsTrackerSerial}</span>
+                      {selected.gpsTrackerModel && <span className="text-muted-foreground">· {selected.gpsTrackerModel}</span>}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 mt-1.5 text-xs">
+                      <AlertCircle className="size-3 text-amber-500" />
+                      <span className="text-amber-600 font-medium">No GPS tracker installed</span>
+                    </div>
+                  )}
+                  {selected.notes && <p className="text-xs text-muted-foreground mt-1">{selected.notes}</p>}
+                </div>
+
+                {/* Manager actions */}
+                {isManager && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setEditVan(selected)}>
+                      <Edit3 className="size-3.5" /> Edit
+                    </Button>
+                    {selected.gpsTrackerId ? (
+                      <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-amber-600 border-amber-400 hover:bg-amber-50" onClick={() => setRemoveTrackerVan(selected)}>
+                        <SignalZero className="size-3.5" /> Remove Tracker
+                      </Button>
+                    ) : (
+                      <Button size="sm" className="h-8 gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white" onClick={() => setInstallTrackerVan(selected)}>
+                        <Cpu className="size-3.5" /> Install Tracker
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-red-600 border-red-300 hover:bg-red-50" onClick={() => setDeleteVanTarget(selected)}>
+                      <Trash2 className="size-3.5" /> Remove Van
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
       </div>
 
-      {/* Clock In/Out GPS Log */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Clock className="size-4 text-primary" />
-                Today's Clock In/Out — GPS Verified
-              </CardTitle>
-              <CardDescription>GPS coordinates stamped at every clock event</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2 px-2 text-xs font-medium text-muted-foreground">Technician</th>
-                  <th className="text-center py-2 px-2 text-xs font-medium text-muted-foreground">Action</th>
-                  <th className="text-center py-2 px-2 text-xs font-medium text-muted-foreground">Time</th>
-                  <th className="text-left py-2 px-2 text-xs font-medium text-muted-foreground">GPS Location</th>
-                  <th className="text-center py-2 px-2 text-xs font-medium text-muted-foreground">Vehicle</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clockHistory.map((entry, i) => (
-                  <tr key={i} className="border-b border-muted/50 hover:bg-muted/20">
-                    <td className="py-2.5 px-2">
-                      <div className="flex items-center gap-2">
-                        <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary">
-                          {entry.tech.split(" ").map(n => n[0]).join("")}
-                        </div>
-                        <span className="text-xs font-semibold">{entry.tech}</span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2 text-center">
-                      <Badge variant="default" className="text-[10px] bg-emerald-600">{entry.action}</Badge>
-                    </td>
-                    <td className="py-2.5 px-2 text-center text-xs font-medium">{entry.time}</td>
-                    <td className="py-2.5 px-2">
-                      <div className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Signal className="size-3 text-emerald-500 shrink-0" />
-                        <span className="truncate">{entry.location}</span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2 text-center text-xs text-muted-foreground">{entry.vehicle}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      {/* ── Dialogs ── */}
+      <AddVanDialog
+        open={showAddVan}
+        onClose={() => setShowAddVan(false)}
+        onSave={v => setVans(prev => [...prev, v])}
+      />
+      <EditVanDialog
+        van={editVan}
+        open={!!editVan}
+        onClose={() => setEditVan(null)}
+        onSave={v => {
+          setVans(prev => prev.map(p => p.id === v.id ? v : p));
+          setSelected(v);
+        }}
+      />
+      <InstallTrackerDialog
+        van={installTrackerVan}
+        open={!!installTrackerVan}
+        onClose={() => setInstallTrackerVan(null)}
+        onSave={v => {
+          setVans(prev => prev.map(p => p.id === v.id ? v : p));
+          setSelected(v);
+        }}
+      />
+      <ConfirmDialog
+        open={!!removeTrackerVan}
+        title="Remove GPS Tracker"
+        message={`This will deactivate the GPS tracker on ${removeTrackerVan?.name ?? "this van"} and remove it from the live map. You can reinstall a tracker later.`}
+        onConfirm={async () => {
+          if (!removeTrackerVan) return;
+          const v = await removeTracker(removeTrackerVan.id);
+          setVans(prev => prev.map(p => p.id === v.id ? v : p));
+          setSelected(v);
+          setRemoveTrackerVan(null);
+        }}
+        onClose={() => setRemoveTrackerVan(null)}
+        danger
+      />
+      <ConfirmDialog
+        open={!!deleteVanTarget}
+        title="Remove Van from Fleet"
+        message={`This will permanently remove ${deleteVanTarget?.name ?? "this van"} and all its data from the fleet. This cannot be undone.`}
+        onConfirm={async () => {
+          if (!deleteVanTarget) return;
+          await deleteVan(deleteVanTarget.id);
+          setVans(prev => prev.filter(v => v.id !== deleteVanTarget.id));
+          if (selected?.id === deleteVanTarget.id) setSelected(null);
+          setDeleteVanTarget(null);
+        }}
+        onClose={() => setDeleteVanTarget(null)}
+        danger
+      />
     </div>
   );
 }
