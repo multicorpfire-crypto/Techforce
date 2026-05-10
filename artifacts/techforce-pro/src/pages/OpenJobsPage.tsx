@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Bot, Briefcase, Camera, CheckCircle2, ChevronDown, Clock,
   DollarSign, FileText, History, Image as ImageIcon,
-  MapPin, RefreshCw, Sparkles, User, UserCheck, X, Zap, CalendarDays,
+  MapPin, RefreshCw, Search, ArrowUpDown,
+  Sparkles, User, UserCheck, X, Zap, CalendarDays,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -233,6 +234,8 @@ export function OpenJobsPage() {
 
   const [priorityFilter, setPriorityFilter] = useState<"all" | Priority>("all");
   const [assignFilter,   setAssignFilter]   = useState<AssignFilter>("all");
+  const [search,         setSearch]         = useState("");
+  const [sortBy,         setSortBy]         = useState<"priority-desc" | "priority-asc" | "client-az" | "client-za" | "unassigned-first" | "assigned-first">("priority-desc");
 
   const [aiRunning,   setAiRunning]   = useState<string | null>(null);
   const [aiResult,    setAiResult]    = useState<{ jobId: string; empId: string } | null>(null);
@@ -265,14 +268,36 @@ export function OpenJobsPage() {
   const unassignedCount = openJobs.filter(j => !j.assignedEmployeeId).length;
   const highCount       = openJobs.filter(j => j.priority === "high").length;
 
-  // Filters
+  // Filters + search + sort
+  const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
   const priorityFiltered = priorityFilter === "all"
     ? openJobs : openJobs.filter(j => j.priority === priorityFilter);
-  const filteredJobs = assignFilter === "assigned"
+  const assignFiltered = assignFilter === "assigned"
     ? priorityFiltered.filter(j => j.assignedEmployeeId)
     : assignFilter === "unassigned"
     ? priorityFiltered.filter(j => !j.assignedEmployeeId)
     : priorityFiltered;
+  const q = search.trim().toLowerCase();
+  const searched = q
+    ? assignFiltered.filter(j =>
+        j.clientName.toLowerCase().includes(q) ||
+        j.title.toLowerCase().includes(q) ||
+        (j.certRequired ?? "").toLowerCase().includes(q) ||
+        (j.notes ?? "").toLowerCase().includes(q) ||
+        (j.assignedEmployeeName ?? "").toLowerCase().includes(q)
+      )
+    : assignFiltered;
+  const filteredJobs = [...searched].sort((a, b) => {
+    switch (sortBy) {
+      case "priority-desc": return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      case "priority-asc":  return PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority];
+      case "client-az":     return a.clientName.localeCompare(b.clientName);
+      case "client-za":     return b.clientName.localeCompare(a.clientName);
+      case "unassigned-first": return (a.assignedEmployeeId ? 1 : 0) - (b.assignedEmployeeId ? 1 : 0);
+      case "assigned-first":   return (b.assignedEmployeeId ? 1 : 0) - (a.assignedEmployeeId ? 1 : 0);
+      default: return 0;
+    }
+  });
 
   function openAssignDialog(jobId: number, empId: string) {
     setAssignDialog({ jobId, empId });
@@ -394,32 +419,78 @@ export function OpenJobsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-        <Tabs value={priorityFilter} onValueChange={v => setPriorityFilter(v as typeof priorityFilter)}>
-          <div className="overflow-x-auto">
-            <TabsList className="w-max min-w-full sm:w-auto">
-              <TabsTrigger value="all">All ({openJobs.length})</TabsTrigger>
-              <TabsTrigger value="high" className="text-red-600 data-[state=active]:text-red-600">
-                High ({highCount})
-              </TabsTrigger>
-              <TabsTrigger value="medium">Medium ({openJobs.filter(j => j.priority === "medium").length})</TabsTrigger>
-              <TabsTrigger value="low">Low ({openJobs.filter(j => j.priority === "low").length})</TabsTrigger>
-            </TabsList>
+      <div className="flex flex-col gap-3">
+        {/* Search + Sort row */}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search client, job title, cert, technician…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="w-full h-9 pl-8 pr-3 text-sm rounded-md border border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
-        </Tabs>
-        <div className="flex gap-1.5 ml-auto">
-          {(["all", "assigned", "unassigned"] as AssignFilter[]).map(f => (
-            <Button
-              key={f}
-              variant={assignFilter === f ? "default" : "outline"}
-              size="sm"
-              className="h-8 text-xs capitalize"
-              onClick={() => setAssignFilter(f)}
-            >
-              {f === "all" ? "All" : f === "assigned" ? `Scheduled (${assignedCount})` : `Unscheduled (${unassignedCount})`}
-            </Button>
-          ))}
+          <Select value={sortBy} onValueChange={v => setSortBy(v as typeof sortBy)}>
+            <SelectTrigger className="h-9 w-auto min-w-[180px] text-sm gap-1.5">
+              <ArrowUpDown className="size-3.5 text-muted-foreground shrink-0" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="priority-desc">Priority: High → Low</SelectItem>
+              <SelectItem value="priority-asc">Priority: Low → High</SelectItem>
+              <SelectItem value="client-az">Client: A → Z</SelectItem>
+              <SelectItem value="client-za">Client: Z → A</SelectItem>
+              <SelectItem value="unassigned-first">Unscheduled First</SelectItem>
+              <SelectItem value="assigned-first">Scheduled First</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
+
+        {/* Priority tabs + assign filter row */}
+        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+          <Tabs value={priorityFilter} onValueChange={v => setPriorityFilter(v as typeof priorityFilter)}>
+            <div className="overflow-x-auto">
+              <TabsList className="w-max min-w-full sm:w-auto">
+                <TabsTrigger value="all">All ({openJobs.length})</TabsTrigger>
+                <TabsTrigger value="high" className="text-red-600 data-[state=active]:text-red-600">
+                  High ({highCount})
+                </TabsTrigger>
+                <TabsTrigger value="medium">Medium ({openJobs.filter(j => j.priority === "medium").length})</TabsTrigger>
+                <TabsTrigger value="low">Low ({openJobs.filter(j => j.priority === "low").length})</TabsTrigger>
+              </TabsList>
+            </div>
+          </Tabs>
+          <div className="flex gap-1.5 ml-auto">
+            {(["all", "assigned", "unassigned"] as AssignFilter[]).map(f => (
+              <Button
+                key={f}
+                variant={assignFilter === f ? "default" : "outline"}
+                size="sm"
+                className="h-8 text-xs capitalize"
+                onClick={() => setAssignFilter(f)}
+              >
+                {f === "all" ? "All" : f === "assigned" ? `Scheduled (${assignedCount})` : `Unscheduled (${unassignedCount})`}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {/* Active search indicator */}
+        {q && (
+          <p className="text-xs text-muted-foreground">
+            Showing <strong>{filteredJobs.length}</strong> of {openJobs.length} jobs matching <em>"{search}"</em>
+          </p>
+        )}
       </div>
 
       {loading && <div className="text-center py-8 text-muted-foreground text-sm">Loading open jobs…</div>}
