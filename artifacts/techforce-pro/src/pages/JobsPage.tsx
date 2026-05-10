@@ -361,10 +361,10 @@ export function JobsPage() {
                 </div>
                 <div>
                   <Label className="text-xs">Assigned Tech</Label>
-                  <Select value={form.employeeId} onValueChange={v => setField("employeeId", v)}>
+                  <Select value={form.employeeId || "__none__"} onValueChange={v => setField("employeeId", v === "__none__" ? "" : v)}>
                     <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Unassigned</SelectItem>
+                      <SelectItem value="__none__">Unassigned</SelectItem>
                       {employees.filter(e => e.isActive).map(e => (
                         <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
                       ))}

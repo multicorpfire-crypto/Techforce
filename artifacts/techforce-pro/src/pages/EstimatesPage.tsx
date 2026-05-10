@@ -565,10 +565,10 @@ function ConvertToJobDialog({
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Assign Technician</Label>
-              <Select value={employeeId} onValueChange={setEmployeeId}>
+              <Select value={employeeId || "__none__"} onValueChange={v => setEmployeeId(v === "__none__" ? "" : v)}>
                 <SelectTrigger className="text-sm"><SelectValue placeholder="Unassigned — assign later"/></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value="__none__">Unassigned</SelectItem>
                   {employees.map(e => (
                     <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
                   ))}

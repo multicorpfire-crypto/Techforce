@@ -456,12 +456,12 @@ export function CustomerPortalPage() {
                   </CardTitle>
                   <CardDescription>Full history of inspections, reports, invoices, and communications</CardDescription>
                 </div>
-                <Select value={historyLocation} onValueChange={setHistoryLocation}>
+                <Select value={historyLocation || "__all__"} onValueChange={v => setHistoryLocation(v === "__all__" ? "" : v)}>
                   <SelectTrigger className="w-52 h-8 text-xs">
                     <SelectValue placeholder="Filter by location..." />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Locations</SelectItem>
+                    <SelectItem value="__all__">All Locations</SelectItem>
                     {customerLocations.map(l => (
                       <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
                     ))}

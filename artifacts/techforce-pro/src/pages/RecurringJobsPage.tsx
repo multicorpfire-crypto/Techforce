@@ -205,10 +205,10 @@ function ScheduleFormDialog({
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Assigned Tech</Label>
-              <Select value={form.employeeId} onValueChange={v => upd("employeeId", v)}>
+              <Select value={form.employeeId || "__none__"} onValueChange={v => upd("employeeId", v === "__none__" ? "" : v)}>
                 <SelectTrigger className="text-sm"><SelectValue placeholder="Unassigned"/></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value="__none__">Unassigned</SelectItem>
                   {employees.map(e => (
                     <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
                   ))}

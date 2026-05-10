@@ -188,10 +188,10 @@ export function DashboardPage() {
                 </div>
                 <div>
                   <Label className="text-xs">Override Tech</Label>
-                  <Select value={emergencyForm.employeeId} onValueChange={v => setEmergencyForm(f => ({ ...f, employeeId: v }))}>
+                  <Select value={emergencyForm.employeeId || "__auto__"} onValueChange={v => setEmergencyForm(f => ({ ...f, employeeId: v === "__auto__" ? "" : v }))}>
                     <SelectTrigger><SelectValue placeholder="Auto-assign" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Auto — Nearest Available</SelectItem>
+                      <SelectItem value="__auto__">Auto — Nearest Available</SelectItem>
                       {employees.map(e => (
                         <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>
                       ))}
