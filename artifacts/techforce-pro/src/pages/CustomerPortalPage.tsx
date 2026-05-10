@@ -67,6 +67,7 @@ import {
   getEmployees,
   type ApiEmployee,
 } from "@/lib/api";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 
 // ─── Static customer data ─────────────────────────────────────────────────
@@ -451,6 +452,7 @@ function ScanInvoiceDialog({ open, onClose }: { open: boolean; onClose: () => vo
 // ─── Component ───────────────────────────────────────────────────────────
 
 export function CustomerPortalPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const userId   = user?.id ?? "cust-1";
   const userName = user?.name ?? "Customer";
@@ -723,6 +725,24 @@ export function CustomerPortalPage() {
                     </div>
                   );
                 })}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* My Jobs link card */}
+          <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-primary/[0.02] cursor-pointer hover:shadow-sm transition-shadow" onClick={() => navigate("/customer-jobs")}>
+            <CardContent className="p-5">
+              <div className="flex items-center gap-4">
+                <div className="size-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                  <Calendar className="size-6 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold">My Jobs &amp; Locations</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    View all your scheduled and completed jobs. Sort by location, date, zip code, or status.
+                  </p>
+                </div>
+                <ChevronRight className="size-5 text-muted-foreground shrink-0" />
               </div>
             </CardContent>
           </Card>

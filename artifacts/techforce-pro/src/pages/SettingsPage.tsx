@@ -2,6 +2,7 @@ import {
   Bell,
   Bot,
   Calendar,
+  Camera,
   FileImage,
   Moon,
   Palette,
@@ -86,12 +87,36 @@ export function SettingsPage() {
   const [saved, setSaved] = useState(false);
 
   // Invoice templates (localStorage-backed)
-  type InvoiceTemplate = { name: string; dataUrl: string; uploadedAt: string };
+  type InvoiceTemplateAnalysis = { companyName: string; address: string; services: { name: string; description: string; qty: number; unitPrice: number }[]; notes: string };
+  type InvoiceTemplate = { name: string; dataUrl: string; uploadedAt: string; analysis?: InvoiceTemplateAnalysis };
   const [invoiceTemplates, setInvoiceTemplates] = useState<InvoiceTemplate[]>(() => {
     try { return JSON.parse(localStorage.getItem("invoiceTemplates") ?? "[]"); }
     catch { return []; }
   });
+  const [analyzingIdx, setAnalyzingIdx] = useState<number | null>(null);
   const templateInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef   = useRef<HTMLInputElement>(null);
+
+  async function analyzeTemplate(dataUrl: string, base64: string, mimeType: string, templateIdx: number) {
+    setAnalyzingIdx(templateIdx);
+    try {
+      const resp = await fetch("/api/invoice-scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: base64, mimeType }),
+      });
+      const result = await resp.json();
+      if (result.success && result.data) {
+        setInvoiceTemplates(prev => {
+          const next = prev.map((tpl, i) => i === templateIdx ? { ...tpl, analysis: result.data } : tpl);
+          localStorage.setItem("invoiceTemplates", JSON.stringify(next));
+          return next;
+        });
+      }
+    } catch { /* silent */ } finally {
+      setAnalyzingIdx(null);
+    }
+  }
 
   function handleTemplateUpload(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -99,15 +124,22 @@ export function SettingsPage() {
       const reader = new FileReader();
       reader.onload = ev => {
         const dataUrl = ev.target?.result as string;
+        const base64 = dataUrl.split(",")[1];
+        const mimeType = file.type || "image/jpeg";
         setInvoiceTemplates(prev => {
           const next = [...prev, { name: file.name, dataUrl, uploadedAt: new Date().toLocaleDateString() }];
           localStorage.setItem("invoiceTemplates", JSON.stringify(next));
+          // Kick off AI analysis for image files
+          if (file.type.startsWith("image/")) {
+            setTimeout(() => analyzeTemplate(dataUrl, base64, mimeType, next.length - 1), 50);
+          }
           return next;
         });
       };
       reader.readAsDataURL(file);
     });
     if (templateInputRef.current) templateInputRef.current.value = "";
+    if (cameraInputRef.current) cameraInputRef.current.value = "";
   }
 
   function removeTemplate(idx: number) {
@@ -407,13 +439,20 @@ export function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   className="gap-2"
                   onClick={() => templateInputRef.current?.click()}
                 >
                   <Upload className="size-4" /> Upload Template
+                </Button>
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  <Camera className="size-4" /> Take Photo
                 </Button>
                 <input
                   ref={templateInputRef}
@@ -423,37 +462,98 @@ export function SettingsPage() {
                   multiple
                   onChange={handleTemplateUpload}
                 />
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  className="hidden"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleTemplateUpload}
+                />
               </div>
+
+              <p className="text-xs text-muted-foreground">
+                After uploading, AI will automatically analyze the invoice image and extract the template structure — company name, line items, and notes — so customers can fill in their details.
+              </p>
 
               {invoiceTemplates.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border p-8 text-center">
                   <FileImage className="size-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">No templates uploaded yet.</p>
-                  <p className="text-xs text-muted-foreground mt-1">Upload a template image or PDF to get started.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Upload or photograph a paper invoice to get started.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-3">
                   {invoiceTemplates.map((tpl, i) => (
-                    <div key={i} className="flex items-center gap-3 rounded-lg border border-border p-3 bg-muted/30">
-                      {tpl.dataUrl.startsWith("data:image") ? (
-                        <img src={tpl.dataUrl} alt={tpl.name} className="size-12 rounded object-cover border border-border flex-shrink-0" />
-                      ) : (
-                        <div className="size-12 rounded border border-border bg-muted flex items-center justify-center flex-shrink-0">
-                          <FileImage className="size-6 text-muted-foreground" />
+                    <div key={i} className="rounded-xl border border-border bg-card overflow-hidden">
+                      <div className="flex items-start gap-3 p-3">
+                        {tpl.dataUrl.startsWith("data:image") ? (
+                          <img src={tpl.dataUrl} alt={tpl.name} className="size-16 rounded-lg object-cover border border-border flex-shrink-0" />
+                        ) : (
+                          <div className="size-16 rounded-lg border border-border bg-muted flex items-center justify-center flex-shrink-0">
+                            <FileImage className="size-7 text-muted-foreground" />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold truncate">{tpl.name}</p>
+                          <p className="text-xs text-muted-foreground">Uploaded {tpl.uploadedAt}</p>
+                          {analyzingIdx === i ? (
+                            <div className="flex items-center gap-1.5 mt-1.5">
+                              <div className="size-3 rounded-full bg-primary animate-pulse" />
+                              <span className="text-xs text-primary font-medium">AI analyzing…</span>
+                            </div>
+                          ) : tpl.analysis ? (
+                            <div className="mt-1.5 flex items-center gap-1.5">
+                              <Bot className="size-3 text-emerald-600" />
+                              <span className="text-xs text-emerald-600 font-medium">Template analyzed</span>
+                            </div>
+                          ) : tpl.dataUrl.startsWith("data:image") ? (
+                            <button
+                              className="mt-1.5 text-xs text-primary underline-offset-2 hover:underline"
+                              onClick={() => analyzeTemplate(tpl.dataUrl, tpl.dataUrl.split(",")[1], "image/jpeg", i)}
+                            >
+                              Analyze with AI
+                            </button>
+                          ) : null}
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 text-muted-foreground hover:text-destructive flex-shrink-0 mt-0.5"
+                          onClick={() => removeTemplate(i)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+
+                      {/* AI-extracted template structure */}
+                      {tpl.analysis && (
+                        <div className="border-t bg-muted/20 px-3 py-2.5 space-y-1.5">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <Bot className="size-3 text-primary" />
+                            <span className="text-[10px] font-semibold text-primary uppercase tracking-wide">AI Extracted Structure</span>
+                          </div>
+                          {tpl.analysis.companyName && (
+                            <p className="text-xs font-medium">{tpl.analysis.companyName}</p>
+                          )}
+                          {tpl.analysis.services.length > 0 && (
+                            <div className="space-y-0.5">
+                              {tpl.analysis.services.slice(0, 4).map((svc, si) => (
+                                <div key={si} className="flex items-center justify-between text-xs text-muted-foreground">
+                                  <span className="truncate max-w-[60%]">{svc.name || "Line item"}</span>
+                                  <span className="font-mono">{svc.qty} × ${svc.unitPrice.toFixed(2)}</span>
+                                </div>
+                              ))}
+                              {tpl.analysis.services.length > 4 && (
+                                <p className="text-[10px] text-muted-foreground">+{tpl.analysis.services.length - 4} more items</p>
+                              )}
+                            </div>
+                          )}
+                          {tpl.analysis.notes && (
+                            <p className="text-[10px] text-muted-foreground italic">{tpl.analysis.notes}</p>
+                          )}
                         </div>
                       )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{tpl.name}</p>
-                        <p className="text-xs text-muted-foreground">Uploaded {tpl.uploadedAt}</p>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-muted-foreground hover:text-destructive flex-shrink-0"
-                        onClick={() => removeTemplate(i)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
                     </div>
                   ))}
                 </div>

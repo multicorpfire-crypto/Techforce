@@ -31,3 +31,4 @@ export { ClockHistoryPage } from "./ClockHistoryPage";
 export { EstimatesPage } from "./EstimatesPage";
 export { RecurringJobsPage } from "./RecurringJobsPage";
 export { CalendarPage } from "./CalendarPage";
+export { CustomerJobsPage } from "./CustomerJobsPage";

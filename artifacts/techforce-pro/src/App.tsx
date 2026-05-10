@@ -41,6 +41,7 @@ import {
   ClockHistoryPage,
   EstimatesPage,
   CalendarPage,
+  CustomerJobsPage,
 } from "./pages";
 
 // Guard: supervisors cannot access financial/accounting pages
@@ -122,6 +123,7 @@ function App() {
               <Route path="/tech-portal"      element={<TechPortalPage />} />
               <Route path="/supervisor"       element={<SupervisorPortalPage />} />
               <Route path="/customer-portal"  element={<CustomerPortalPage />} />
+              <Route path="/customer-jobs"    element={<CustomerJobsPage />} />
             </Route>
           </Route>
 
