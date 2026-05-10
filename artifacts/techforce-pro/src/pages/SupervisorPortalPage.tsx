@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Calendar,
+  CalendarOff,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -59,23 +60,6 @@ function readLiveStatuses(): Record<string, TechStatus> {
   try { return JSON.parse(localStorage.getItem("tfpro_job_statuses") ?? "{}"); } catch { return {}; }
 }
 
-interface TimeOffRequest {
-  id: string;
-  empId: string;
-  empName: string;
-  type: "time-off" | "shop";
-  startDate: string;
-  endDate: string;
-  reason: string;
-  notes: string;
-  status: "pending" | "approved" | "denied";
-  submittedAt: string;
-}
-
-function readTimeOffRequests(): TimeOffRequest[] {
-  try { return JSON.parse(localStorage.getItem("tfpro_timeoff_requests") ?? "[]"); } catch { return []; }
-}
-
 // Simulated GPS coordinates per employee index
 const GPS_COORDS = [
   "39.2048° N, 76.8611° W",
@@ -100,15 +84,21 @@ export function SupervisorPortalPage() {
 
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
   const [jobs, setJobs] = useState<ApiJob[]>([]);
+  const [todayOff, setTodayOff] = useState<{ id: number; employeeName: string; type: string; startDate: string; endDate: string }[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
     getEmployees().then(setEmployees).catch(() => {});
     getJobs().then(setJobs).catch(() => {});
+    const today = new Date().toISOString().slice(0, 10);
+    fetch(`/api/time-off?status=approved&date=${today}`)
+      .then(r => r.ok ? r.json() : []).then(setTodayOff).catch(() => {});
+    fetch("/api/time-off?status=pending")
+      .then(r => r.ok ? r.json() : []).then((d: unknown[]) => setPendingCount(d.length)).catch(() => {});
   }, []);
 
   // Read live data on render
   const liveStatuses = readLiveStatuses();
-  const allTimeOffRequests = readTimeOffRequests();
 
   // Derive live tech tracker from real employees + jobs + localStorage
   const liveTechData = employees.map((emp, idx) => {
@@ -166,20 +156,6 @@ export function SupervisorPortalPage() {
 
   const completedJobsCount = Object.values(liveStatuses).filter(s => s === "completed").length;
   const totalTodayJobs = jobs.length;
-
-  // Time-off / shop-day requests from localStorage (pending only shown)
-  const [pendingOverrides, setPendingOverrides] = useState<Partial<Record<string, "approved" | "denied">>>({});
-  const pendingRequests = allTimeOffRequests.filter(r => r.status === "pending");
-  const pendingCount = pendingRequests.length;
-
-  function handleRequest(id: string, action: "approved" | "denied") {
-    setPendingOverrides(prev => ({ ...prev, [id]: action }));
-    try {
-      const all = readTimeOffRequests();
-      const updated = all.map(r => r.id === id ? { ...r, status: action } : r);
-      localStorage.setItem("tfpro_timeoff_requests", JSON.stringify(updated));
-    } catch { /* ignore */ }
-  }
 
   const [reassignOpen, setReassignOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
@@ -308,14 +284,14 @@ export function SupervisorPortalPage() {
             <div className="text-[10px] text-muted-foreground">standby</div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="cursor-pointer hover:shadow-sm" onClick={() => navigate("/time-off")}>
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Requests</span>
-              <Clock className="size-3.5 text-amber-600" />
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Off Today</span>
+              <CalendarOff className="size-3.5 text-amber-600" />
             </div>
-            <div className="text-xl font-extrabold text-amber-600">{pendingCount}</div>
-            <div className="text-[10px] text-muted-foreground">pending approval</div>
+            <div className="text-xl font-extrabold text-amber-600">{todayOff.length}</div>
+            <div className="text-[10px] text-muted-foreground">{pendingCount > 0 ? `${pendingCount} pending approval` : "all requests resolved"}</div>
           </CardContent>
         </Card>
       </div>
@@ -400,91 +376,64 @@ export function SupervisorPortalPage() {
           </CardContent>
         </Card>
 
-        {/* Time-Off / Shop Day Requests */}
+        {/* Who's Off Today */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Wrench className="size-4 text-primary" />
-              Pending Requests
-            </CardTitle>
-            <CardDescription>
-              {pendingCount > 0 ? `${pendingCount} awaiting approval` : "No pending requests"}
-            </CardDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <CalendarOff className="size-4 text-amber-600" />
+                  Who's Off Today
+                </CardTitle>
+                <CardDescription>
+                  {todayOff.length > 0
+                    ? `${todayOff.length} employee${todayOff.length !== 1 ? "s" : ""} on approved leave`
+                    : "Full team available today"}
+                </CardDescription>
+              </div>
+              <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => navigate("/time-off")}>
+                {pendingCount > 0 && (
+                  <span className="size-4 rounded-full bg-amber-500 text-white text-[9px] flex items-center justify-center font-bold">
+                    {pendingCount}
+                  </span>
+                )}
+                All Requests
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
-            {pendingRequests.length === 0 ? (
+            {todayOff.length === 0 ? (
               <div className="text-center py-8">
                 <CheckCircle2 className="size-8 text-emerald-500 mx-auto mb-2" />
-                <p className="text-sm text-muted-foreground">All requests reviewed</p>
-                <Button variant="link" size="sm" className="text-xs mt-1" onClick={() => navigate("/time-off")}>
-                  View time-off page →
-                </Button>
+                <p className="text-sm text-muted-foreground">Full team available</p>
+                {pendingCount > 0 && (
+                  <Button variant="link" size="sm" className="text-xs mt-1 text-amber-600" onClick={() => navigate("/time-off")}>
+                    {pendingCount} request{pendingCount !== 1 ? "s" : ""} awaiting manager approval →
+                  </Button>
+                )}
               </div>
             ) : (
-              <div className="space-y-3">
-                {pendingRequests.slice(0, 5).map(req => {
-                  const override = pendingOverrides[req.id];
-                  const displayStatus = override ?? req.status;
-                  return (
-                    <div
-                      key={req.id}
-                      className={`rounded-lg border p-3 ${
-                        displayStatus === "pending"
-                          ? "border-amber-200 bg-amber-50/30 dark:border-amber-800 dark:bg-amber-950/10"
-                          : displayStatus === "approved"
-                            ? "border-emerald-200 bg-emerald-50/30 dark:border-emerald-800"
-                            : "border-red-200 bg-red-50/30 dark:border-red-800 opacity-60"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-semibold">{req.empName}</span>
-                        <Badge variant="outline" className="text-[9px]">
-                          {req.type === "shop" ? "Shop Day" : "Time Off"}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{req.reason}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {req.startDate}{req.endDate !== req.startDate ? ` – ${req.endDate}` : ""}
-                      </p>
-                      {req.notes && (
-                        <p className="text-[11px] italic text-muted-foreground mt-1">"{req.notes}"</p>
-                      )}
-                      <div className="flex items-center gap-2 mt-2">
-                        {displayStatus === "pending" ? (
-                          <>
-                            <Button
-                              size="sm"
-                              className="gap-1 text-xs bg-emerald-600 hover:bg-emerald-700"
-                              onClick={() => handleRequest(req.id, "approved")}
-                            >
-                              <Check className="size-3" /> Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              className="gap-1 text-xs"
-                              onClick={() => handleRequest(req.id, "denied")}
-                            >
-                              <X className="size-3" /> Deny
-                            </Button>
-                          </>
-                        ) : (
-                          <Badge
-                            variant={displayStatus === "approved" ? "default" : "destructive"}
-                            className="text-[10px]"
-                          >
-                            {displayStatus === "approved"
-                              ? <><CheckCircle2 className="size-3 mr-1" />Approved</>
-                              : <><X className="size-3 mr-1" />Denied</>}
-                          </Badge>
-                        )}
-                      </div>
+              <div className="space-y-2">
+                {todayOff.map(req => (
+                  <div key={req.id} className="flex items-center gap-3 rounded-lg border border-amber-200/60 bg-amber-50/30 dark:border-amber-800/40 dark:bg-amber-950/10 px-3 py-2.5">
+                    <div className="size-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                      <CalendarOff className="size-4 text-amber-600" />
                     </div>
-                  );
-                })}
-                {pendingRequests.length > 5 && (
-                  <Button variant="link" size="sm" className="text-xs w-full" onClick={() => navigate("/time-off")}>
-                    View all {pendingRequests.length} requests →
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold truncate">{req.employeeName}</p>
+                      <p className="text-xs text-muted-foreground capitalize">
+                        {req.type.replace(/-/g, " ")}
+                        {req.startDate !== req.endDate ? ` · ${req.startDate} – ${req.endDate}` : ` · ${req.startDate}`}
+                      </p>
+                    </div>
+                    <Badge variant="secondary" className="text-[9px] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 shrink-0">
+                      Approved
+                    </Badge>
+                  </div>
+                ))}
+                {pendingCount > 0 && (
+                  <Button variant="link" size="sm" className="text-xs w-full text-amber-600 mt-1" onClick={() => navigate("/time-off")}>
+                    {pendingCount} pending request{pendingCount !== 1 ? "s" : ""} awaiting approval →
                   </Button>
                 )}
               </div>

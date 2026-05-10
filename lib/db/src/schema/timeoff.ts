@@ -6,8 +6,14 @@ export const timeOffRequestsTable = pgTable("time_off_requests", {
   id: serial("id").primaryKey(),
   employeeId: integer("employee_id").notNull(),
   requestedDate: date("requested_date").notNull(),
+  endDate: date("end_date"),
+  type: text("type").notNull().default("shop-day"),
+  reason: text("reason"),
+  notes: text("notes"),
   status: text("status").notNull().default("pending"),
   denialReason: text("denial_reason"),
+  reviewedBy: text("reviewed_by"),
+  reviewNote: text("review_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

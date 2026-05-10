@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  CalendarOff,
   Camera,
   Check,
   CheckCircle2,
@@ -155,11 +156,15 @@ export function TechPortalPage() {
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
   const [jobs,      setJobs]      = useState<ApiJob[]>([]);
   const [openJobs,  setOpenJobs]  = useState<ApiOpenJob[]>([]);
+  const [todayOff, setTodayOff]   = useState<{ id: number; employeeName: string; type: string }[]>([]);
 
   useEffect(() => {
     getEmployees().then(setEmployees).catch(() => {});
     getJobs().then(setJobs).catch(() => {});
     getOpenJobs().then(setOpenJobs).catch(() => {});
+    const today = new Date().toISOString().slice(0, 10);
+    fetch(`/api/time-off?status=approved&date=${today}`)
+      .then(r => r.ok ? r.json() : []).then(setTodayOff).catch(() => {});
   }, []);
 
   const currentTech = employees.find(e => String(e.id) === user?.id) ?? employees[0];
@@ -334,6 +339,22 @@ export function TechPortalPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Who's Off Today */}
+      {todayOff.filter(r => r.employeeName !== (currentTech?.name ?? "")).length > 0 && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2">
+          <span className="flex items-center gap-2 shrink-0 text-sm font-medium text-amber-700 dark:text-amber-400">
+            <CalendarOff className="size-4 text-amber-600" /> Colleagues Off Today:
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {todayOff.filter(r => r.employeeName !== (currentTech?.name ?? "")).map(r => (
+              <span key={r.id} className="text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 rounded-full px-2.5 py-0.5 font-medium capitalize">
+                {r.employeeName} · {r.type.replace(/-/g, " ")}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Job Cards */}
       <div className="space-y-3">

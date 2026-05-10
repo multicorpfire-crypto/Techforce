@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import {
-  AlertTriangle, ArrowRight, CalendarDays, Clock,
+  AlertTriangle, ArrowRight, CalendarDays, CalendarOff, Clock,
   DollarSign, Flame, TrendingDown, TrendingUp, Users, Wrench, Zap,
   FileText, Receipt, PlusCircle, ClipboardList, Building2,
 } from "lucide-react";
@@ -64,6 +64,7 @@ export function DashboardPage() {
   const [calendar, setCalendar] = useState<CalendarEntry[]>([]);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [todayOff, setTodayOff] = useState<{ id: number; employeeName: string; type: string; startDate: string; endDate: string }[]>([]);
 
   useEffect(() => {
     Promise.all([
@@ -74,6 +75,8 @@ export function DashboardPage() {
       getProfitLeaks().then(setLeaks).catch(() => null),
       getTeamCalendar().then(setCalendar).catch(() => null),
       getCustomers().then(setCustomers).catch(() => null),
+      fetch(`/api/time-off?status=approved&date=${new Date().toISOString().slice(0, 10)}`)
+        .then(r => r.ok ? r.json() : []).then(setTodayOff).catch(() => {}),
     ]).finally(() => setLoading(false));
   }, []);
 
@@ -288,6 +291,28 @@ export function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      {/* Who's Off Today */}
+      {todayOff.length > 0 && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-2 shrink-0">
+            <CalendarOff className="size-4 text-amber-600" />
+            <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">Off Today ({todayOff.length})</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {todayOff.map(r => (
+              <span key={r.id} className="flex items-center gap-1.5 text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 rounded-full px-2.5 py-1 font-medium">
+                {r.employeeName}
+                <span className="text-amber-500 dark:text-amber-500 font-normal">·</span>
+                <span className="capitalize font-normal">{r.type.replace(/-/g, " ")}</span>
+              </span>
+            ))}
+          </div>
+          <button className="text-xs text-amber-600 hover:underline ml-auto shrink-0" onClick={() => navigate("/time-off")}>
+            View all →
+          </button>
+        </div>
+      )}
 
       {/* Today's Progress */}
       <Card className="cursor-pointer hover:shadow-sm transition-shadow" onClick={() => navigate("/jobs")}>
