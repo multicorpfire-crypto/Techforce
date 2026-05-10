@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Moon,
   Navigation,
+  PieChart,
   RotateCcw,
   Settings,
   Shield,
@@ -84,6 +85,7 @@ const managerFinanceNav = [
 ];
 
 const managerAdminNav = [
+  { href: "/analytics",  label: "Analytics",      icon: PieChart },
   { href: "/catalogs",   label: "Catalogs",       icon: Box },
   { href: "/gps-tracking",label: "GPS Tracking",  icon: Navigation },
   { href: "/invites",    label: "Portal Invites", icon: LinkIcon },

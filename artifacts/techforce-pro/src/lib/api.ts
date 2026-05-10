@@ -30,14 +30,28 @@ export interface ApiCustomer {
   isActive: boolean;
 }
 
+export interface ApiCustomerLocation {
+  id: number;
+  customerId: number;
+  name: string;
+  address: string;
+  contactName: string | null;
+  contactPhone: string | null;
+  isPrimary: boolean;
+  createdAt: string;
+}
+
 export interface ApiJob {
   id: number;
   customerId: number;
   employeeId: number | null;
+  locationId: number | null;
+  locationName: string | null;
   serviceType: string;
   status: string;
   priority: string;
   scheduledDate: string | null;
+  dueDate: string | null;
   scheduledTime: string | null;
   revenue: number;
   quantity: number;
@@ -137,6 +151,17 @@ export const createCustomer = (body: Record<string, unknown>) =>
   request<ApiCustomer>("/customers", { method: "POST", body: JSON.stringify(body) });
 export const updateCustomer = (id: number, body: Record<string, unknown>) =>
   request<ApiCustomer>(`/customers/${id}`, { method: "PUT", body: JSON.stringify(body) });
+
+// ─── Customer Locations ───────────────────────────────────────────────────────
+
+export const getCustomerLocations = (customerId: number) =>
+  request<ApiCustomerLocation[]>(`/customers/${customerId}/locations`);
+export const createCustomerLocation = (customerId: number, body: Record<string, unknown>) =>
+  request<ApiCustomerLocation>(`/customers/${customerId}/locations`, { method: "POST", body: JSON.stringify(body) });
+export const updateCustomerLocation = (customerId: number, locId: number, body: Record<string, unknown>) =>
+  request<ApiCustomerLocation>(`/customers/${customerId}/locations/${locId}`, { method: "PUT", body: JSON.stringify(body) });
+export const deleteCustomerLocation = (customerId: number, locId: number) =>
+  request<void>(`/customers/${customerId}/locations/${locId}`, { method: "DELETE" });
 
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 

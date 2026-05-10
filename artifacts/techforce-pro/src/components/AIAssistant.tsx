@@ -1,13 +1,21 @@
 import { useState, useRef, useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { Bot, Send, X, Minimize2, Maximize2, Sparkles, RotateCcw } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Bot, X, Send, Minimize2, Maximize2, Sparkles,
-  RotateCcw,
-} from "lucide-react";
 
 const API = "/api";
+
+const QUICK_PROMPTS = [
+  "What locations does Lincoln Elementary have?",
+  "Show all pending jobs by customer",
+  "Create a job at Harbor Condos Main Location",
+  "Which techs are available today?",
+  "Schedule an extinguisher inspection",
+  "What's our revenue this week?",
+  "Show me high-priority overdue jobs",
+  "List all customer locations",
+];
 
 interface Message {
   role: "user" | "assistant";
@@ -15,22 +23,17 @@ interface Message {
   id: string;
 }
 
-const QUICK_PROMPTS = [
-  "Schedule a site visit for tomorrow at 9am",
-  "What jobs are scheduled this week?",
-  "Create an estimate for a sprinkler inspection",
-  "Show me this week's upcoming appointments",
-  "Schedule a team meeting for Monday at 10am",
-  "Who are our active customers?",
-];
-
 function TypingDots() {
   return (
-    <span className="inline-flex gap-1 items-center">
+    <div className="flex gap-1 items-center py-1 px-1">
       {[0, 1, 2].map(i => (
-        <span key={i} className="size-1.5 bg-muted-foreground/50 rounded-full animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
+        <span
+          key={i}
+          className="size-1.5 rounded-full bg-muted-foreground/60 animate-bounce"
+          style={{ animationDelay: `${i * 0.15}s`, animationDuration: "0.8s" }}
+        />
       ))}
-    </span>
+    </div>
   );
 }
 
@@ -47,8 +50,8 @@ function MsgBubble({ msg }: { msg: Message }) {
         className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap
           ${isUser
             ? "bg-primary text-primary-foreground rounded-tr-sm"
-            : "bg-muted text-foreground rounded-tl-sm"}
-        `}
+            : "bg-muted rounded-tl-sm"
+          }`}
       >
         {msg.content}
       </div>
@@ -226,7 +229,7 @@ export function AIAssistant() {
           </div>
           <div>
             <div className="font-semibold text-sm leading-tight">TechForce AI</div>
-            {!minimized && <div className="text-[10px] opacity-75">Your intelligent assistant</div>}
+            {!minimized && <div className="text-[10px] opacity-75">Customer · Location · Scheduling</div>}
           </div>
           <Badge className="bg-emerald-500 text-[9px] px-1.5 py-0.5 ml-1">LIVE</Badge>
         </div>
@@ -256,7 +259,7 @@ export function AIAssistant() {
                 </div>
                 <p className="font-semibold text-sm text-foreground">Hi! I'm TechForce AI</p>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed max-w-[260px] mx-auto">
-                  I can schedule appointments, create jobs & invoices, look up customers, and more.
+                  I know your customers, their locations, jobs, schedules, and more. Ask me anything or give me a command.
                 </p>
               </div>
             )}
@@ -313,7 +316,7 @@ export function AIAssistant() {
           <div className="p-3 border-t flex gap-2 items-end shrink-0">
             <Input
               ref={inputRef}
-              placeholder="Ask anything or give a command..."
+              placeholder="Ask about customers, locations, jobs…"
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => {

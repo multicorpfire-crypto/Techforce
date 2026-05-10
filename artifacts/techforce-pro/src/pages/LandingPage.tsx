@@ -171,7 +171,7 @@ export function LandingPage() {
       const k = parts[2] as "title" | "desc";
       next.features = next.features.map((f, j) => (j === i ? { ...f, [k]: val } : f));
     } else {
-      (next as Record<string, string>)[field] = val;
+      (next as unknown as Record<string, string>)[field] = val;
     }
     setContent(next);
     saveContent(next);

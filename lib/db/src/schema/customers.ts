@@ -24,7 +24,19 @@ export const customerPricingTable = pgTable("customer_pricing", {
   unit: text("unit").notNull().default("flat"),
 });
 
+export const customerLocationsTable = pgTable("customer_locations", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull(),
+  name: text("name").notNull().default("Main Location"),
+  address: text("address").notNull(),
+  contactName: text("contact_name"),
+  contactPhone: text("contact_phone"),
+  isPrimary: boolean("is_primary").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const insertCustomerSchema = createInsertSchema(customersTable).omit({ id: true, createdAt: true });
 export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
 export type Customer = typeof customersTable.$inferSelect;
 export type CustomerPricing = typeof customerPricingTable.$inferSelect;
+export type CustomerLocation = typeof customerLocationsTable.$inferSelect;

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { jobsTable, customersTable, employeesTable, invoicesTable } from "@workspace/db";
+import { jobsTable, customersTable, employeesTable, invoicesTable, customerLocationsTable } from "@workspace/db";
 import { eq, and, or } from "drizzle-orm";
 import {
   CreateJobBody, UpdateJobBody, GetJobParams, DeleteJobParams, ListJobsQueryParams
@@ -20,6 +20,9 @@ async function enrichJob(job: typeof jobsTable.$inferSelect) {
     revenue: Number(job.revenue),
     customerName: customer?.name ?? "Unknown",
     customerAddress: customer?.address ?? "",
+    locationId: job.locationId ?? null,
+    locationName: job.locationName ?? null,
+    dueDate: job.dueDate ?? null,
     employeeName,
     requiresFollowUp: job.requiresFollowUp,
     followUpConfirmed: job.followUpConfirmed,
@@ -45,6 +48,9 @@ router.get("/jobs", async (req, res) => {
     revenue: Number(j.revenue),
     customerName: customerMap[j.customerId]?.name ?? "Unknown",
     customerAddress: customerMap[j.customerId]?.address ?? "",
+    locationId: j.locationId ?? null,
+    locationName: j.locationName ?? null,
+    dueDate: j.dueDate ?? null,
     employeeName: j.employeeId ? (employeeMap[j.employeeId]?.name ?? null) : null,
     requiresFollowUp: j.requiresFollowUp,
     followUpConfirmed: j.followUpConfirmed,
@@ -64,13 +70,25 @@ router.post("/jobs", async (req, res) => {
       revenue = Number(pricing[0].customerRate);
     }
   }
+
+  // Resolve location name if locationId provided
+  let locationName: string | null = (body as Record<string, unknown>).locationName as string ?? null;
+  const locationId: number | null = (body as Record<string, unknown>).locationId as number ?? null;
+  if (locationId && !locationName) {
+    const [loc] = await db.select().from(customerLocationsTable).where(eq(customerLocationsTable.id, locationId));
+    locationName = loc?.name ?? null;
+  }
+
   const [job] = await db.insert(jobsTable).values({
     customerId: body.customerId,
     employeeId: body.employeeId ?? null,
+    locationId: locationId ?? null,
+    locationName: locationName ?? null,
     serviceType: body.serviceType,
     status: (body.status as string) ?? "pending",
     priority: (body.priority as string) ?? "medium",
     scheduledDate: body.scheduledDate ? String(body.scheduledDate) : null,
+    dueDate: ((body as Record<string, unknown>).dueDate as string) ?? null,
     scheduledTime: body.scheduledTime ?? null,
     revenue: String(revenue),
     quantity: 1,
@@ -95,6 +113,9 @@ router.get("/jobs/returns", async (_req, res) => {
     revenue: Number(j.revenue),
     customerName: customerMap[j.customerId]?.name ?? "Unknown",
     customerAddress: customerMap[j.customerId]?.address ?? "",
+    locationId: j.locationId ?? null,
+    locationName: j.locationName ?? null,
+    dueDate: j.dueDate ?? null,
     employeeName: j.employeeId ? (employeeMap[j.employeeId]?.name ?? null) : null,
     requiresFollowUp: j.requiresFollowUp,
     followUpConfirmed: j.followUpConfirmed,
@@ -113,6 +134,9 @@ router.get("/jobs/reschedules", async (_req, res) => {
     revenue: Number(j.revenue),
     customerName: customerMap[j.customerId]?.name ?? "Unknown",
     customerAddress: customerMap[j.customerId]?.address ?? "",
+    locationId: j.locationId ?? null,
+    locationName: j.locationName ?? null,
+    dueDate: j.dueDate ?? null,
     employeeName: j.employeeId ? (employeeMap[j.employeeId]?.name ?? null) : null,
     requiresFollowUp: j.requiresFollowUp,
     followUpConfirmed: j.followUpConfirmed,
@@ -142,6 +166,13 @@ router.put("/jobs/:id", async (req, res) => {
   if (body.scheduledTime !== undefined) updates.scheduledTime = body.scheduledTime ?? null;
   if (body.notes !== undefined) updates.notes = body.notes ?? null;
   if (body.nonComplianceReason !== undefined) updates.nonComplianceReason = body.nonComplianceReason ?? null;
+
+  // Location and due date from raw body (not in Zod schema, passed through)
+  const raw = req.body as Record<string, unknown>;
+  if (raw.locationId !== undefined) updates.locationId = raw.locationId as number ?? null;
+  if (raw.locationName !== undefined) updates.locationName = raw.locationName as string ?? null;
+  if (raw.dueDate !== undefined) updates.dueDate = raw.dueDate as string ?? null;
+
   if (body.status !== undefined) {
     updates.status = body.status;
     if (body.status === "non_compliant") {

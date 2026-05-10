@@ -8,6 +8,7 @@ import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useAuth } from "./contexts/AuthContext";
 import {
+  AnalyticsPage,
   CatalogPage,
   CustomerDetailPage,
   CustomerPortalPage,
@@ -117,6 +118,7 @@ function App() {
               <Route path="/pricing"          element={<ManagerOnly><PricingPage /></ManagerOnly>} />
 
               {/* Admin */}
+              <Route path="/analytics"  element={<ManagerOnly><AnalyticsPage /></ManagerOnly>} />
               <Route path="/invites"    element={<InvitesPage />} />
               <Route path="/enquiries"  element={<EnquiriesPage />} />
 

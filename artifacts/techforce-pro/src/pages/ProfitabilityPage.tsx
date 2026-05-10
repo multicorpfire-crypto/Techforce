@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import {
   TrendingUp, TrendingDown, DollarSign, Fuel, Wrench,
   Info, Settings, Clock, ToggleLeft, ToggleRight, Edit3, Check, X, Download, AlertTriangle,
+  ChevronUp, ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -653,6 +654,143 @@ function BurdenSettingsDialog({
   );
 }
 
+// ─── Formula Explanation Panel ────────────────────────────────────────────────
+
+function PnLFormulaPanel({ params, hourly, onEditParams }: { params: BurdenParams; hourly: boolean; onEditParams: () => void }) {
+  const [open, setOpen] = useState(false);
+  const exSalary = 85000;
+  const dailySalary = exSalary / params.workDaysPerYear;
+  const dailyBurden = exSalary * (params.burdenPct / 100) / params.workDaysPerYear;
+  const dailyCost = dailySalary + dailyBurden + params.fuelPerDay + params.toolsPerDay;
+  const exBillRate = 320;
+  const exRevenue = exBillRate;
+  const exProfit = exRevenue - dailyCost;
+  const exROI = (exProfit / dailyCost) * 100;
+
+  return (
+    <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/30 transition-colors text-left"
+      >
+        <div className="flex items-center gap-2.5">
+          <div className="size-7 rounded-lg bg-blue-500/10 flex items-center justify-center">
+            <Info className="size-3.5 text-blue-600 dark:text-blue-400" />
+          </div>
+          <div>
+            <span className="text-sm font-semibold">How is this calculated?</span>
+            <span className="ml-2 text-xs text-muted-foreground hidden sm:inline">
+              Daily cost = salary proration + burden + fuel + tools · Revenue = bill rate × billable days
+            </span>
+          </div>
+        </div>
+        {open ? <ChevronUp className="size-4 text-muted-foreground" /> : <ChevronDown className="size-4 text-muted-foreground" />}
+      </button>
+
+      {open && (
+        <div className="border-t border-border px-4 py-4 space-y-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+            {/* Revenue */}
+            <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/10 p-3 space-y-1.5">
+              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">Revenue</div>
+              <div className="font-mono text-sm text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/30 rounded px-2 py-1">
+                Bill Rate × Billable Days
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Billable days = working days in period minus any shop days or training days used.
+                {hourly && " In hourly mode, divide by hours/day."}
+              </p>
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                e.g. ${exBillRate}/day × 5 days = <strong>${(exBillRate * 5).toLocaleString()}/wk</strong>
+              </div>
+            </div>
+
+            {/* Salary Cost */}
+            <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/10 p-3 space-y-1.5">
+              <div className="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wide">Salary Cost</div>
+              <div className="font-mono text-sm text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/30 rounded px-2 py-1">
+                Salary ÷ {params.workDaysPerYear} working days
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Annual salary prorated to the selected period. {params.workDaysPerYear} working days/year is configurable in Burden Settings.
+              </p>
+              <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">
+                e.g. ${exSalary.toLocaleString()} ÷ {params.workDaysPerYear} = <strong>${dailySalary.toFixed(2)}/day</strong>
+              </div>
+            </div>
+
+            {/* Burden Cost */}
+            <div className="rounded-lg border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/10 p-3 space-y-1.5">
+              <div className="text-xs font-bold text-violet-700 dark:text-violet-400 uppercase tracking-wide">Burden Cost ({params.burdenPct}%)</div>
+              <div className="font-mono text-sm text-violet-800 dark:text-violet-300 bg-violet-100 dark:bg-violet-900/30 rounded px-2 py-1">
+                Salary × {params.burdenPct}% ÷ {params.workDaysPerYear} days
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Employer taxes, benefits, insurance, and overhead on top of base salary. Burden % is configurable.
+              </p>
+              <div className="text-[11px] text-violet-700 dark:text-violet-400 font-medium">
+                e.g. ${exSalary.toLocaleString()} × {params.burdenPct}% ÷ {params.workDaysPerYear} = <strong>${dailyBurden.toFixed(2)}/day</strong>
+              </div>
+            </div>
+
+            {/* Fuel & Tools */}
+            <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/10 p-3 space-y-1.5">
+              <div className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wide">Fuel + Tools</div>
+              <div className="font-mono text-sm text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/30 rounded px-2 py-1">
+                ${params.fuelPerDay}/day + ${params.toolsPerDay}/day
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Flat per-billable-day costs for vehicle fuel and tool wear. Applied on billable days only (not shop/training days).
+              </p>
+              <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium">
+                Combined: <strong>${params.fuelPerDay + params.toolsPerDay}/billable day</strong>
+              </div>
+            </div>
+
+            {/* Net Profit */}
+            <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-1.5">
+              <div className="text-xs font-bold text-foreground uppercase tracking-wide">Net Profit</div>
+              <div className="font-mono text-sm bg-muted rounded px-2 py-1">
+                Revenue − Total Cost
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Revenue minus all costs: salary + burden + fuel + tools. Negative means the tech costs more than they bill.
+              </p>
+              <div className="text-[11px] text-foreground font-medium">
+                e.g. ${exRevenue} − ${dailyCost.toFixed(0)} = <strong className={exProfit >= 0 ? "text-emerald-600" : "text-red-500"}>${exProfit.toFixed(0)}/day</strong>
+              </div>
+            </div>
+
+            {/* ROI */}
+            <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-1.5">
+              <div className="text-xs font-bold text-foreground uppercase tracking-wide">ROI %</div>
+              <div className="font-mono text-sm bg-muted rounded px-2 py-1">
+                Net Profit ÷ Total Cost × 100
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Return on investment: how many cents of profit for every dollar spent on this technician. 30%+ is healthy.
+              </p>
+              <div className="text-[11px] text-foreground font-medium">
+                e.g. ${exProfit.toFixed(0)} ÷ ${dailyCost.toFixed(0)} × 100 = <strong className={exROI >= 0 ? "text-emerald-600" : "text-red-500"}>{exROI.toFixed(1)}%</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-muted/40 px-3.5 py-3 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-muted-foreground">
+            <span>📋 <strong>Period scaling:</strong> Weekly ÷ 52 · Monthly ÷ 12 · Annual = full year</span>
+            <span>🏪 <strong>Shop days:</strong> non-billable days (no fuel/tools cost, still has salary/burden)</span>
+            {hourly && <span>⏱ <strong>Hourly mode:</strong> all values ÷ {params.hoursPerDay} hrs/day</span>}
+            <button onClick={onEditParams} className="underline hover:no-underline text-primary font-medium ml-auto">
+              Edit burden parameters →
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 const DEFAULT_PARAMS: BurdenParams = {
@@ -871,20 +1009,8 @@ export function ProfitabilityPage() {
         </div>
       )}
 
-      {/* Formula info */}
-      <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3.5 flex gap-3">
-        <Info className="size-4 text-blue-500 shrink-0 mt-0.5"/>
-        <div className="text-sm text-blue-700 dark:text-blue-300 flex-wrap">
-          <span className="font-semibold">Daily Burden = </span>
-          (Salary × {1 + params.burdenPct/100}) ÷ {params.workDaysPerYear} days
-          · +${params.fuelPerDay}/day fuel
-          · +${params.toolsPerDay}/day tools
-          {hourly && <span className="ml-2 font-semibold">→ Hourly mode: all values ÷ {params.hoursPerDay} hrs/day</span>}
-          <button onClick={() => setSettingsOpen(true)} className="ml-2 underline hover:no-underline text-xs">
-            Edit parameters
-          </button>
-        </div>
-      </div>
+      {/* Formula Explanation Panel */}
+      <PnLFormulaPanel params={params} hourly={hourly} onEditParams={() => setSettingsOpen(true)} />
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

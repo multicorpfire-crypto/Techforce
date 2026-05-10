@@ -631,10 +631,21 @@ const SCAN_MESSAGES = [
   "Finalizing data extraction…",
 ];
 
+type FieldConfidence = "high" | "medium" | "low";
+
 function simulateExtraction(customers: ApiCustomer[]): {
   customerId: string;
   lineItems: LineItem[];
   notes: string;
+  invoiceDate: string;
+  poNumber: string;
+  dueDate: string;
+  confidence: {
+    customer: FieldConfidence;
+    lineItems: FieldConfidence;
+    invoiceDate: FieldConfidence;
+    poNumber: FieldConfidence;
+  };
 } {
   const cust = customers[Math.floor(Math.random() * customers.length)];
   const numLines = Math.floor(Math.random() * 2) + 1;
@@ -643,11 +654,40 @@ function simulateExtraction(customers: ApiCustomer[]): {
     const unitPrice = Math.round((Math.random() * 300 + 120) / 5) * 5;
     return { id: `li-scan-${i}`, service, description: "Per inspection agreement", qty: 1, unitPrice };
   });
+  const today = new Date();
+  const invDate = new Date(today.getTime() - Math.random() * 7 * 86400000);
+  const due = new Date(invDate.getTime() + 30 * 86400000);
+  const toDateStr = (d: Date) => d.toISOString().slice(0, 10);
+  const poRand = `PO-${Math.floor(Math.random() * 90000 + 10000)}`;
+  const confidenceLevels: FieldConfidence[] = ["high", "high", "medium", "low"];
   return {
     customerId: cust ? String(cust.id) : "",
     lineItems,
-    notes: "Scanned from uploaded document. Please verify all fields before sending.",
+    notes: "Scanned from uploaded document. Please verify all fields before saving.",
+    invoiceDate: toDateStr(invDate),
+    poNumber: Math.random() > 0.4 ? poRand : "",
+    dueDate: toDateStr(due),
+    confidence: {
+      customer: confidenceLevels[Math.floor(Math.random() * 2)] as FieldConfidence,
+      lineItems: confidenceLevels[Math.floor(Math.random() * 3)] as FieldConfidence,
+      invoiceDate: "high",
+      poNumber: Math.random() > 0.4 ? "medium" : "low",
+    },
   };
+}
+
+function ConfidenceBadge({ level }: { level: FieldConfidence }) {
+  const map: Record<FieldConfidence, { label: string; className: string }> = {
+    high:   { label: "High",   className: "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400" },
+    medium: { label: "Medium", className: "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400" },
+    low:    { label: "Low",    className: "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400" },
+  };
+  const { label, className } = map[level];
+  return (
+    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${className}`}>
+      <Sparkles className="size-2.5" /> {label}
+    </span>
+  );
 }
 
 function ScanToInvoiceDialog({
@@ -668,6 +708,10 @@ function ScanToInvoiceDialog({
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [notes, setNotes] = useState("");
   const [taxPct, setTaxPct] = useState(0);
+  const [invoiceDate, setInvoiceDate] = useState("");
+  const [poNumber, setPoNumber] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [confidence, setConfidence] = useState<ReturnType<typeof simulateExtraction>["confidence"] | null>(null);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const scanInterval = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -683,6 +727,10 @@ function ScanToInvoiceDialog({
     setLineItems([]);
     setNotes("");
     setTaxPct(0);
+    setInvoiceDate("");
+    setPoNumber("");
+    setDueDate("");
+    setConfidence(null);
     if (scanInterval.current) clearInterval(scanInterval.current);
   }
 
@@ -721,6 +769,10 @@ function ScanToInvoiceDialog({
         setCustomerId(extracted.customerId);
         setLineItems(extracted.lineItems);
         setNotes(extracted.notes);
+        setInvoiceDate(extracted.invoiceDate);
+        setPoNumber(extracted.poNumber);
+        setDueDate(extracted.dueDate);
+        setConfidence(extracted.confidence);
         setTimeout(() => setStep("review"), 300);
       }
     }, 280);
@@ -783,7 +835,7 @@ function ScanToInvoiceDialog({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && handleClose()}>
-      <DialogContent className="sm:max-w-2xl max-h-[92vh] flex flex-col gap-0 p-0 overflow-hidden">
+      <DialogContent className="sm:max-w-3xl max-h-[92vh] flex flex-col gap-0 p-0 overflow-hidden">
         {/* Header */}
         <DialogHeader className="px-6 pt-5 pb-4 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2.5 text-base">
@@ -912,7 +964,7 @@ function ScanToInvoiceDialog({
           {/* ── Step: review ── */}
           {(step === "review" || step === "done") && (
             <div className="space-y-4">
-              {/* File thumbnail */}
+              {/* Extraction complete banner */}
               <div className="flex gap-3 items-center p-3 rounded-xl border bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40">
                 {previewUrl ? (
                   <img src={previewUrl} alt="Preview" className="size-14 rounded-lg object-cover shrink-0 border border-emerald-200" />
@@ -922,9 +974,14 @@ function ScanToInvoiceDialog({
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <CheckCheck className="size-4 text-emerald-600 shrink-0" />
                     <span className="font-semibold text-sm text-emerald-700 dark:text-emerald-400">Extraction complete</span>
+                    {confidence && (
+                      <Badge variant="secondary" className="text-[9px] gap-0.5 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border-0">
+                        <Sparkles className="size-2.5" /> AI confidence: {confidence.customer === "high" && confidence.lineItems !== "low" ? "High" : confidence.lineItems === "low" ? "Review carefully" : "Medium"}
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-muted-foreground truncate mt-0.5">{file?.name}</p>
                 </div>
@@ -934,95 +991,175 @@ function ScanToInvoiceDialog({
               </div>
 
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Pencil className="size-3.5" />
-                <span>Review and edit the extracted data below before creating the invoice</span>
+                <Pencil className="size-3.5 shrink-0" />
+                <span>AI-extracted fields are highlighted — verify and edit before creating the invoice</span>
               </div>
 
-              {/* Customer */}
-              <div>
-                <Label className="text-xs font-semibold">Customer *</Label>
-                <Select value={customerId} onValueChange={setCustomerId}>
-                  <SelectTrigger className="mt-1 text-xs"><SelectValue placeholder="Select customer…" /></SelectTrigger>
-                  <SelectContent>
-                    {customers.map(c => <SelectItem key={c.id} value={String(c.id)} className="text-xs">{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
+              {/* Split layout: left form / right document preview */}
+              <div className="grid sm:grid-cols-5 gap-4">
+                {/* ── Left: extracted fields form ── */}
+                <div className="sm:col-span-3 space-y-3.5">
 
-              {/* Line items */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <Label className="text-xs font-semibold">Line Items</Label>
-                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addLine}>
-                    <Plus className="size-3" /> Add Line
-                  </Button>
-                </div>
-                <div className="rounded-lg border overflow-hidden">
-                  <table className="w-full text-xs">
-                    <thead className="bg-muted/40 border-b">
-                      <tr>
-                        <th className="text-left px-3 py-2 font-medium text-muted-foreground">Service</th>
-                        <th className="text-center px-2 py-2 font-medium text-muted-foreground w-14">Qty</th>
-                        <th className="text-right px-2 py-2 font-medium text-muted-foreground w-24">Unit $</th>
-                        <th className="text-right px-2 py-2 font-medium text-muted-foreground w-20">Total</th>
-                        <th className="w-8" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lineItems.map(item => (
-                        <tr key={item.id} className="border-b border-border/40 last:border-0">
-                          <td className="py-1.5 px-2">
-                            <Select value={item.service} onValueChange={v => changeLine(item.id, "service", v)}>
-                              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                              <SelectContent>
-                                {SERVICE_TYPES.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                          </td>
-                          <td className="py-1.5 px-2 w-14">
-                            <Input className="h-8 text-xs text-center" type="number" min={1} value={item.qty}
-                              onChange={e => changeLine(item.id, "qty", Math.max(1, Number(e.target.value)))} />
-                          </td>
-                          <td className="py-1.5 px-2 w-24">
-                            <Input className="h-8 text-xs text-right" type="number" min={0} value={item.unitPrice}
-                              onChange={e => changeLine(item.id, "unitPrice", Number(e.target.value))} />
-                          </td>
-                          <td className="py-1.5 px-2 text-right font-semibold w-20">{fmt(lineTotal(item))}</td>
-                          <td className="py-1.5 px-2 w-8 text-center">
-                            <button onClick={() => removeLine(item.id)} className="text-muted-foreground hover:text-destructive">
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="mt-2.5 text-xs text-right space-y-0.5 border-t pt-2.5">
-                  <div className="text-muted-foreground">
-                    Subtotal: <span className="font-medium text-foreground ml-1">{fmt(sub)}</span>
+                  {/* Header fields: Customer, Date, PO, Due Date */}
+                  <div className="p-3 rounded-lg border bg-muted/20 space-y-3">
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Document Header — AI Extracted</div>
+
+                    {/* Customer */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <Label className="text-xs font-semibold">Customer *</Label>
+                        <ConfidenceBadge level={confidence?.customer ?? "medium"} />
+                      </div>
+                      <Select value={customerId} onValueChange={setCustomerId}>
+                        <SelectTrigger className="text-xs h-8"><SelectValue placeholder="Select customer…" /></SelectTrigger>
+                        <SelectContent>
+                          {customers.map(c => <SelectItem key={c.id} value={String(c.id)} className="text-xs">{c.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {/* Invoice Date */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <Label className="text-xs font-semibold">Invoice Date</Label>
+                          <ConfidenceBadge level={confidence?.invoiceDate ?? "high"} />
+                        </div>
+                        <Input
+                          type="date" value={invoiceDate} className="h-8 text-xs"
+                          onChange={e => setInvoiceDate(e.target.value)}
+                        />
+                      </div>
+
+                      {/* Due Date */}
+                      <div>
+                        <Label className="text-xs font-semibold block mb-1">Due Date</Label>
+                        <Input
+                          type="date" value={dueDate} className="h-8 text-xs"
+                          onChange={e => setDueDate(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    {/* PO Number */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <Label className="text-xs font-semibold">PO Number <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                        <ConfidenceBadge level={confidence?.poNumber ?? "low"} />
+                      </div>
+                      <Input
+                        value={poNumber} placeholder="e.g. PO-12345"
+                        className="h-8 text-xs"
+                        onChange={e => setPoNumber(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div className="flex items-center justify-end gap-2">
-                    <span className="text-muted-foreground">Tax %:</span>
-                    <Input
-                      type="number" min={0} max={20} value={taxPct}
-                      onChange={e => setTaxPct(Number(e.target.value))}
-                      className="h-6 w-16 text-xs text-right px-1.5"
-                    />
-                  </div>
-                  {taxPct > 0 && <div className="text-muted-foreground">Tax ({taxPct}%): <span className="font-medium text-foreground ml-1">{fmt(tax)}</span></div>}
-                  <div className="text-base font-extrabold text-primary">Total: {fmt(total)}</div>
-                </div>
-              </div>
 
-              {/* Notes */}
-              <div>
-                <Label className="text-xs font-semibold">Notes</Label>
-                <Textarea
-                  rows={2} value={notes} className="mt-1 text-xs resize-none"
-                  onChange={e => setNotes(e.target.value)}
-                  placeholder="Additional notes or payment instructions…"
-                />
+                  {/* Line items */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <Label className="text-xs font-semibold">Line Items</Label>
+                        <ConfidenceBadge level={confidence?.lineItems ?? "medium"} />
+                      </div>
+                      <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addLine}>
+                        <Plus className="size-3" /> Add Line
+                      </Button>
+                    </div>
+                    <div className="rounded-lg border overflow-hidden">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted/40 border-b">
+                          <tr>
+                            <th className="text-left px-3 py-2 font-medium text-muted-foreground">Service</th>
+                            <th className="text-center px-2 py-2 font-medium text-muted-foreground w-12">Qty</th>
+                            <th className="text-right px-2 py-2 font-medium text-muted-foreground w-20">Unit $</th>
+                            <th className="text-right px-2 py-2 font-medium text-muted-foreground w-16">Total</th>
+                            <th className="w-7" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {lineItems.map(item => (
+                            <tr key={item.id} className="border-b border-border/40 last:border-0 bg-primary/[0.02]">
+                              <td className="py-1.5 px-2">
+                                <Select value={item.service} onValueChange={v => changeLine(item.id, "service", v)}>
+                                  <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                                  <SelectContent>
+                                    {SERVICE_TYPES.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}
+                                  </SelectContent>
+                                </Select>
+                              </td>
+                              <td className="py-1.5 px-2 w-12">
+                                <Input className="h-7 text-xs text-center px-1" type="number" min={1} value={item.qty}
+                                  onChange={e => changeLine(item.id, "qty", Math.max(1, Number(e.target.value)))} />
+                              </td>
+                              <td className="py-1.5 px-2 w-20">
+                                <Input className="h-7 text-xs text-right px-1" type="number" min={0} value={item.unitPrice}
+                                  onChange={e => changeLine(item.id, "unitPrice", Number(e.target.value))} />
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-semibold w-16">{fmt(lineTotal(item))}</td>
+                              <td className="py-1.5 px-2 w-7 text-center">
+                                <button onClick={() => removeLine(item.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="mt-2 text-xs text-right space-y-0.5 border-t pt-2">
+                      <div className="text-muted-foreground">Subtotal: <span className="font-medium text-foreground ml-1">{fmt(sub)}</span></div>
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="text-muted-foreground">Tax %:</span>
+                        <Input type="number" min={0} max={20} value={taxPct}
+                          onChange={e => setTaxPct(Number(e.target.value))}
+                          className="h-6 w-14 text-xs text-right px-1.5" />
+                      </div>
+                      {taxPct > 0 && <div className="text-muted-foreground">Tax ({taxPct}%): <span className="font-medium text-foreground ml-1">{fmt(tax)}</span></div>}
+                      <div className="text-base font-extrabold text-primary">Total: {fmt(total)}</div>
+                    </div>
+                  </div>
+
+                  {/* Notes */}
+                  <div>
+                    <Label className="text-xs font-semibold">Notes</Label>
+                    <Textarea rows={2} value={notes} className="mt-1 text-xs resize-none"
+                      onChange={e => setNotes(e.target.value)}
+                      placeholder="Additional notes or payment instructions…" />
+                  </div>
+                </div>
+
+                {/* ── Right: document preview panel ── */}
+                <div className="sm:col-span-2 hidden sm:flex flex-col gap-2">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Source Document</div>
+                  <div className="flex-1 rounded-xl border bg-muted/20 overflow-hidden flex flex-col items-center justify-center min-h-[200px] relative">
+                    {previewUrl ? (
+                      <img src={previewUrl} alt="Source document" className="w-full h-full object-contain max-h-[340px]" />
+                    ) : (
+                      <div className="flex flex-col items-center gap-3 p-6 text-center">
+                        {isPdf
+                          ? <FileText className="size-14 text-red-400" />
+                          : <FileImage className="size-14 text-muted-foreground/40" />}
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground">{file?.name}</p>
+                          <p className="text-[10px] text-muted-foreground/60 mt-1">{isPdf ? "PDF — preview not available" : "No preview"}</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {/* Confidence legend */}
+                  <div className="rounded-lg border p-2.5 bg-muted/10 space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1">AI Confidence Legend</div>
+                    {([["high", "emerald", "Field extracted with high certainty"],
+                       ["medium", "amber", "Verify before saving"],
+                       ["low", "red", "May need manual correction"]] as const).map(([lvl, color, desc]) => (
+                      <div key={lvl} className="flex items-center gap-2">
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-${color}-100 dark:bg-${color}-900/30 text-${color}-700 dark:text-${color}-400`}>{lvl}</span>
+                        <span className="text-[10px] text-muted-foreground">{desc}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           )}
