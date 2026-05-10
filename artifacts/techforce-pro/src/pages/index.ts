@@ -35,3 +35,4 @@ export { CustomerJobsPage } from "./CustomerJobsPage";
 export { CustomerNonCompliancePage } from "./CustomerNonCompliancePage";
 export { CustomerInvoicesPage } from "./CustomerInvoicesPage";
 export { AppointmentCalendarPage } from "./AppointmentCalendarPage";
+export { AnalyticsPage } from "./AnalyticsPage";

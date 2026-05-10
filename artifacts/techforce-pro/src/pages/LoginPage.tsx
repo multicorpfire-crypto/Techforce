@@ -56,7 +56,7 @@ const ROLE_OPTIONS: RoleOption[] = [
 ];
 
 const HERO_IMAGE =
-  "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1400&q=80";
+  "https://images.unsplash.com/photo-1582714032534-6a3dfb5e4e66?auto=format&fit=crop&w=1400&q=80";
 
 export function LoginPage() {
   const { login } = useAuth();
