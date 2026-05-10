@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import {
   TrendingUp, TrendingDown, DollarSign, Fuel, Wrench,
-  Info, Settings, Clock, ToggleLeft, ToggleRight, Edit3, Check, X,
+  Info, Settings, Clock, ToggleLeft, ToggleRight, Edit3, Check, X, Download, AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -796,6 +796,28 @@ export function ProfitabilityPage() {
     "Net Profit": Math.round(r.netProfit),
   }));
 
+  function downloadPnlCsv() {
+    const rows = [["Name","Role","Salary","Bill Rate","Utilization","Revenue","Salary Cost","Burden Cost","Fuel Cost","Tools Cost","Total Cost","Net Profit","ROI%"]];
+    pnlRows.forEach(r => rows.push([
+      r.tech.name, r.tech.role, r.tech.salary.toFixed(0),
+      (techRates[r.tech.id] ?? r.tech.billRate).toFixed(2),
+      r.tech.utilization.toString(),
+      Math.round(r.revenue).toString(), Math.round(r.salaryCost).toString(),
+      Math.round(r.burdenCost).toString(), Math.round(r.fuelCost).toString(),
+      Math.round(r.toolsCost).toString(), Math.round(r.totalCost).toString(),
+      Math.round(r.netProfit).toString(), Math.round(r.roi).toString(),
+    ]));
+    const csv = rows.map(r => r.join(",")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `pl-${period}.csv` });
+    a.click();
+  }
+
+  const insights = [
+    ...pnlRows.filter(r => r.netProfit < 0).map(r => ({ type: "error" as const, msg: `${r.tech.name.split(" ")[0]} is unprofitable — ${fmt(r.netProfit)} ${period}` })),
+    ...pnlRows.filter(r => r.tech.utilization < 75 && r.tech.utilization > 0).map(r => ({ type: "warn" as const, msg: `${r.tech.name.split(" ")[0]} utilization ${r.tech.utilization}% — below 75% target` })),
+    ...pnlRows.filter(r => r.roi > 50).map(r => ({ type: "good" as const, msg: `${r.tech.name.split(" ")[0]} ROI ${Math.round(r.roi)}% — strong performer` })),
+  ].slice(0, 4);
+
   return (
     <div className="space-y-6 max-w-7xl">
       {/* Header */}
@@ -817,6 +839,9 @@ export function ProfitabilityPage() {
             {hourly ? <ToggleRight className="size-4 text-primary"/> : <ToggleLeft className="size-4 text-muted-foreground"/>}
             <span className="font-medium">{hourly ? "Hourly" : "Daily"}</span>
           </button>
+          <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={downloadPnlCsv}>
+            <Download className="size-3.5"/> Export CSV
+          </Button>
           <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setSettingsOpen(true)}>
             <Settings className="size-3.5"/> Burden Settings
           </Button>
@@ -829,6 +854,22 @@ export function ProfitabilityPage() {
           </Tabs>
         </div>
       </div>
+
+      {/* Insights Panel */}
+      {insights.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {insights.map((ins, i) => (
+            <div key={i} className={`rounded-xl border p-3 flex items-start gap-2.5 ${
+              ins.type === "error" ? "border-red-200 bg-red-50/50 dark:border-red-800 dark:bg-red-950/10" :
+              ins.type === "warn" ? "border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/10" :
+              "border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/10"
+            }`}>
+              <AlertTriangle className={`size-4 shrink-0 mt-0.5 ${ins.type === "error" ? "text-red-500" : ins.type === "warn" ? "text-amber-500" : "text-emerald-500"}`} />
+              <span className="text-xs font-medium">{ins.msg}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Formula info */}
       <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3.5 flex gap-3">

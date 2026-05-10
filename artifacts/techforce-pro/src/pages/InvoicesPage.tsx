@@ -1137,6 +1137,48 @@ export function InvoicesPage() {
     setDetailOpen(true);
   }
 
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  function toggleSelect(id: number) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.size === byTab.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(byTab.map(i => i.id)));
+    }
+  }
+
+  function getAgeDays(dateStr: string): number {
+    return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000);
+  }
+
+  function downloadCsv() {
+    const rows = [["Invoice #", "Customer", "Status", "Amount", "Date", "Age (days)"]];
+    byTab.forEach(inv => rows.push([inv.invoiceNumber, inv.customerName, inv.status, inv.totalAmount.toFixed(2), fmtDate(inv.generatedAt), getAgeDays(inv.generatedAt).toString()]));
+    const csv = rows.map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "invoices.csv" });
+    a.click();
+  }
+
+  async function bulkMarkSent() {
+    const drafts = byTab.filter(i => selectedIds.has(i.id) && i.status === "draft");
+    await Promise.all(drafts.map(i => handleMarkSent(i.id)));
+    setSelectedIds(new Set());
+  }
+
+  async function bulkMarkOverdue() {
+    const sent = byTab.filter(i => selectedIds.has(i.id) && i.status === "sent");
+    await Promise.all(sent.map(i => handleMarkOverdue(i.id)));
+    setSelectedIds(new Set());
+  }
+
   const statusOrder = ["overdue", "sent", "draft", "paid"];
   const sortedInvoices = [...invoices].sort((a, b) => {
     const ao = statusOrder.indexOf(a.status);
@@ -1174,7 +1216,11 @@ export function InvoicesPage() {
             {invoices.length} invoices · {fmt(totalPaid)} collected · {fmt(totalOutstanding)} outstanding
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={downloadCsv}>
+            <Download className="size-3.5" />
+            <span className="hidden sm:inline">Export CSV</span>
+          </Button>
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setScanOpen(true)}>
             <ScanLine className="size-3.5" />
             <span className="hidden sm:inline">Scan to Invoice</span>
@@ -1211,7 +1257,7 @@ export function InvoicesPage() {
 
       {/* Tabs + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <Tabs value={tab} onValueChange={setTab} className="w-full sm:w-auto">
+        <Tabs value={tab} onValueChange={v => { setTab(v); setSelectedIds(new Set()); }} className="w-full sm:w-auto">
           <TabsList>
             <TabsTrigger value="all" className="text-xs">All ({tabCounts.all})</TabsTrigger>
             <TabsTrigger value="overdue" className="text-xs text-red-600">Overdue ({tabCounts.overdue})</TabsTrigger>
@@ -1226,27 +1272,63 @@ export function InvoicesPage() {
         </div>
       </div>
 
+      {/* Bulk Action Bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 p-3 rounded-xl bg-primary/5 border border-primary/20">
+          <span className="text-xs font-semibold text-primary">{selectedIds.size} selected</span>
+          <div className="flex gap-2 flex-wrap">
+            {byTab.some(i => selectedIds.has(i.id) && i.status === "draft") && (
+              <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={bulkMarkSent}>
+                <Send className="size-3" /> Send All Drafts
+              </Button>
+            )}
+            {byTab.some(i => selectedIds.has(i.id) && i.status === "sent") && (
+              <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-red-600 border-red-200" onClick={bulkMarkOverdue}>
+                <AlertTriangle className="size-3" /> Mark Overdue
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSelectedIds(new Set())}>
+              Clear
+            </Button>
+          </div>
+          <div className="ml-auto">
+            <button className="text-xs text-muted-foreground hover:text-foreground" onClick={toggleSelectAll}>
+              {selectedIds.size === byTab.length ? "Deselect all" : "Select all"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Invoice list */}
       <div className="space-y-2">
         {loading && <p className="text-sm text-muted-foreground">Loading invoices…</p>}
         {byTab.map(inv => {
           const cfg = STATUS_CONFIG[inv.status] ?? STATUS_CONFIG.draft;
           const Icon = cfg.icon;
+          const ageDays = getAgeDays(inv.generatedAt);
+          const isSelected = selectedIds.has(inv.id);
           return (
             <div
               key={inv.id}
-              className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border bg-card hover:shadow-sm transition-shadow cursor-pointer"
+              className={`flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border bg-card hover:shadow-sm transition-shadow cursor-pointer ${isSelected ? "border-primary/40 bg-primary/5" : ""}`}
               onClick={() => openDetail(inv)}
             >
               <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div className="size-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                  <FileText className="size-5 text-muted-foreground" />
+                <div onClick={e => { e.stopPropagation(); toggleSelect(inv.id); }}
+                  className={`size-5 rounded border-2 flex items-center justify-center shrink-0 cursor-pointer transition-colors ${isSelected ? "border-primary bg-primary" : "border-muted-foreground/30 hover:border-primary/50"}`}>
+                  {isSelected && <CheckCheck className="size-3 text-white" />}
+                </div>
+                <div className="size-9 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                  <FileText className="size-4 text-muted-foreground" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-sm">{inv.invoiceNumber}</span>
                     <Badge variant="secondary" className={`text-[10px] gap-0.5 ${cfg.color}`}>
                       <Icon className="size-2.5" />{cfg.label}
+                    </Badge>
+                    <Badge variant="outline" className={`text-[9px] ${ageDays > 60 ? "border-red-300 text-red-600" : ageDays > 30 ? "border-amber-300 text-amber-600" : "text-muted-foreground"}`}>
+                      {ageDays}d ago
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">{inv.customerName}</p>

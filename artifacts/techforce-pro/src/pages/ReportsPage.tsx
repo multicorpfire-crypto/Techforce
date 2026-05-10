@@ -12,6 +12,11 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { useState } from "react";
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  LineChart, Line, Legend,
+} from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,12 +101,41 @@ const rescheduleData = [
 // ─── Component ──────────────────────────────────────────────────────────
 
 export function ReportsPage() {
-  const ytdRevenue = monthlyRevenue.reduce((s, m) => s + m.revenue, 0);
-  const ytdCost = monthlyRevenue.reduce((s, m) => s + m.cost, 0);
+  const [activePeriod, setActivePeriod] = useState<"YTD" | "Q1" | "Q2" | "Q3">("YTD");
+
+  const periodMonths: Record<string, string[]> = {
+    YTD: ["Jan","Feb","Mar","Apr","May","Jun"],
+    Q1: ["Jan","Feb","Mar"],
+    Q2: ["Apr","May","Jun"],
+    Q3: ["Jul","Aug","Sep"],
+  };
+
+  const filteredRevenue = activePeriod === "YTD"
+    ? monthlyRevenue
+    : monthlyRevenue.filter(m => periodMonths[activePeriod]?.includes(m.month));
+
+  function downloadRevenueCsv() {
+    const rows = [["Month","Revenue","Cost","Profit","Shop Days"]];
+    filteredRevenue.forEach(m => rows.push([m.month, m.revenue.toString(), m.cost.toString(), m.profit.toString(), m.shopDays.toString()]));
+    const csv = rows.map(r => r.join(",")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "revenue-report.csv" });
+    a.click();
+  }
+
+  function downloadAgingCsv() {
+    const rows = [["Invoice","Client","Amount","Issued","Due","Age (days)","Bucket"]];
+    [...invoiceAging].sort((a,b) => b.age - a.age).forEach(inv => rows.push([inv.id, inv.client, inv.amount.toString(), inv.issued, inv.due, inv.age.toString(), inv.bucket]));
+    const csv = rows.map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "invoice-aging.csv" });
+    a.click();
+  }
+
+  const ytdRevenue = filteredRevenue.reduce((s, m) => s + m.revenue, 0);
+  const ytdCost = filteredRevenue.reduce((s, m) => s + m.cost, 0);
   const ytdProfit = ytdRevenue - ytdCost;
-  const ytdShopDays = monthlyRevenue.reduce((s, m) => s + m.shopDays, 0);
-  const maxMonthlyRevenue = Math.max(...monthlyRevenue.map(m => m.revenue));
-  const avgProfit = ytdProfit / monthlyRevenue.length;
+  const ytdShopDays = filteredRevenue.reduce((s, m) => s + m.shopDays, 0);
+  const maxMonthlyRevenue = Math.max(...filteredRevenue.map(m => m.revenue), 1);
+  const avgProfit = filteredRevenue.length > 0 ? ytdProfit / filteredRevenue.length : 0;
 
   const totalOutstanding = invoiceAging.reduce((s, i) => s + i.amount, 0);
 
@@ -118,12 +152,17 @@ export function ReportsPage() {
             YTD performance through June 2026
           </p>
         </div>
-        <div className="flex gap-2 self-start sm:self-auto">
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <Download className="size-3.5" /> Export PDF
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <FileSpreadsheet className="size-3.5" /> Export Excel
+        <div className="flex gap-2 self-start sm:self-auto flex-wrap">
+          <div className="flex gap-1 p-0.5 bg-muted rounded-lg">
+            {(["YTD","Q1","Q2","Q3"] as const).map(p => (
+              <button key={p} onClick={() => setActivePeriod(p)}
+                className={`px-3 py-1 text-xs rounded-md font-medium transition-all ${activePeriod === p ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+                {p}
+              </button>
+            ))}
+          </div>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={downloadRevenueCsv}>
+            <FileSpreadsheet className="size-3.5" /> Export CSV
           </Button>
           <Button variant="outline" size="sm" className="gap-1.5">
             <Mail className="size-3.5" /> Schedule
@@ -197,33 +236,26 @@ export function ReportsPage() {
               <CardDescription>Revenue (green) vs Cost (gray) — profit is the difference</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                {monthlyRevenue.map(m => {
-                  const revPct = (m.revenue / maxMonthlyRevenue) * 100;
-                  const costPct = (m.cost / maxMonthlyRevenue) * 100;
-                  return (
-                    <div key={m.month}>
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="font-medium w-8">{m.month}</span>
-                        <div className="flex gap-3">
-                          <span className="text-emerald-600 font-bold">${(m.revenue / 1000).toFixed(1)}K</span>
-                          <span className="text-muted-foreground">Cost: ${(m.cost / 1000).toFixed(1)}K</span>
-                          <span className="font-bold">${(m.profit / 1000).toFixed(1)}K</span>
-                          <span className={`${m.shopDays <= 35 ? "text-emerald-600" : "text-red-600"} font-medium`}>{m.shopDays} shop days</span>
-                        </div>
-                      </div>
-                      <div className="relative h-5 bg-muted/50 rounded-full overflow-hidden">
-                        <div className="absolute inset-y-0 left-0 bg-emerald-500/30 rounded-full" style={{ width: `${revPct}%` }} />
-                        <div className="absolute inset-y-0 left-0 bg-emerald-600 rounded-full" style={{ width: `${costPct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="flex gap-6 mt-4 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1.5"><span className="size-3 rounded bg-emerald-600" /> Cost</span>
-                <span className="flex items-center gap-1.5"><span className="size-3 rounded bg-emerald-500/30" /> Revenue</span>
-                <span>Profit = Revenue − Cost</span>
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={filteredRevenue} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.1)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                  <YAxis tickFormatter={v => `$${(v/1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(v: number, name: string) => [`$${v.toLocaleString()}`, name]} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="revenue" name="Revenue" fill="#22c55e" radius={[4,4,0,0]} />
+                  <Bar dataKey="cost" name="Cost" fill="#f59e0b" radius={[4,4,0,0]} />
+                  <Bar dataKey="profit" name="Profit" fill="#3b82f6" radius={[4,4,0,0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <div className="grid grid-cols-3 gap-3 mt-3">
+                {filteredRevenue.map(m => (
+                  <div key={m.month} className="text-[10px] text-center">
+                    <div className="font-medium text-muted-foreground">{m.month}</div>
+                    <div className="font-bold text-emerald-600">${(m.profit/1000).toFixed(1)}K profit</div>
+                    <div className={`${m.shopDays <= 35 ? "text-muted-foreground" : "text-red-500 font-medium"}`}>{m.shopDays} shop days</div>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
@@ -491,8 +523,8 @@ export function ReportsPage() {
                   </CardTitle>
                   <CardDescription>Sorted by age (oldest first)</CardDescription>
                 </div>
-                <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                  <Download className="size-3.5" /> Export
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={downloadAgingCsv}>
+                  <Download className="size-3.5" /> Export CSV
                 </Button>
               </div>
             </CardHeader>

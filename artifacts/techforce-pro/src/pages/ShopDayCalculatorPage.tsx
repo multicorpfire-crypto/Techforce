@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   DollarSign,
+  Download,
   Lightbulb,
   Minus,
   Plus,
@@ -14,6 +15,9 @@ import {
   Users,
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -179,6 +183,28 @@ export function ShopDayCalculatorPage() {
   const profitDelta = totals.profit - baseline.profit;
   const shopDelta = totals.shopDays - baseline.shopDays;
 
+  const annualProfit = totals.profit * 12;
+  const annualRevenue = totals.revenue * 12;
+
+  const chartData = techs
+    .filter(t => !t.isShopGuy)
+    .map(t => {
+      const c = calcTechProfit(t);
+      return { name: t.name.split(" ")[0], Profit: Math.round(c.profit), Revenue: Math.round(c.monthlyRevenue), Cost: Math.round(c.totalCost) };
+    });
+
+  function downloadCsv() {
+    const rows = [["Name", "Salary", "Daily Rate", "Shop Days", "Billable Days", "Revenue", "Cost", "Profit", "Utilization %"]];
+    techs.forEach(t => {
+      const c = calcTechProfit(t);
+      rows.push([t.name, t.salary.toString(), t.dailyRate.toString(), t.shopDays.toString(), c.billableDays.toString(),
+        Math.round(c.monthlyRevenue).toString(), Math.round(c.totalCost).toString(), Math.round(c.profit).toString(), c.utilization.toString()]);
+    });
+    const csv = rows.map(r => r.join(",")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "shop-calculator.csv" });
+    a.click();
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -192,9 +218,12 @@ export function ShopDayCalculatorPage() {
             Simulate scenarios to optimize profitability
           </p>
         </div>
-        <div className="flex gap-2 self-start sm:self-auto">
+        <div className="flex gap-2 self-start sm:self-auto flex-wrap">
           <Button variant="outline" size="sm" onClick={reset} className="gap-1.5 text-xs">
             <RotateCcw className="size-3" /> Reset
+          </Button>
+          <Button variant="outline" size="sm" onClick={downloadCsv} className="gap-1.5 text-xs">
+            <Download className="size-3" /> Export CSV
           </Button>
           <Button size="sm" onClick={addTech} className="gap-1.5 text-xs">
             <UserPlus className="size-3" /> Add Tech
@@ -254,6 +283,35 @@ export function ShopDayCalculatorPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Annual Projection ─────────────────────────────────────── */}
+      <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/30 dark:bg-blue-950/10">
+        <CardContent className="p-4">
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Annual Revenue</div>
+              <div className="text-xl font-extrabold text-blue-600">${Math.round(annualRevenue).toLocaleString()}</div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Annual Profit</div>
+              <div className={`text-xl font-extrabold ${annualProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>${Math.round(annualProfit).toLocaleString()}</div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Annual Cost</div>
+              <div className="text-xl font-extrabold text-muted-foreground">${Math.round(totals.cost * 12).toLocaleString()}</div>
+            </div>
+            {profitDelta !== 0 && (
+              <div>
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Annual Δ vs Baseline</div>
+                <div className={`text-xl font-extrabold ${profitDelta > 0 ? "text-emerald-600" : "text-red-600"}`}>
+                  {profitDelta > 0 ? "+" : ""}${Math.round(profitDelta * 12).toLocaleString()}
+                </div>
+              </div>
+            )}
+            <div className="ml-auto text-xs text-muted-foreground">Annualized — multiply monthly by 12</div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* ── Scenario Presets ───────────────────────────────────────── */}
       <Card>
@@ -462,6 +520,30 @@ export function ShopDayCalculatorPage() {
             <p>• Adding 1 shop day removes 1 billable day → reduces revenue by the daily rate → directly lowers profit.</p>
             <p>• Cost (salary + 30% overhead) stays fixed regardless of shop days — that's why shop days hit margins hard.</p>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Profit Bar Chart ───────────────────────────────────────── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <TrendingUp className="size-4 text-emerald-600" />
+            Per-Technician Monthly Profit Comparison
+          </CardTitle>
+          <CardDescription>Revenue (green) vs Cost (amber) — profit bar (blue)</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.1)" />
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis tickFormatter={v => `$${(v/1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
+              <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+              <Bar dataKey="Revenue" fill="#22c55e" radius={[4,4,0,0]} />
+              <Bar dataKey="Cost" fill="#f59e0b" radius={[4,4,0,0]} />
+              <Bar dataKey="Profit" fill="#3b82f6" radius={[4,4,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
 

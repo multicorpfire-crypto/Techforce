@@ -1,10 +1,13 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   DollarSign,
+  Download,
   Edit,
   FileText,
   History,
   Package,
+  Percent,
   Plus,
   Search,
   Shield,
@@ -131,15 +134,62 @@ export function PricingPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<typeof clientRates[0] | null>(null);
   // Per-customer product pricing state
-  const [customerPrices, _setCustomerPrices] = useState(initialCustomerPrices);
+  const [customerPrices, setCustomerPrices] = useState(initialCustomerPrices);
   const [priceSearch, setPriceSearch] = useState("");
   const [priceCustomerFilter, setPriceCustomerFilter] = useState("all");
   const [priceServiceFilter, setPriceServiceFilter] = useState("all");
   const [addPriceOpen, setAddPriceOpen] = useState(false);
   const [editPriceOpen, setEditPriceOpen] = useState(false);
   const [editingPrice, setEditingPrice] = useState<CustomerProductPrice | null>(null);
+  const [inlineEditId, setInlineEditId] = useState<string | null>(null);
+  const [inlineEditVal, setInlineEditVal] = useState("");
+  const [bulkUpdateOpen, setBulkUpdateOpen] = useState(false);
+  const [bulkPct, setBulkPct] = useState("5");
+  const [clientRatesState, setClientRatesState] = useState(clientRates);
 
-  const filteredRates = clientRates.filter(r =>
+  function commitInlineEdit(id: string) {
+    const newPrice = parseFloat(inlineEditVal);
+    if (!isNaN(newPrice) && newPrice > 0) {
+      setCustomerPrices(prev => prev.map(p => p.id === id ? { ...p, price: newPrice, lastUpdated: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) } : p));
+    }
+    setInlineEditId(null);
+  }
+
+  function applyBulkUpdate() {
+    const pct = parseFloat(bulkPct);
+    if (isNaN(pct)) return;
+    const multiplier = 1 + pct / 100;
+    const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    setCustomerPrices(prev => prev.map(p => {
+      const matches = (priceCustomerFilter === "all" || p.customerId === priceCustomerFilter) &&
+        (priceServiceFilter === "all" || p.service === priceServiceFilter);
+      return matches ? { ...p, price: Math.round(p.price * multiplier * 100) / 100, lastUpdated: today } : p;
+    }));
+    setClientRatesState(prev => prev.map(r => ({
+      ...r,
+      suppression: r.suppression ? Math.round(r.suppression * multiplier) : null,
+      extinguisher: r.extinguisher ? Math.round(r.extinguisher * multiplier) : null,
+      sprinkler: r.sprinkler ? Math.round(r.sprinkler * multiplier) : null,
+      exitLights: r.exitLights ? Math.round(r.exitLights * multiplier) : null,
+    })) as typeof clientRates);
+    setBulkUpdateOpen(false);
+  }
+
+  function downloadPricingCsv() {
+    const rows = [["Customer", "Service", "Product", "Price", "Last Updated"]];
+    filteredPrices.forEach(p => rows.push([p.customerName, p.service, p.product, p.price.toFixed(2), p.lastUpdated]));
+    const csv = rows.map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "pricing.csv" });
+    a.click();
+  }
+
+  function getDaysUntilRenewal(renewal: string): number {
+    const d = new Date(renewal + " 1");
+    d.setMonth(d.getMonth() + 1, 0);
+    return Math.ceil((d.getTime() - Date.now()) / 86400000);
+  }
+
+  const filteredRates = clientRatesState.filter(r =>
     r.client.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -177,9 +227,17 @@ export function PricingPage() {
             Per-client rate tables, product/service pricing & contract management
           </p>
         </div>
-        <Button size="sm" className="gap-1.5 self-start sm:self-auto" onClick={() => setAddOpen(true)}>
-          <Plus className="size-3.5" /> Add Rate Table
-        </Button>
+        <div className="flex gap-2 self-start sm:self-auto">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={downloadPricingCsv}>
+            <Download className="size-3.5" /> Export CSV
+          </Button>
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setBulkUpdateOpen(true)}>
+            <Percent className="size-3.5" /> Bulk Price Update
+          </Button>
+          <Button size="sm" className="gap-1.5" onClick={() => setAddOpen(true)}>
+            <Plus className="size-3.5" /> Add Rate Table
+          </Button>
+        </div>
       </div>
 
       <Tabs defaultValue="product-pricing" className="space-y-4">
@@ -272,7 +330,29 @@ export function PricingPage() {
                         </Badge>
                       </td>
                       <td className="py-3 px-2 text-right">
-                        <span className="text-base font-extrabold text-emerald-600">${p.price.toFixed(2)}</span>
+                        {inlineEditId === p.id ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <span className="text-xs text-muted-foreground">$</span>
+                            <input
+                              autoFocus
+                              type="number"
+                              step="0.01"
+                              value={inlineEditVal}
+                              onChange={e => setInlineEditVal(e.target.value)}
+                              onBlur={() => commitInlineEdit(p.id)}
+                              onKeyDown={e => { if (e.key === "Enter") commitInlineEdit(p.id); if (e.key === "Escape") setInlineEditId(null); }}
+                              className="w-20 text-right text-sm font-bold border rounded px-1.5 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                            />
+                          </div>
+                        ) : (
+                          <button
+                            className="text-base font-extrabold text-emerald-600 hover:text-primary hover:underline transition-colors cursor-pointer"
+                            onClick={() => { setInlineEditId(p.id); setInlineEditVal(p.price.toFixed(2)); }}
+                            title="Click to edit price"
+                          >
+                            ${p.price.toFixed(2)}
+                          </button>
+                        )}
                       </td>
                       <td className="py-3 px-2 text-center text-xs text-muted-foreground">{p.lastUpdated}</td>
                       <td className="py-3 px-2 text-center">
@@ -377,9 +457,22 @@ export function PricingPage() {
                           </Badge>
                         </td>
                         <td className="py-3 px-2 text-center">
-                          <span className={`text-xs ${isExpiringSoon ? "text-red-600 font-bold" : "text-muted-foreground"}`}>
-                            {rate.renewal}{isExpiringSoon && " ⚠"}
-                          </span>
+                          {(() => {
+                            const days = getDaysUntilRenewal(rate.renewal);
+                            return (
+                              <div className="flex flex-col items-center gap-0.5">
+                                <span className={`text-xs ${isExpiringSoon ? "text-red-600 font-bold" : "text-muted-foreground"}`}>
+                                  {rate.renewal}
+                                </span>
+                                <Badge
+                                  variant={days < 0 ? "destructive" : days <= 30 ? "destructive" : days <= 90 ? "default" : "secondary"}
+                                  className={`text-[9px] px-1.5 ${days > 90 && days <= 180 ? "bg-amber-500" : ""}`}
+                                >
+                                  {days < 0 ? `${Math.abs(days)}d overdue` : `${days}d left`}
+                                </Badge>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-2 text-center">
                           <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => { setSelectedClient(rate); setEditOpen(true); }}>
@@ -578,6 +671,56 @@ export function PricingPage() {
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
               <Button onClick={() => setEditOpen(false)}>Save Changes</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Price Update Dialog */}
+      <Dialog open={bulkUpdateOpen} onOpenChange={setBulkUpdateOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Percent className="size-5 text-primary" />
+              Bulk Price Update
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="bg-muted/50 rounded-lg p-3 text-xs text-muted-foreground">
+              Apply a percentage increase (or decrease) to all prices matching your current filters.
+              {priceCustomerFilter !== "all" && <span className="block mt-1 text-primary font-medium">Customer filter active — only affecting filtered records.</span>}
+              {priceServiceFilter !== "all" && <span className="block mt-0.5 text-primary font-medium">Service filter active — only affecting filtered records.</span>}
+              {priceCustomerFilter === "all" && priceServiceFilter === "all" && <span className="block mt-1 font-medium text-amber-600">No filter — this will update ALL {customerPrices.length} pricing records and all client rate tables.</span>}
+            </div>
+            <div>
+              <Label className="text-xs font-semibold">Percentage Change</Label>
+              <div className="flex items-center gap-2 mt-1">
+                <Input
+                  type="number"
+                  step="0.5"
+                  value={bulkPct}
+                  onChange={e => setBulkPct(e.target.value)}
+                  className="w-24"
+                  placeholder="5"
+                />
+                <span className="text-sm font-medium">%</span>
+                <span className="text-xs text-muted-foreground ml-1">(use negative to decrease)</span>
+              </div>
+            </div>
+            <div className="rounded-lg border p-3 text-xs space-y-1">
+              <div className="font-semibold mb-1.5">Preview:</div>
+              {[20, 35, 42, 65].map(price => (
+                <div key={price} className="flex justify-between text-muted-foreground">
+                  <span>${price.toFixed(2)}</span>
+                  <span className="text-primary font-medium">→ ${(price * (1 + parseFloat(bulkPct || "0") / 100)).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setBulkUpdateOpen(false)}>Cancel</Button>
+              <Button onClick={applyBulkUpdate} className="gap-1.5">
+                <Percent className="size-3.5" /> Apply {bulkPct}% Update
+              </Button>
             </div>
           </div>
         </DialogContent>
