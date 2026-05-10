@@ -7,6 +7,7 @@ import {
   DollarSign,
   Download,
   Lightbulb,
+  Loader2,
   Minus,
   Plus,
   RotateCcw,
@@ -14,7 +15,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -29,14 +30,15 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { getEmployees, type ApiEmployee } from "@/lib/api";
 
-// ─── Types ──────────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 type TechRow = {
   id: string;
   name: string;
   salary: number;
-  dailyRate: number;      // revenue per billable day — the key linkage
+  dailyRate: number;
   shopDays: number;
   maxShopDays: number;
   isShopGuy: boolean;
@@ -44,19 +46,25 @@ type TechRow = {
 
 const WORK_DAYS = 22;
 
-// ─── Initial data from real employees ───────────────────────────────────
-// dailyRate = monthlyRevenue / (22 - baselineShopDays)
+// ─── Employee → TechRow conversion ───────────────────────────────────────────
 
-const initialTechs: TechRow[] = [
-  { id: "1", name: "Sarah Johnson",    salary: 85000, dailyRate: Math.round(28000 / (22 - 1)),  shopDays: 1,  maxShopDays: 2,  isShopGuy: false },
-  { id: "2", name: "Derek Williams",   salary: 70000, dailyRate: Math.round(19200 / (22 - 2)),  shopDays: 2,  maxShopDays: 3,  isShopGuy: false },
-  { id: "3", name: "Marcus Taylor",    salary: 55000, dailyRate: Math.round(14400 / (22 - 4)),  shopDays: 4,  maxShopDays: 5,  isShopGuy: false },
-  { id: "4", name: "James Rodriguez",  salary: 40000, dailyRate: Math.round(7500 / (22 - 10)),  shopDays: 10, maxShopDays: 12, isShopGuy: false },
-  { id: "5", name: "Kevin Park",       salary: 55000, dailyRate: Math.round(14400 / (22 - 3)),  shopDays: 3,  maxShopDays: 5,  isShopGuy: false },
-  { id: "6", name: "Angela Davis",     salary: 75000, dailyRate: Math.round(25200 / (22 - 1)),  shopDays: 1,  maxShopDays: 2,  isShopGuy: false },
-];
+function empToTechRow(emp: ApiEmployee): TechRow {
+  // Monthly shop-day allowance: treat allowedShopDays as monthly baseline for the simulator
+  // (suppression=2, extinguisher=5, helper=12 give meaningful monthly starting points)
+  const shopDays    = Math.max(0, emp.allowedShopDays);
+  const maxShopDays = Math.max(shopDays, emp.allowedShopDays);
+  return {
+    id:          String(emp.id),
+    name:        emp.name,
+    salary:      emp.salary,
+    dailyRate:   emp.billableRate,
+    shopDays,
+    maxShopDays,
+    isShopGuy:   false,
+  };
+}
 
-// ─── Scenario presets ───────────────────────────────────────────────────
+// ─── Scenarios ────────────────────────────────────────────────────────────────
 
 const scenarios = [
   {
@@ -104,29 +112,43 @@ const scenarios = [
       techs.filter(t => !t.isShopGuy).map(t => ({
         ...t,
         dailyRate: Math.round(t.dailyRate * 0.75),
-        shopDays: Math.min(22, Math.round(t.shopDays * 1.5)),
+        shopDays:  Math.min(22, Math.round(t.shopDays * 1.5)),
       })),
   },
 ];
 
-// ─── Calculation helpers ────────────────────────────────────────────────
+// ─── Calculation helpers ──────────────────────────────────────────────────────
 
 function calcTechProfit(t: TechRow) {
-  const billableDays = WORK_DAYS - t.shopDays;
+  const billableDays   = WORK_DAYS - t.shopDays;
   const monthlyRevenue = t.dailyRate * billableDays;
-  const monthlySalary = t.salary / 12;
-  const overhead = t.salary * 0.30 / 12;
-  const totalCost = monthlySalary + overhead;
-  const utilization = Math.round((billableDays / WORK_DAYS) * 100);
-  const profit = monthlyRevenue - totalCost;
+  const monthlySalary  = t.salary / 12;
+  const overhead       = t.salary * 0.30 / 12;
+  const totalCost      = monthlySalary + overhead;
+  const utilization    = Math.round((billableDays / WORK_DAYS) * 100);
+  const profit         = monthlyRevenue - totalCost;
   return { monthlyRevenue, monthlySalary, overhead, totalCost, billableDays, utilization, profit };
 }
 
-// ─── Component ──────────────────────────────────────────────────────────
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export function ShopDayCalculatorPage() {
-  const [techs, setTechs] = useState<TechRow[]>(initialTechs);
+  const [techs, setTechs]   = useState<TechRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showHowTo, setShowHowTo] = useState(false);
+  const baselineRef = useRef<TechRow[]>([]);
+
+  // Load real employees from API on mount
+  useEffect(() => {
+    getEmployees()
+      .then(emps => {
+        const rows = emps.filter(e => e.isActive).map(empToTechRow);
+        setTechs(rows);
+        baselineRef.current = rows;
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
 
   const updateTech = useCallback((id: string, field: keyof TechRow, value: number) => {
     setTechs(prev => prev.map(t => t.id === id ? { ...t, [field]: value } : t));
@@ -148,41 +170,40 @@ export function ShopDayCalculatorPage() {
     }]);
   }, []);
 
-  const reset = useCallback(() => setTechs(initialTechs), []);
+  const reset = useCallback(() => {
+    setTechs(baselineRef.current);
+  }, []);
 
-  // ─── Totals ─────────────────────────────────────────────────────────
+  // ─── Totals ───────────────────────────────────────────────────────────────
 
   const totals = useMemo(() => {
     let revenue = 0, cost = 0, shopDays = 0, billDays = 0;
     techs.forEach(t => {
       const c = calcTechProfit(t);
-      revenue += c.monthlyRevenue;
-      cost += c.totalCost;
+      revenue  += c.monthlyRevenue;
+      cost     += c.totalCost;
       shopDays += t.shopDays;
       billDays += c.billableDays;
     });
-    const profit = revenue - cost;
-    const margin = revenue > 0 ? Math.round((profit / revenue) * 100) : 0;
+    const profit  = revenue - cost;
+    const margin  = revenue > 0 ? Math.round((profit / revenue) * 100) : 0;
     const avgUtil = techs.length > 0 ? Math.round((billDays / (techs.length * WORK_DAYS)) * 100) : 0;
     return { revenue, cost, profit, margin, shopDays, billDays, avgUtil };
   }, [techs]);
 
-  // ─── Compare to baseline ───────────────────────────────────────────
-
   const baseline = useMemo(() => {
     let revenue = 0, cost = 0, shopDays = 0;
-    initialTechs.forEach(t => {
+    baselineRef.current.forEach(t => {
       const c = calcTechProfit(t);
-      revenue += c.monthlyRevenue;
-      cost += c.totalCost;
+      revenue  += c.monthlyRevenue;
+      cost     += c.totalCost;
       shopDays += t.shopDays;
     });
     return { revenue, cost, profit: revenue - cost, shopDays };
-  }, []);
+  }, [techs]); // recalculate when techs changes so baseline is stable
 
-  const profitDelta = totals.profit - baseline.profit;
-  const shopDelta = totals.shopDays - baseline.shopDays;
-
+  const profitDelta  = totals.profit - baseline.profit;
+  const shopDelta    = totals.shopDays - baseline.shopDays;
   const annualProfit = totals.profit * 12;
   const annualRevenue = totals.revenue * 12;
 
@@ -190,19 +211,40 @@ export function ShopDayCalculatorPage() {
     .filter(t => !t.isShopGuy)
     .map(t => {
       const c = calcTechProfit(t);
-      return { name: t.name.split(" ")[0], Profit: Math.round(c.profit), Revenue: Math.round(c.monthlyRevenue), Cost: Math.round(c.totalCost) };
+      return {
+        name:    t.name.split(" ")[0],
+        Profit:  Math.round(c.profit),
+        Revenue: Math.round(c.monthlyRevenue),
+        Cost:    Math.round(c.totalCost),
+      };
     });
 
   function downloadCsv() {
     const rows = [["Name", "Salary", "Daily Rate", "Shop Days", "Billable Days", "Revenue", "Cost", "Profit", "Utilization %"]];
     techs.forEach(t => {
       const c = calcTechProfit(t);
-      rows.push([t.name, t.salary.toString(), t.dailyRate.toString(), t.shopDays.toString(), c.billableDays.toString(),
-        Math.round(c.monthlyRevenue).toString(), Math.round(c.totalCost).toString(), Math.round(c.profit).toString(), c.utilization.toString()]);
+      rows.push([
+        t.name, t.salary.toString(), t.dailyRate.toString(), t.shopDays.toString(),
+        c.billableDays.toString(), Math.round(c.monthlyRevenue).toString(),
+        Math.round(c.totalCost).toString(), Math.round(c.profit).toString(),
+        c.utilization.toString(),
+      ]);
     });
     const csv = rows.map(r => r.join(",")).join("\n");
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "shop-calculator.csv" });
+    const a = Object.assign(document.createElement("a"), {
+      href:     URL.createObjectURL(new Blob([csv], { type: "text/csv" })),
+      download: "shop-calculator.csv",
+    });
     a.click();
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="size-6 animate-spin text-muted-foreground mr-3" />
+        <span className="text-muted-foreground">Loading employee data…</span>
+      </div>
+    );
   }
 
   return (
@@ -215,7 +257,7 @@ export function ShopDayCalculatorPage() {
             Shop Day Calculator
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Simulate scenarios to optimize profitability
+            Simulate scenarios to optimize profitability — initialized from live employee data
           </p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto flex-wrap">
@@ -231,7 +273,7 @@ export function ShopDayCalculatorPage() {
         </div>
       </div>
 
-      {/* ── KPI Summary ────────────────────────────────────────────── */}
+      {/* ── KPI Summary ─────────────────────────────────────────────────────── */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card className={profitDelta >= 0 ? "border-emerald-200 dark:border-emerald-800" : "border-red-200 dark:border-red-800"}>
           <CardContent className="p-4">
@@ -284,7 +326,7 @@ export function ShopDayCalculatorPage() {
         </Card>
       </div>
 
-      {/* ── Annual Projection ─────────────────────────────────────── */}
+      {/* ── Annual Projection ───────────────────────────────────────────────── */}
       <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/30 dark:bg-blue-950/10">
         <CardContent className="p-4">
           <div className="flex flex-wrap items-center gap-6">
@@ -294,7 +336,9 @@ export function ShopDayCalculatorPage() {
             </div>
             <div>
               <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Annual Profit</div>
-              <div className={`text-xl font-extrabold ${annualProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>${Math.round(annualProfit).toLocaleString()}</div>
+              <div className={`text-xl font-extrabold ${annualProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                ${Math.round(annualProfit).toLocaleString()}
+              </div>
             </div>
             <div>
               <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Annual Cost</div>
@@ -313,14 +357,14 @@ export function ShopDayCalculatorPage() {
         </CardContent>
       </Card>
 
-      {/* ── Scenario Presets ───────────────────────────────────────── */}
+      {/* ── Scenario Presets ─────────────────────────────────────────────────── */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm flex items-center gap-2">
             <Lightbulb className="size-4 text-amber-500" />
             What-If Scenarios
           </CardTitle>
-          <CardDescription>Click to apply — use Reset to go back</CardDescription>
+          <CardDescription>Click to apply — use Reset to go back to live employee data</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -338,31 +382,51 @@ export function ShopDayCalculatorPage() {
         </CardContent>
       </Card>
 
-      {/* ── Calculator Table ───────────────────────────────────────── */}
+      {/* ── Calculator Table ─────────────────────────────────────────────────── */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Per-Technician Calculator</CardTitle>
-          <CardDescription>
-            Edit values directly — profit recalculates instantly.
-            <span className="text-primary font-medium"> Revenue = daily rate × billable days, so shop day changes directly affect profit.</span>
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-sm">Per-Technician Calculator</CardTitle>
+              <CardDescription>
+                Edit values directly — profit recalculates instantly.
+                <span className="text-primary font-medium"> Revenue = daily rate × billable days.</span>
+              </CardDescription>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs gap-1 text-muted-foreground"
+              onClick={() => setShowHowTo(p => !p)}
+            >
+              {showHowTo ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+              How it works
+            </Button>
+          </div>
+          {showHowTo && (
+            <div className="mt-2 rounded-lg bg-muted/40 px-4 py-3 text-xs text-muted-foreground space-y-1">
+              <p><strong>Daily Rate</strong> = revenue this tech generates per billable field day</p>
+              <p><strong>Billable Days</strong> = {WORK_DAYS} work days − shop days</p>
+              <p><strong>Monthly Revenue</strong> = daily rate × billable days</p>
+              <p><strong>Cost</strong> = salary/12 + 30% overhead</p>
+              <p><strong>Profit</strong> = revenue − cost</p>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
-          {/* Desktop */}
+          {/* Desktop table */}
           <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b-2 border-foreground/20">
-                  <th className="text-left py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Technician</th>
-                  <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Annual Salary</th>
-                  <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Daily Rate</th>
-                  <th className="text-center py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Shop Days</th>
-                  <th className="text-center py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Billable</th>
-                  <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Revenue</th>
-                  <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Util %</th>
-                  <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Total Cost</th>
-                  <th className="text-right py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Profit</th>
-                  <th className="py-3 px-2"></th>
+                  {["Technician", "Annual Salary", "Daily Rate", "Shop Days", "Billable", "Revenue", "Util %", "Total Cost", "Profit", ""].map((h, i) => (
+                    <th
+                      key={i}
+                      className={`py-3 px-2 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${i === 0 ? "text-left" : i === 9 ? "" : "text-right"} ${i === 3 ? "text-center" : ""} ${i === 4 ? "text-center" : ""}`}
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -394,32 +458,46 @@ export function ShopDayCalculatorPage() {
                       </td>
                       <td className="py-3 px-2">
                         <div className="flex items-center justify-center gap-1">
-                          <Button variant="ghost" size="icon" className="size-6" onClick={() => updateTech(tech.id, "shopDays", Math.max(0, tech.shopDays - 1))}>
+                          <Button
+                            variant="ghost" size="icon" className="size-6"
+                            onClick={() => updateTech(tech.id, "shopDays", Math.max(0, tech.shopDays - 1))}
+                          >
                             <Minus className="size-3" />
                           </Button>
                           <span className={`text-lg font-extrabold w-8 text-center ${tech.shopDays > tech.maxShopDays ? "text-red-600" : ""}`}>
                             {tech.shopDays}
                           </span>
-                          <Button variant="ghost" size="icon" className="size-6" onClick={() => updateTech(tech.id, "shopDays", Math.min(22, tech.shopDays + 1))}>
+                          <Button
+                            variant="ghost" size="icon" className="size-6"
+                            onClick={() => updateTech(tech.id, "shopDays", Math.min(22, tech.shopDays + 1))}
+                          >
                             <Plus className="size-3" />
                           </Button>
                         </div>
                       </td>
                       <td className="py-3 px-2 text-center text-sm font-medium">{c.billableDays}</td>
-                      <td className="py-3 px-2 text-right text-xs font-semibold text-emerald-600">${Math.round(c.monthlyRevenue).toLocaleString()}</td>
+                      <td className="py-3 px-2 text-right text-xs font-semibold text-emerald-600">
+                        ${Math.round(c.monthlyRevenue).toLocaleString()}
+                      </td>
                       <td className="py-3 px-2 text-right">
                         <span className={`font-bold ${c.utilization >= 85 ? "text-emerald-600" : c.utilization >= 70 ? "text-amber-600" : "text-red-600"}`}>
                           {c.utilization}%
                         </span>
                       </td>
-                      <td className="py-3 px-2 text-right text-xs text-muted-foreground">${Math.round(c.totalCost).toLocaleString()}</td>
+                      <td className="py-3 px-2 text-right text-xs text-muted-foreground">
+                        ${Math.round(c.totalCost).toLocaleString()}
+                      </td>
                       <td className="py-3 px-2 text-right">
                         <span className={`font-bold ${c.profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>
                           ${Math.round(c.profit).toLocaleString()}
                         </span>
                       </td>
                       <td className="py-3 px-2">
-                        <Button variant="ghost" size="icon" className="size-6 text-muted-foreground hover:text-destructive" onClick={() => removeTech(tech.id)}>
+                        <Button
+                          variant="ghost" size="icon"
+                          className="size-6 text-muted-foreground hover:text-destructive"
+                          onClick={() => removeTech(tech.id)}
+                        >
                           ×
                         </Button>
                       </td>
@@ -430,21 +508,29 @@ export function ShopDayCalculatorPage() {
               <tfoot>
                 <tr className="border-t-2 border-foreground/20 bg-muted/30">
                   <td className="py-3 px-2 font-bold text-xs uppercase">Total ({techs.length})</td>
-                  <td className="py-3 px-2 text-right font-bold text-xs">${Math.round(techs.reduce((s, t) => s + t.salary, 0)).toLocaleString()}</td>
+                  <td className="py-3 px-2 text-right font-bold text-xs">
+                    ${Math.round(techs.reduce((s, t) => s + t.salary, 0)).toLocaleString()}
+                  </td>
                   <td className="py-3 px-2"></td>
                   <td className="py-3 px-2 text-center font-bold text-red-600">{totals.shopDays}</td>
                   <td className="py-3 px-2 text-center font-bold">{totals.billDays}</td>
-                  <td className="py-3 px-2 text-right font-bold text-xs text-emerald-600">${Math.round(totals.revenue).toLocaleString()}</td>
+                  <td className="py-3 px-2 text-right font-bold text-xs text-emerald-600">
+                    ${Math.round(totals.revenue).toLocaleString()}
+                  </td>
                   <td className="py-3 px-2 text-right font-bold">{totals.avgUtil}%</td>
-                  <td className="py-3 px-2 text-right font-bold text-xs">${Math.round(totals.cost).toLocaleString()}</td>
-                  <td className="py-3 px-2 text-right font-extrabold text-emerald-600">${Math.round(totals.profit).toLocaleString()}</td>
+                  <td className="py-3 px-2 text-right font-bold text-xs">
+                    ${Math.round(totals.cost).toLocaleString()}
+                  </td>
+                  <td className="py-3 px-2 text-right font-extrabold text-emerald-600">
+                    ${Math.round(totals.profit).toLocaleString()}
+                  </td>
                   <td></td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          {/* Mobile Cards */}
+          {/* Mobile cards */}
           <div className="lg:hidden space-y-3">
             {techs.map(tech => {
               const c = calcTechProfit(tech);
@@ -461,160 +547,106 @@ export function ShopDayCalculatorPage() {
                   <div className="grid grid-cols-2 gap-2 mb-3">
                     <div>
                       <label className="text-[10px] text-muted-foreground block mb-0.5">Annual Salary</label>
-                      <Input type="number" value={tech.salary} onChange={e => updateTech(tech.id, "salary", Number(e.target.value))} className="text-xs h-8" />
+                      <Input
+                        type="number"
+                        value={tech.salary}
+                        onChange={e => updateTech(tech.id, "salary", Number(e.target.value))}
+                        className="text-xs h-8"
+                      />
                     </div>
                     <div>
                       <label className="text-[10px] text-muted-foreground block mb-0.5">Daily Rate</label>
-                      <Input type="number" value={tech.dailyRate} onChange={e => updateTech(tech.id, "dailyRate", Number(e.target.value))} className="text-xs h-8" />
+                      <Input
+                        type="number"
+                        value={tech.dailyRate}
+                        onChange={e => updateTech(tech.id, "dailyRate", Number(e.target.value))}
+                        className="text-xs h-8"
+                      />
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-xs font-medium">Shop Days</span>
                     <div className="flex items-center gap-2">
-                      <Button variant="outline" size="icon" className="size-7" onClick={() => updateTech(tech.id, "shopDays", Math.max(0, tech.shopDays - 1))}>
+                      <Button
+                        variant="outline" size="icon" className="size-7"
+                        onClick={() => updateTech(tech.id, "shopDays", Math.max(0, tech.shopDays - 1))}
+                      >
                         <Minus className="size-3" />
                       </Button>
-                      <span className="text-xl font-extrabold w-8 text-center">{tech.shopDays}</span>
-                      <Button variant="outline" size="icon" className="size-7" onClick={() => updateTech(tech.id, "shopDays", Math.min(22, tech.shopDays + 1))}>
+                      <span className={`text-lg font-extrabold w-8 text-center ${tech.shopDays > tech.maxShopDays ? "text-red-600" : ""}`}>
+                        {tech.shopDays}
+                      </span>
+                      <Button
+                        variant="outline" size="icon" className="size-7"
+                        onClick={() => updateTech(tech.id, "shopDays", Math.min(22, tech.shopDays + 1))}
+                      >
                         <Plus className="size-3" />
                       </Button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-center">
-                    <div className="bg-muted/50 rounded-lg p-2">
-                      <div className="text-[9px] text-muted-foreground">Util</div>
-                      <div className={`text-sm font-bold ${c.utilization >= 85 ? "text-emerald-600" : "text-red-600"}`}>{c.utilization}%</div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-lg bg-muted/30 p-2">
+                      <div className="text-muted-foreground">Revenue</div>
+                      <div className="font-bold text-emerald-600">${Math.round(c.monthlyRevenue).toLocaleString()}</div>
                     </div>
-                    <div className="bg-muted/50 rounded-lg p-2">
-                      <div className="text-[9px] text-muted-foreground">Billable</div>
-                      <div className="text-sm font-bold">{c.billableDays}d</div>
+                    <div className="rounded-lg bg-muted/30 p-2">
+                      <div className="text-muted-foreground">Profit</div>
+                      <div className={`font-bold ${c.profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                        ${Math.round(c.profit).toLocaleString()}
+                      </div>
                     </div>
-                    <div className="bg-muted/50 rounded-lg p-2">
-                      <div className="text-[9px] text-muted-foreground">Revenue</div>
-                      <div className="text-sm font-bold text-emerald-600">${(c.monthlyRevenue / 1000).toFixed(1)}K</div>
+                    <div className="rounded-lg bg-muted/30 p-2">
+                      <div className="text-muted-foreground">Billable Days</div>
+                      <div className="font-bold">{c.billableDays}</div>
                     </div>
-                    <div className={`rounded-lg p-2 ${c.profit >= 0 ? "bg-emerald-50 dark:bg-emerald-900/20" : "bg-red-50 dark:bg-red-900/20"}`}>
-                      <div className="text-[9px] text-muted-foreground">Profit</div>
-                      <div className={`text-sm font-bold ${c.profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>${Math.round(c.profit).toLocaleString()}</div>
+                    <div className="rounded-lg bg-muted/30 p-2">
+                      <div className="text-muted-foreground">Utilization</div>
+                      <div className={`font-bold ${c.utilization >= 85 ? "text-emerald-600" : c.utilization >= 70 ? "text-amber-600" : "text-red-600"}`}>
+                        {c.utilization}%
+                      </div>
                     </div>
                   </div>
                 </div>
               );
             })}
+
+            {/* Mobile totals */}
+            <div className="border-2 rounded-xl p-4 bg-muted/20">
+              <div className="text-xs font-bold uppercase mb-2">Total — {techs.length} techs</div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div><span className="text-muted-foreground">Revenue: </span><span className="font-bold text-emerald-600">${Math.round(totals.revenue).toLocaleString()}</span></div>
+                <div><span className="text-muted-foreground">Profit: </span><span className={`font-bold ${totals.profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>${Math.round(totals.profit).toLocaleString()}</span></div>
+                <div><span className="text-muted-foreground">Shop Days: </span><span className="font-bold text-red-600">{totals.shopDays}</span></div>
+                <div><span className="text-muted-foreground">Avg Util: </span><span className="font-bold">{totals.avgUtil}%</span></div>
+              </div>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* ── Revenue Impact Explainer ───────────────────────────────── */}
-      <Card className="border-primary/20 bg-primary/5">
-        <CardContent className="p-4">
-          <p className="text-sm font-semibold flex items-center gap-2 mb-2">
-            <Calculator className="size-4 text-primary" />
-            How Shop Days Affect Profit
-          </p>
-          <div className="text-xs text-muted-foreground space-y-1">
-            <p>• Each tech has a <strong>daily rate</strong> — what they generate per billable day on the field.</p>
-            <p>• <strong>Revenue = daily rate × billable days</strong> (22 work days − shop days).</p>
-            <p>• Adding 1 shop day removes 1 billable day → reduces revenue by the daily rate → directly lowers profit.</p>
-            <p>• Cost (salary + 30% overhead) stays fixed regardless of shop days — that's why shop days hit margins hard.</p>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ── Profit Bar Chart ───────────────────────────────────────── */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <TrendingUp className="size-4 text-emerald-600" />
-            Per-Technician Monthly Profit Comparison
-          </CardTitle>
-          <CardDescription>Revenue (green) vs Cost (amber) — profit bar (blue)</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.1)" />
-              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-              <YAxis tickFormatter={v => `$${(v/1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-              <Bar dataKey="Revenue" fill="#22c55e" radius={[4,4,0,0]} />
-              <Bar dataKey="Cost" fill="#f59e0b" radius={[4,4,0,0]} />
-              <Bar dataKey="Profit" fill="#3b82f6" radius={[4,4,0,0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
-
-      {/* ── Insights Panel ─────────────────────────────────────────── */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="border-emerald-200 dark:border-emerald-800 bg-emerald-50/30 dark:bg-emerald-950/10">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp className="size-4 text-emerald-600" />
-              <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Best Performer</span>
-            </div>
-            {(() => {
-              const best = techs.filter(t => !t.isShopGuy).sort((a, b) => calcTechProfit(b).profit - calcTechProfit(a).profit)[0];
-              if (!best) return null;
-              const c = calcTechProfit(best);
-              return (
-                <div>
-                  <p className="font-semibold">{best.name}</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    ${Math.round(c.profit).toLocaleString()}/mo profit · {c.utilization}% utilization · {best.shopDays} shop days
-                  </p>
-                </div>
-              );
-            })()}
+      {/* ── Bar Chart ───────────────────────────────────────────────────────── */}
+      {chartData.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Per-Tech Monthly Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted/40" />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `$${(v / 1000).toFixed(0)}k`} />
+                <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} />
+                <Bar dataKey="Revenue" fill="#10b981" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Cost"    fill="#94a3b8" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Profit"  fill="#3b82f6" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </CardContent>
         </Card>
-
-        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <Lightbulb className="size-4 text-amber-600" />
-              <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Key Insight</span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {profitDelta > 0 && `This scenario adds $${Math.round(profitDelta).toLocaleString()}/month in profit — $${Math.round(profitDelta * 12).toLocaleString()}/year. `}
-              {profitDelta < 0 && `This scenario costs $${Math.abs(Math.round(profitDelta)).toLocaleString()}/month extra — $${Math.abs(Math.round(profitDelta * 12)).toLocaleString()}/year lost. `}
-              {totals.shopDays > 25 && `${totals.shopDays} total shop days is high — consider the "Hire a Shop Guy" scenario to free up techs. `}
-              {totals.avgUtil < 80 && `Avg utilization is ${totals.avgUtil}% — below the 85% target. Reduce shop days or reassign work. `}
-              {totals.avgUtil >= 90 && totals.shopDays <= 25 && `Strong utilization at ${totals.avgUtil}% with manageable shop days. Margin is ${totals.margin}%. `}
-              {profitDelta === 0 && totals.avgUtil >= 80 && totals.avgUtil < 90 && `Current scenario matches baseline. Try adjusting shop days or adding a shop guy to see impact. `}
-              {shopDelta !== 0 && `Each shop day change shifts revenue by the tech's daily rate. ${Math.abs(shopDelta)} day${Math.abs(shopDelta) > 1 ? "s" : ""} ${shopDelta > 0 ? "added" : "removed"} vs baseline.`}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ── How to Use ─────────────────────────────────────────────── */}
-      <Card>
-        <CardContent className="p-4">
-          <button
-            onClick={() => setShowHowTo(!showHowTo)}
-            className="flex items-center justify-between w-full text-left"
-          >
-            <span className="text-sm font-bold flex items-center gap-2">
-              <Lightbulb className="size-4 text-primary" />
-              How to Use This Calculator
-            </span>
-            {showHowTo ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-          </button>
-          {showHowTo && (
-            <div className="mt-3 space-y-2 text-xs text-muted-foreground">
-              <p>1. <strong>Adjust shop days</strong> — Use +/− to change any tech's monthly shop days. Revenue drops automatically (fewer billable days = less revenue = less profit).</p>
-              <p>2. <strong>Edit daily rates</strong> — If a tech's rate changes (different job mix, raise, etc.), update the daily rate and see the profit impact.</p>
-              <p>3. <strong>Try a scenario</strong> — Click a preset above to model common situations (hiring, slow months, etc.)</p>
-              <p>4. <strong>Add/remove techs</strong> — Use the + button to model hiring decisions before committing</p>
-              <p>5. <strong>Compare</strong> — KPI cards at the top show the delta vs. your current baseline</p>
-              <p>6. <strong>Reset</strong> — Click Reset to return to real current-month data anytime</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      )}
     </div>
   );
 }

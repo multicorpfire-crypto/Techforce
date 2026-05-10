@@ -5,11 +5,11 @@ import {
   Calendar,
   Clock,
   FileBadge,
+  Loader2,
   Pencil,
   Plus,
   ShieldAlert,
   Trash2,
-  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/contexts/AuthContext";
-import { employees } from "@/lib/mockData";
+import { getEmployees, type ApiEmployee } from "@/lib/api";
 import {
   deleteLicense,
   daysUntilExpiry,
@@ -52,7 +52,28 @@ import {
   type License,
 } from "@/lib/licenses";
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function initials(name: string): string {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .map(w => w[0].toUpperCase())
+    .join("")
+    .slice(0, 2);
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  suppression_lead: "Suppression Lead",
+  sprinkler_tech:   "Sprinkler Tech",
+  extinguisher_tech: "Extinguisher Tech",
+  helper:           "Helper",
+  admin:            "Admin",
+};
+
+function roleLabel(role: string) {
+  return ROLE_LABELS[role] ?? role;
+}
 
 const ISSUER_OPTIONS = [
   "State of Maryland",
@@ -80,7 +101,7 @@ const LICENSE_TYPE_OPTIONS = [
 ];
 
 function expiryBadge(status: ExpiryStatus) {
-  if (status === "expired")  return { label: "Expired",       cls: "bg-destructive/10 text-destructive border-destructive/30" };
+  if (status === "expired")  return { label: "Expired",        cls: "bg-destructive/10 text-destructive border-destructive/30" };
   if (status === "critical") return { label: "Expires < 30 d", cls: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 border-red-200" };
   if (status === "warning")  return { label: "Expires < 60 d", cls: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200" };
   return                            { label: "Active",          cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-200" };
@@ -95,10 +116,12 @@ function ExpiryIcon({ status }: { status: ExpiryStatus }) {
 
 function formatDate(iso: string) {
   if (!iso) return "—";
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return new Date(iso + "T12:00:00").toLocaleDateString("en-US", {
+    month: "short", day: "numeric", year: "numeric",
+  });
 }
 
-// ─── License card ─────────────────────────────────────────────────────────
+// ─── License card ─────────────────────────────────────────────────────────────
 
 function LicenseCard({
   license,
@@ -150,10 +173,17 @@ function LicenseCard({
             )}
             {canEdit && (
               <div className="flex gap-1 mt-1">
-                <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => onEdit(license)}>
+                <Button
+                  variant="ghost" size="sm" className="h-6 w-6 p-0"
+                  onClick={() => onEdit(license)}
+                >
                   <Pencil className="size-3" />
                 </Button>
-                <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => onDelete(license.id)}>
+                <Button
+                  variant="ghost" size="sm"
+                  className="h-6 w-6 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                  onClick={() => onDelete(license.id)}
+                >
                   <Trash2 className="size-3" />
                 </Button>
               </div>
@@ -165,16 +195,15 @@ function LicenseCard({
   );
 }
 
-// ─── Add / Edit dialog ────────────────────────────────────────────────────
+// ─── Add / Edit dialog ────────────────────────────────────────────────────────
 
-const EMPTY_FORM = { type: "", licenseNumber: "", issuedBy: "State of Maryland", issueDate: "", expiryDate: "", notes: "" };
+const EMPTY_FORM = {
+  type: "", licenseNumber: "", issuedBy: "State of Maryland",
+  issueDate: "", expiryDate: "", notes: "",
+};
 
 function LicenseDialog({
-  open,
-  initial,
-  empId,
-  onClose,
-  onSave,
+  open, initial, empId, onClose, onSave,
 }: {
   open: boolean;
   initial: License | null;
@@ -188,12 +217,9 @@ function LicenseDialog({
   useEffect(() => {
     if (initial) {
       setForm({
-        type: initial.type,
-        licenseNumber: initial.licenseNumber,
-        issuedBy: initial.issuedBy,
-        issueDate: initial.issueDate,
-        expiryDate: initial.expiryDate,
-        notes: initial.notes ?? "",
+        type: initial.type, licenseNumber: initial.licenseNumber,
+        issuedBy: initial.issuedBy, issueDate: initial.issueDate,
+        expiryDate: initial.expiryDate, notes: initial.notes ?? "",
       });
       setCustomType(LICENSE_TYPE_OPTIONS.includes(initial.type) ? "" : initial.type);
     } else {
@@ -202,9 +228,7 @@ function LicenseDialog({
     }
   }, [initial, open]);
 
-  function set(k: string, v: string) {
-    setForm(prev => ({ ...prev, [k]: v }));
-  }
+  function set(k: string, v: string) { setForm(prev => ({ ...prev, [k]: v })); }
 
   function handleSave() {
     const finalType = form.type === "Other" ? customType.trim() : form.type;
@@ -223,7 +247,8 @@ function LicenseDialog({
     onClose();
   }
 
-  const valid = (form.type && form.type !== "Other" ? true : !!customType.trim()) &&
+  const valid =
+    (form.type && form.type !== "Other" ? true : !!customType.trim()) &&
     !!form.licenseNumber.trim() && !!form.issuedBy && !!form.issueDate && !!form.expiryDate;
 
   return (
@@ -245,14 +270,23 @@ function LicenseDialog({
               </SelectContent>
             </Select>
             {form.type === "Other" && (
-              <Input className="mt-1.5" placeholder="Enter custom type..." value={customType} onChange={e => setCustomType(e.target.value)} />
+              <Input
+                className="mt-1.5"
+                placeholder="Enter custom type..."
+                value={customType}
+                onChange={e => setCustomType(e.target.value)}
+              />
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">License Number</Label>
-              <Input placeholder="e.g. FSL-2024-1234" value={form.licenseNumber} onChange={e => set("licenseNumber", e.target.value)} />
+              <Input
+                placeholder="e.g. FSL-2024-1234"
+                value={form.licenseNumber}
+                onChange={e => set("licenseNumber", e.target.value)}
+              />
             </div>
             <div>
               <Label className="text-xs">Issuing Authority</Label>
@@ -278,7 +312,13 @@ function LicenseDialog({
 
           <div>
             <Label className="text-xs">Notes (optional)</Label>
-            <Textarea placeholder="Any notes about this license..." rows={2} className="resize-none" value={form.notes} onChange={e => set("notes", e.target.value)} />
+            <Textarea
+              placeholder="Any notes about this license..."
+              rows={2}
+              className="resize-none"
+              value={form.notes}
+              onChange={e => set("notes", e.target.value)}
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-1">
@@ -293,12 +333,10 @@ function LicenseDialog({
   );
 }
 
-// ─── Tech license panel ───────────────────────────────────────────────────
+// ─── Tech license panel ───────────────────────────────────────────────────────
 
 function TechLicenses({
-  empId,
-  canEdit,
-  onRefresh,
+  empId, canEdit, onRefresh,
 }: {
   empId: string;
   canEdit: boolean;
@@ -306,7 +344,7 @@ function TechLicenses({
 }) {
   const [licenses, setLicenses] = useState<License[]>([]);
   const [editTarget, setEditTarget] = useState<License | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen]     = useState(false);
 
   function load() { setLicenses(getLicensesForEmp(empId)); }
   useEffect(() => { load(); }, [empId]);
@@ -349,7 +387,7 @@ function TechLicenses({
               key={l.id}
               license={l}
               canEdit={canEdit}
-              onEdit={lic => { setEditTarget(lic); }}
+              onEdit={lic => setEditTarget(lic)}
               onDelete={handleDelete}
             />
           ))}
@@ -357,7 +395,10 @@ function TechLicenses({
       )}
 
       {canEdit && (
-        <Button variant="outline" size="sm" className="gap-1.5 text-xs w-full" onClick={() => setAddOpen(true)}>
+        <Button
+          variant="outline" size="sm" className="gap-1.5 text-xs w-full"
+          onClick={() => setAddOpen(true)}
+        >
           <Plus className="size-3.5" /> Add License / Certification
         </Button>
       )}
@@ -373,26 +414,34 @@ function TechLicenses({
   );
 }
 
-// ─── Main page ────────────────────────────────────────────────────────────
+// ─── Main page ────────────────────────────────────────────────────────────────
 
 export function LicensesPage() {
   const { user } = useAuth();
   const role   = user?.role ?? "manager";
   const userId = user?.id ?? "";
 
+  const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
+  const [loading, setLoading] = useState(true);
   const [, setTick] = useState(0);
+
   function refresh() { setTick(t => t + 1); }
 
-  useEffect(() => { seedLicensesIfNeeded(); }, []);
+  useEffect(() => {
+    seedLicensesIfNeeded();
+    getEmployees()
+      .then(emps => setApiEmployees(emps.filter(e => e.isActive)))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
 
-  const allLicenses = loadLicenses();
+  const allLicenses  = loadLicenses();
+  const allExpiring  = allLicenses.filter(l => getExpiryStatus(l.expiryDate) !== "ok");
 
-  // For the summary stats
-  const allExpiring = allLicenses.filter(l => getExpiryStatus(l.expiryDate) !== "ok");
-
-  // Techs: only see own profile
+  // Technician view — show their own licenses only
   if (role === "technician") {
-    const me = employees.find(e => e.id === userId) ?? employees[0];
+    const empId = String(userId);
+    const me = apiEmployees.find(e => String(e.id) === empId);
     return (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -401,17 +450,18 @@ export function LicensesPage() {
               <FileBadge className="size-6 text-primary shrink-0" /> My Licenses
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              {me.name} — track and manage your certifications
+              {me?.name ?? "Your profile"} — track and manage your certifications
             </p>
           </div>
         </div>
-        <TechLicenses empId={userId} canEdit onRefresh={refresh} />
+        <TechLicenses empId={empId} canEdit onRefresh={refresh} />
       </div>
     );
   }
 
-  // Manager / Supervisor: see all techs
-  const techs = employees; // all employees
+  // Manager / Supervisor: see all employees
+  const techs = apiEmployees;
+  const firstId = techs[0] ? String(techs[0].id) : "";
 
   return (
     <div className="space-y-6">
@@ -433,7 +483,9 @@ export function LicensesPage() {
           <CardContent className="p-4">
             <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Total Licenses</div>
             <div className="text-2xl font-extrabold">{allLicenses.length}</div>
-            <div className="text-[10px] text-muted-foreground">across {techs.length} techs</div>
+            <div className="text-[10px] text-muted-foreground">
+              across {loading ? "…" : techs.length} techs
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -448,8 +500,16 @@ export function LicensesPage() {
         <Card>
           <CardContent className="p-4">
             <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Critical</div>
-            <div className={`text-2xl font-extrabold ${allExpiring.filter(l => getExpiryStatus(l.expiryDate) === "critical" || getExpiryStatus(l.expiryDate) === "expired").length > 0 ? "text-destructive" : "text-emerald-600"}`}>
-              {allExpiring.filter(l => getExpiryStatus(l.expiryDate) === "critical" || getExpiryStatus(l.expiryDate) === "expired").length}
+            <div className={`text-2xl font-extrabold ${
+              allExpiring.filter(l => {
+                const s = getExpiryStatus(l.expiryDate);
+                return s === "critical" || s === "expired";
+              }).length > 0 ? "text-destructive" : "text-emerald-600"
+            }`}>
+              {allExpiring.filter(l => {
+                const s = getExpiryStatus(l.expiryDate);
+                return s === "critical" || s === "expired";
+              }).length}
             </div>
             <div className="text-[10px] text-muted-foreground">within 30 days</div>
           </CardContent>
@@ -465,49 +525,74 @@ export function LicensesPage() {
         </Card>
       </div>
 
-      {/* Per-tech tabs */}
-      <Tabs defaultValue={techs[0]?.id ?? "1"} className="w-full">
-        <div className="overflow-x-auto">
-          <TabsList className="h-9 w-max min-w-full sm:w-auto">
-            {techs.map(emp => {
-              const empLicenses = getLicensesForEmp(emp.id);
-              const expCount    = empLicenses.filter(l => getExpiryStatus(l.expiryDate) !== "ok").length;
-              return (
-                <TabsTrigger key={emp.id} value={emp.id} className="text-xs gap-1.5 px-3">
-                  <span className="size-5 rounded-full bg-primary/10 text-primary text-[9px] font-bold flex items-center justify-center shrink-0">
-                    {emp.avatar}
-                  </span>
-                  <span className="truncate max-w-[80px] sm:max-w-none">{emp.name.split(" ")[0]}</span>
-                  {expCount > 0 && (
-                    <span className="size-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
-                      {expCount}
-                    </span>
-                  )}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
+      {/* Loading */}
+      {loading && (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="size-5 animate-spin text-muted-foreground mr-2" />
+          <span className="text-sm text-muted-foreground">Loading employees…</span>
         </div>
+      )}
 
-        {techs.map(emp => (
-          <TabsContent key={emp.id} value={emp.id} className="mt-4">
-            <Card className="mb-4">
-              <CardHeader className="pb-2">
-                <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
-                    {emp.avatar}
-                  </div>
-                  <div>
-                    <CardTitle className="text-base">{emp.name}</CardTitle>
-                    <CardDescription className="text-xs">{emp.role} · Hired {new Date(emp.hireDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" })}</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-            </Card>
-            <TechLicenses empId={emp.id} canEdit onRefresh={refresh} />
-          </TabsContent>
-        ))}
-      </Tabs>
+      {/* Per-tech tabs */}
+      {!loading && techs.length === 0 && (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <FileBadge className="size-8 text-muted-foreground mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">No employees found. Add employees first.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {!loading && techs.length > 0 && (
+        <Tabs defaultValue={firstId} className="w-full">
+          <div className="overflow-x-auto">
+            <TabsList className="h-9 w-max min-w-full sm:w-auto">
+              {techs.map(emp => {
+                const empId    = String(emp.id);
+                const empLicenses = getLicensesForEmp(empId);
+                const expCount    = empLicenses.filter(l => getExpiryStatus(l.expiryDate) !== "ok").length;
+                return (
+                  <TabsTrigger key={empId} value={empId} className="text-xs gap-1.5 px-3">
+                    <span className="size-5 rounded-full bg-primary/10 text-primary text-[9px] font-bold flex items-center justify-center shrink-0">
+                      {initials(emp.name)}
+                    </span>
+                    <span className="truncate max-w-[80px] sm:max-w-none">
+                      {emp.name.split(" ")[0]}
+                    </span>
+                    {expCount > 0 && (
+                      <span className="size-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
+                        {expCount}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          </div>
+
+          {techs.map(emp => {
+            const empId = String(emp.id);
+            return (
+              <TabsContent key={empId} value={empId} className="mt-4">
+                <Card className="mb-4">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
+                        {initials(emp.name)}
+                      </div>
+                      <div>
+                        <CardTitle className="text-base">{emp.name}</CardTitle>
+                        <CardDescription className="text-xs">{roleLabel(emp.role)}</CardDescription>
+                      </div>
+                    </div>
+                  </CardHeader>
+                </Card>
+                <TechLicenses empId={empId} canEdit onRefresh={refresh} />
+              </TabsContent>
+            );
+          })}
+        </Tabs>
+      )}
     </div>
   );
 }
