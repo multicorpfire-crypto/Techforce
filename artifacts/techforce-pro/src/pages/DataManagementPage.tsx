@@ -73,16 +73,32 @@ function ConfirmDialog({
 
 // ─── Demo Data Tab ────────────────────────────────────────────────────────────
 
+/** Wipe all tfpro_* localStorage keys so demo-data-driven caches re-seed cleanly. */
+function clearLocalStorage() {
+  const keys = Object.keys(localStorage).filter(k => k.startsWith("tfpro_"));
+  keys.forEach(k => localStorage.removeItem(k));
+}
+
+/** Only remove the license-seed flag so licenses re-seed with new employee IDs after seeding. */
+function resetLicenseSeed() {
+  // bump any version suffix — remove all tfpro_licenses_seeded_* keys
+  Object.keys(localStorage)
+    .filter(k => k.startsWith("tfpro_licenses_seeded"))
+    .forEach(k => localStorage.removeItem(k));
+}
+
 function DemoDataTab() {
-  const [seeding, setSeeding] = useState(false);
+  const [seeding,  setSeeding]  = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
+  // Two-step clear: step 1 = first warning, step 2 = final confirmation
+  const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
   const [lastSeed, setLastSeed] = useState<string[] | null>(null);
 
   async function handleSeed() {
     setSeeding(true);
     try {
       const result = await adminSeedDemo();
+      resetLicenseSeed();          // force licenses to re-seed with new employee IDs
       setLastSeed([
         ...result.seeded.employees,
         ...result.seeded.customers,
@@ -90,7 +106,7 @@ function DemoDataTab() {
         `${result.seeded.invoices} invoices`,
         `${result.seeded.locations} locations`,
       ]);
-      toast.success("Demo data loaded successfully!");
+      toast.success("Demo data loaded! All pages are now populated.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to seed demo data");
     } finally {
@@ -99,12 +115,13 @@ function DemoDataTab() {
   }
 
   async function handleClearAll() {
-    setConfirmClear(false);
+    setClearStep(0);
     setClearing(true);
     try {
       await adminClearAll();
+      clearLocalStorage();         // wipe all cached localStorage (licenses, catalog seed flags, etc.)
       setLastSeed(null);
-      toast.success("All data cleared. The system is now blank.");
+      toast.success("All data cleared. The slate is clean — ready for real data.");
     } catch {
       toast.error("Failed to clear data");
     } finally {
@@ -184,7 +201,7 @@ function DemoDataTab() {
         <CardContent>
           <Button
             variant="destructive"
-            onClick={() => setConfirmClear(true)}
+            onClick={() => setClearStep(1)}
             disabled={clearing}
             className="gap-2"
           >
@@ -194,14 +211,26 @@ function DemoDataTab() {
         </CardContent>
       </Card>
 
+      {/* Step 1: First warning */}
       <ConfirmDialog
-        open={confirmClear}
+        open={clearStep === 1}
         title="Clear All Data?"
-        description="This will permanently delete ALL employees, customers, jobs, invoices, and related records. This cannot be undone."
-        confirmLabel="Yes, clear everything"
+        description="This will permanently delete ALL employees, customers, jobs, invoices, and related records from the database, AND clear all locally cached data (licenses, catalog). This cannot be undone."
+        confirmLabel="Yes, I want to clear everything"
+        danger
+        onConfirm={() => setClearStep(2)}
+        onCancel={() => setClearStep(0)}
+      />
+
+      {/* Step 2: Final confirmation */}
+      <ConfirmDialog
+        open={clearStep === 2}
+        title="Final Warning — Are You Absolutely Sure?"
+        description="You are about to permanently erase all data. There is no undo, no backup, and no recovery. Click 'Delete Everything' only if you are 100% certain."
+        confirmLabel="Delete Everything"
         danger
         onConfirm={handleClearAll}
-        onCancel={() => setConfirmClear(false)}
+        onCancel={() => setClearStep(0)}
       />
     </div>
   );

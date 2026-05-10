@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Banknote,
   Briefcase,
   Building2,
   Calculator,
@@ -84,6 +85,7 @@ const managerManageNav = [
 
 const managerFinanceNav = [
   { href: "/invoices",        label: "Invoices",           icon: FileText },
+  { href: "/payroll",         label: "Payroll",            icon: Banknote },
   { href: "/shop-calculator", label: "Shop Calculator",    icon: Calculator },
   { href: "/profitability",   label: "P&L Engine",         icon: TrendingUp },
   { href: "/reports",         label: "Reports",            icon: BarChart3 },
