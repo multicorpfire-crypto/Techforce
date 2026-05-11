@@ -215,7 +215,11 @@ function TimesheetDetail({ row }: { row: PayrollRow }) {
                   <div className="font-medium text-xs truncate">{j.customerName}</div>
                   <div className="text-[10px] text-muted-foreground">
                     {SERVICE_LABELS[j.serviceType] ?? j.serviceType}
-                    {j.scheduledDate && ` · ${new Date(j.scheduledDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}
+                    {invoice?.generatedAt
+                      ? ` · completed ${new Date(invoice.generatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                      : j.scheduledDate
+                        ? ` · ${new Date(j.scheduledDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                        : ""}
                   </div>
                   {/* Invoice info row */}
                   {invoice && (
@@ -383,11 +387,20 @@ export function PayrollPage() {
   }, [invoices]);
 
   const allRows = useMemo<PayrollRow[]>(() => {
-    // All completed jobs within the period
+    // All completed jobs within the period.
+    // Period attribution priority:
+    //   1. invoice.generatedAt — the actual date the job was marked complete & invoiced
+    //   2. job.scheduledDate   — fallback when no invoice exists
     const completedInPeriod = jobs.filter(j => {
       if (j.status !== "completed") return false;
-      if (!j.scheduledDate) return false;
-      const d = new Date(j.scheduledDate + "T12:00:00");
+      const invoice = invoiceByJobId.get(j.id);
+      let d: Date | null = null;
+      if (invoice?.generatedAt) {
+        d = new Date(invoice.generatedAt);
+      } else if (j.scheduledDate) {
+        d = new Date(j.scheduledDate + "T12:00:00");
+      }
+      if (!d) return false;
       return d >= start && d <= end;
     });
 
