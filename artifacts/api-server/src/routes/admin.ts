@@ -383,6 +383,7 @@ router.post("/admin/import", async (req, res) => {
       for (const inv of data.invoices) {
         const newCustId = custIdMap[Number(inv.customerId)] ?? Number(inv.customerId);
         const newTechId = inv.techId ? (empIdMap[Number(inv.techId)] ?? Number(inv.techId)) : null;
+        const customGeneratedAt = inv.generatedAt ? new Date(String(inv.generatedAt)) : undefined;
         await db.insert(invoicesTable).values({
           invoiceNumber: String(inv.invoiceNumber ?? `INV-IMP-${Date.now()}`),
           customerId: newCustId,
@@ -391,6 +392,7 @@ router.post("/admin/import", async (req, res) => {
           lineItems: (inv.lineItems as Array<{ service: string; quantity: number; rate: number; total: number }>) ?? [],
           totalAmount: String(Number(inv.totalAmount ?? 0)),
           status: String(inv.status ?? "draft"),
+          ...(customGeneratedAt && !isNaN(customGeneratedAt.getTime()) ? { generatedAt: customGeneratedAt } : {}),
         });
       }
       counts.invoices = data.invoices.length;
