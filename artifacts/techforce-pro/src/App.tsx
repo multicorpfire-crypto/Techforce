@@ -50,6 +50,7 @@ import {
   CustomerRequestsPage,
   DataManagementPage,
   PayrollPage,
+  TaxPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
 
@@ -149,6 +150,7 @@ function App() {
               {/* Data Management — manager only */}
               <Route path="/data-management" element={<ManagerOnly><DataManagementPage /></ManagerOnly>} />
               <Route path="/payroll"         element={<ManagerOnly><PayrollPage /></ManagerOnly>} />
+              <Route path="/tax"             element={<ManagerOnly><TaxPage /></ManagerOnly>} />
 
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />

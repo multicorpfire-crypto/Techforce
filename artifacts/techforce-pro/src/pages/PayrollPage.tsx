@@ -2,9 +2,10 @@ import { useState, useEffect, useMemo } from "react";
 import {
   Banknote, Users, Download, RefreshCw, ChevronDown, ChevronRight,
   Briefcase, TrendingUp, DollarSign, Calendar, FileText, AlertCircle,
+  Zap, Fuel, Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -15,23 +16,29 @@ import { toast } from "sonner";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
+const DAILY_FUEL   = 25;    // $25 fuel per working day
+const DAILY_TOOLS  = 15;    // $15 tools/equipment per working day
+const BURDEN_RATE  = 0.30;  // 30% overhead on wages (FICA, benefits, insurance)
+
+// ─── Labels ───────────────────────────────────────────────────────────────────
+
 const ROLE_LABELS: Record<string, string> = {
-  suppression_lead:   "Suppression Lead",
-  sprinkler_tech:     "Sprinkler Tech",
-  extinguisher_tech:  "Extinguisher Tech",
-  helper:             "Helper",
-  admin:              "Admin",
+  suppression_lead:  "Suppression Lead",
+  sprinkler_tech:    "Sprinkler Tech",
+  extinguisher_tech: "Extinguisher Tech",
+  helper:            "Helper",
+  admin:             "Admin",
 };
 
 const SERVICE_LABELS: Record<string, string> = {
-  hood_suppression:         "Hood Suppression",
-  extinguisher_inspection:  "Extinguisher Inspection",
-  sprinkler_test:           "Sprinkler Test",
-  exit_light_check:         "Exit Light Check",
-  standpipe_test:           "Standpipe Test",
-  fire_alarm_test:          "Fire Alarm Test",
-  backflow_test:            "Backflow Test",
-  other:                    "Other",
+  hood_suppression:        "Hood Suppression",
+  extinguisher_inspection: "Extinguisher Inspection",
+  sprinkler_test:          "Sprinkler Test",
+  exit_light_check:        "Exit Light Check",
+  standpipe_test:          "Standpipe Test",
+  fire_alarm_test:         "Fire Alarm Test",
+  backflow_test:           "Backflow Test",
+  other:                   "Other",
 };
 
 const INVOICE_STATUS_STYLES: Record<string, string> = {
@@ -46,7 +53,7 @@ function fmt(n: number, decimals = 0) {
   return n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 function fmtCurrency(n: number) {
-  return "$" + fmt(Math.round(n));
+  return "$" + fmt(Math.round(Math.abs(n)));
 }
 
 function countWeekdays(start: Date, end: Date): number {
@@ -97,7 +104,6 @@ function getPeriodBounds(period: string): { start: Date; end: Date; label: strin
       return { start: new Date(y, 0, 1), end: new Date(), label: `YTD ${y}` };
     }
     default: {
-      // this_month
       const start = new Date(y, m, 1);
       const end   = new Date(y, m + 1, 0);
       return { start, end, label: `${start.toLocaleString("default", { month: "long" })} ${y}` };
@@ -110,52 +116,92 @@ function getPeriodBounds(period: string): { start: Date; end: Date; label: strin
 interface JobWithInvoice {
   job: ApiJob;
   invoice: ApiInvoice | null;
-  /** Actual billed revenue: invoice.totalAmount if invoice exists, else job.revenue */
   billedRevenue: number;
-  /** True when invoice.techId differs from job.employeeId (re-attributed) */
   reAttributed: boolean;
+}
+
+interface DayEntry {
+  date: string;
+  dayLabel: string;
+  jobs: JobWithInvoice[];
+  revenue: number;
+  hoursWorked: number;
+  wageCost: number;
+  burdenCost: number;
+  fuelCost: number;
+  toolsCost: number;
+  totalCost: number;
+  netPL: number;
 }
 
 interface PayrollRow {
   employee: ApiEmployee;
-  periodPay: number;
-  dailyBurden: number;
+  hourlyRate: number;
+  hoursPerDay: number;
+  dailyBreakdown: DayEntry[];
   workingDays: number;
-  periodBurden: number;
-  jobsWithInvoices: JobWithInvoice[];
-  revenue: number;
+  totalRevenue: number;
+  periodWageCost: number;
+  periodBurdenCost: number;
+  periodFuelCost: number;
+  periodToolsCost: number;
+  totalCost: number;
   netContribution: number;
   grossMarginPct: number;
+  jobsWithInvoices: JobWithInvoice[];
 }
 
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 
 function exportPayrollCsv(rows: PayrollRow[], period: string) {
   const { label } = getPeriodBounds(period);
-  const headers = [
-    "Employee", "Role", "Annual Salary", "Period Gross Pay", "Daily Burden Rate",
-    "Working Days", "Period Burden", "Jobs Completed", "Revenue Generated",
-    "Net Contribution", "Gross Margin %",
-  ];
   const escape = (v: unknown) => {
     const s = String(v ?? "");
     return s.includes(",") || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const dataRows = rows.map(r => [
-    r.employee.name,
-    ROLE_LABELS[r.employee.role] ?? r.employee.role,
-    r.employee.salary,
-    r.periodPay.toFixed(2),
-    r.dailyBurden.toFixed(2),
-    r.workingDays,
-    r.periodBurden.toFixed(2),
-    r.jobsWithInvoices.length,
-    r.revenue.toFixed(2),
-    r.netContribution.toFixed(2),
-    r.revenue > 0 ? ((r.netContribution / r.revenue) * 100).toFixed(1) + "%" : "N/A",
-  ].map(escape).join(","));
 
-  const csv = [headers.join(","), ...dataRows].join("\n");
+  const lines: string[] = [
+    `Payroll Report — ${label}`,
+    "",
+    ["Employee", "Role", "Hourly Rate", "Hours/Day", "Working Days",
+     "Period Wage", "Period Burden", "Fuel", "Tools", "Total Cost",
+     "Jobs", "Revenue", "Net P&L", "Margin %"].join(","),
+    ...rows.map(r => [
+      r.employee.name,
+      ROLE_LABELS[r.employee.role] ?? r.employee.role,
+      r.hourlyRate.toFixed(2),
+      r.hoursPerDay,
+      r.workingDays,
+      r.periodWageCost.toFixed(2),
+      r.periodBurdenCost.toFixed(2),
+      r.periodFuelCost.toFixed(2),
+      r.periodToolsCost.toFixed(2),
+      r.totalCost.toFixed(2),
+      r.jobsWithInvoices.length,
+      r.totalRevenue.toFixed(2),
+      r.netContribution.toFixed(2),
+      r.totalRevenue > 0 ? ((r.netContribution / r.totalRevenue) * 100).toFixed(1) + "%" : "N/A",
+    ].map(escape).join(",")),
+    "",
+    "Daily Breakdown",
+    ["Employee", "Date", "Jobs", "Revenue", "Wage", "Burden", "Fuel", "Tools", "Total Cost", "Day P&L"].join(","),
+    ...rows.flatMap(r =>
+      r.dailyBreakdown.map(d => [
+        r.employee.name,
+        d.date,
+        d.jobs.length,
+        d.revenue.toFixed(2),
+        d.wageCost.toFixed(2),
+        d.burdenCost.toFixed(2),
+        d.fuelCost.toFixed(2),
+        d.toolsCost.toFixed(2),
+        d.totalCost.toFixed(2),
+        d.netPL.toFixed(2),
+      ].map(escape).join(","))
+    ),
+  ];
+
+  const csv = lines.join("\n");
   const blob = new Blob([csv], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -165,49 +211,189 @@ function exportPayrollCsv(rows: PayrollRow[], period: string) {
   URL.revokeObjectURL(url);
 }
 
-// ─── Employee Timesheet Detail ─────────────────────────────────────────────────
+// ─── Daily Breakdown Table ─────────────────────────────────────────────────────
+
+function DailyBreakdownTable({ row }: { row: PayrollRow }) {
+  if (row.dailyBreakdown.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+        No completed jobs found in this period — {fmtCurrency(row.totalCost)} in costs still accrued across {row.workingDays} working days
+      </div>
+    );
+  }
+
+  const avgDailyRevenue = row.totalRevenue / Math.max(row.dailyBreakdown.length, 1);
+  const avgDailyCost    = row.totalCost / Math.max(row.workingDays, 1);
+
+  return (
+    <div className="space-y-3">
+      {/* Per-day table */}
+      <div className="rounded-lg border overflow-hidden">
+        <div className="bg-muted/50 px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center justify-between flex-wrap gap-1">
+          <span>Daily P&L — Job Days</span>
+          <span className="text-[10px] font-normal">Cost runs all {row.workingDays} working days; revenue only on job days</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="border-b bg-muted/30">
+              <tr>
+                <th className="text-left py-2 px-3 font-semibold text-muted-foreground whitespace-nowrap">Date</th>
+                <th className="text-left py-2 px-3 font-semibold text-muted-foreground">Jobs</th>
+                <th className="text-right py-2 px-3 font-semibold text-emerald-700 whitespace-nowrap">Billable</th>
+                <th className="text-right py-2 px-3 font-semibold text-muted-foreground whitespace-nowrap">Hrs</th>
+                <th className="text-right py-2 px-3 font-semibold text-amber-600 whitespace-nowrap">Wage</th>
+                <th className="text-right py-2 px-3 font-semibold text-amber-600 whitespace-nowrap">Burden</th>
+                <th className="text-right py-2 px-3 font-semibold text-purple-600 whitespace-nowrap">Fuel</th>
+                <th className="text-right py-2 px-3 font-semibold text-cyan-600 whitespace-nowrap">Tools</th>
+                <th className="text-right py-2 px-3 font-semibold text-muted-foreground whitespace-nowrap">Day Cost</th>
+                <th className="text-right py-2 px-3 font-semibold text-muted-foreground whitespace-nowrap">Day P&L</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {row.dailyBreakdown.map(day => (
+                <tr key={day.date} className="hover:bg-muted/20">
+                  <td className="py-2.5 px-3 font-medium whitespace-nowrap">{day.dayLabel}</td>
+                  <td className="py-2.5 px-3">
+                    <div className="space-y-0.5">
+                      {day.jobs.map(({ job: j, billedRevenue }, i) => (
+                        <div key={i} className="text-[10px] text-muted-foreground">
+                          <span className="font-medium text-foreground">{j.customerName}</span>
+                          {" — "}
+                          {SERVICE_LABELS[j.serviceType] ?? j.serviceType}
+                          <span className="ml-1 text-emerald-600 font-semibold">{fmtCurrency(billedRevenue)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-bold text-emerald-700">{fmtCurrency(day.revenue)}</td>
+                  <td className="py-2.5 px-3 text-right text-muted-foreground">{day.hoursWorked}h</td>
+                  <td className="py-2.5 px-3 text-right text-amber-600">{fmtCurrency(day.wageCost)}</td>
+                  <td className="py-2.5 px-3 text-right text-amber-600">{fmtCurrency(day.burdenCost)}</td>
+                  <td className="py-2.5 px-3 text-right text-purple-600">{fmtCurrency(day.fuelCost)}</td>
+                  <td className="py-2.5 px-3 text-right text-cyan-600">{fmtCurrency(day.toolsCost)}</td>
+                  <td className="py-2.5 px-3 text-right text-muted-foreground">{fmtCurrency(day.totalCost)}</td>
+                  <td className={`py-2.5 px-3 text-right font-bold ${day.netPL >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                    {day.netPL >= 0 ? "+" : "−"}{fmtCurrency(day.netPL)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t bg-muted/30 font-bold text-xs">
+              <tr>
+                <td className="py-2.5 px-3">Period Total</td>
+                <td className="py-2.5 px-3 text-[10px] text-muted-foreground font-normal">
+                  {row.jobsWithInvoices.length} job{row.jobsWithInvoices.length !== 1 ? "s" : ""} · {row.workingDays} working days
+                </td>
+                <td className="py-2.5 px-3 text-right text-emerald-700">{fmtCurrency(row.totalRevenue)}</td>
+                <td className="py-2.5 px-3 text-right text-muted-foreground">{row.hoursPerDay}h/day</td>
+                <td className="py-2.5 px-3 text-right text-amber-600">{fmtCurrency(row.periodWageCost)}</td>
+                <td className="py-2.5 px-3 text-right text-amber-600">{fmtCurrency(row.periodBurdenCost)}</td>
+                <td className="py-2.5 px-3 text-right text-purple-600">{fmtCurrency(row.periodFuelCost)}</td>
+                <td className="py-2.5 px-3 text-right text-cyan-600">{fmtCurrency(row.periodToolsCost)}</td>
+                <td className="py-2.5 px-3 text-right">{fmtCurrency(row.totalCost)}</td>
+                <td className={`py-2.5 px-3 text-right ${row.netContribution >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                  {row.netContribution >= 0 ? "+" : "−"}{fmtCurrency(row.netContribution)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Projections */}
+      {avgDailyRevenue > 0 && (
+        <div className="rounded-lg border bg-blue-500/5 border-blue-500/20 p-3">
+          <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2 flex items-center gap-1.5">
+            <TrendingUp className="size-3.5" />
+            Projections — based on avg {fmtCurrency(avgDailyRevenue)}/job-day revenue · avg {fmtCurrency(avgDailyCost)}/day cost
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { label: "Weekly",    days: 5   },
+              { label: "Monthly",   days: 21  },
+              { label: "Quarterly", days: 65  },
+              { label: "Yearly",    days: 260 },
+            ].map(({ label, days }) => {
+              const projRev  = avgDailyRevenue * days;
+              const projCost = avgDailyCost * days;
+              const projPL   = projRev - projCost;
+              return (
+                <div key={label} className="rounded-md bg-background border p-2.5 space-y-0.5">
+                  <div className="text-[10px] text-muted-foreground">{label} ({days} days)</div>
+                  <div className="text-xs font-bold text-emerald-600">{fmtCurrency(projRev)}</div>
+                  <div className="text-[10px] text-muted-foreground">revenue</div>
+                  <div className={`text-xs font-bold ${projPL >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                    {projPL >= 0 ? "+" : "−"}{fmtCurrency(projPL)}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">net P&L</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Timesheet Detail ──────────────────────────────────────────────────────────
 
 function TimesheetDetail({ row }: { row: PayrollRow }) {
-  const emp = row.employee;
   return (
     <div className="mt-3 space-y-3">
       <Separator />
-      {/* Financials */}
-      <div className="grid gap-3 sm:grid-cols-3">
+
+      {/* Rate & cost summary cards */}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg bg-muted/40 p-3">
-          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1">Period Gross Pay</div>
-          <div className="text-lg font-bold text-primary">{fmtCurrency(row.periodPay)}</div>
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1 flex items-center gap-1">
+            <Zap className="size-3" /> Hourly Rate
+          </div>
+          <div className="text-lg font-bold text-primary">${fmt(row.hourlyRate, 2)}/hr</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">
-            ${fmt(emp.salary)} salary ÷ period
+            {row.hoursPerDay}h/day · {row.workingDays} working days
+          </div>
+        </div>
+        <div className="rounded-lg bg-amber-500/10 p-3">
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1 flex items-center gap-1">
+            <DollarSign className="size-3 text-amber-600" /> Period Wage + Burden
+          </div>
+          <div className="text-lg font-bold text-amber-600">{fmtCurrency(row.periodWageCost + row.periodBurdenCost)}</div>
+          <div className="text-[10px] text-muted-foreground mt-0.5">
+            {fmtCurrency(row.periodWageCost)} wage + {fmtCurrency(row.periodBurdenCost)} burden ({Math.round(BURDEN_RATE * 100)}%)
           </div>
         </div>
         <div className="rounded-lg bg-muted/40 p-3">
-          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1">Period Burden</div>
-          <div className="text-lg font-bold text-amber-600">{fmtCurrency(row.periodBurden)}</div>
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1 flex items-center gap-1">
+            <Fuel className="size-3 text-purple-500" /> Field Costs
+          </div>
+          <div className="text-lg font-bold">{fmtCurrency(row.periodFuelCost + row.periodToolsCost)}</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">
-            {fmtCurrency(row.dailyBurden)}/day × {row.workingDays} working days
+            Fuel ${DAILY_FUEL}/day · Tools ${DAILY_TOOLS}/day · {row.workingDays} days
           </div>
         </div>
         <div className={`rounded-lg p-3 ${row.netContribution >= 0 ? "bg-emerald-500/10" : "bg-destructive/10"}`}>
-          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1">Net Contribution</div>
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1 flex items-center gap-1">
+            <TrendingUp className={`size-3 ${row.netContribution >= 0 ? "text-emerald-600" : "text-destructive"}`} /> Net Contribution
+          </div>
           <div className={`text-lg font-bold ${row.netContribution >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-            {fmtCurrency(row.netContribution)}
+            {row.netContribution >= 0 ? "" : "−"}{fmtCurrency(row.netContribution)}
           </div>
           <div className="text-[10px] text-muted-foreground mt-0.5">
-            Revenue – burden ({row.jobsWithInvoices.length} job{row.jobsWithInvoices.length !== 1 ? "s" : ""})
+            {fmtCurrency(row.totalRevenue)} revenue − {fmtCurrency(row.totalCost)} cost
           </div>
         </div>
       </div>
 
-      {/* Job Timesheet */}
-      {row.jobsWithInvoices.length > 0 ? (
+      {/* Job list (for invoice tracking) */}
+      {row.jobsWithInvoices.length > 0 && (
         <div className="rounded-lg border overflow-hidden">
           <div className="bg-muted/50 px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            Completed Jobs — Timesheet
+            Completed Jobs — Invoice Sync
           </div>
           <div className="divide-y">
             {row.jobsWithInvoices.map(({ job: j, invoice, billedRevenue, reAttributed }) => (
-              <div key={j.id} className="flex items-start gap-3 px-3 py-2.5 text-sm">
+              <div key={j.id} className="flex items-start gap-3 px-3 py-2.5">
                 <div className="size-7 rounded-md bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
                   <Briefcase className="size-3.5 text-primary" />
                 </div>
@@ -216,12 +402,11 @@ function TimesheetDetail({ row }: { row: PayrollRow }) {
                   <div className="text-[10px] text-muted-foreground">
                     {SERVICE_LABELS[j.serviceType] ?? j.serviceType}
                     {invoice?.generatedAt
-                      ? ` · completed ${new Date(invoice.generatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                      ? ` · ${new Date(invoice.generatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
                       : j.scheduledDate
                         ? ` · ${new Date(j.scheduledDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
                         : ""}
                   </div>
-                  {/* Invoice info row */}
                   {invoice && (
                     <div className="flex flex-wrap items-center gap-1.5 mt-1">
                       <span className="text-[10px] text-muted-foreground font-mono">{invoice.invoiceNumber}</span>
@@ -233,40 +418,31 @@ function TimesheetDetail({ row }: { row: PayrollRow }) {
                           <AlertCircle className="size-2.5" /> re-attributed
                         </span>
                       )}
-                      {billedRevenue !== j.revenue && (
-                        <span className="text-[10px] text-muted-foreground line-through">
-                          {fmtCurrency(j.revenue)} est.
-                        </span>
-                      )}
                     </div>
                   )}
                   {!invoice && (
                     <div className="text-[10px] text-muted-foreground/60 mt-0.5 italic">no invoice — using job estimate</div>
                   )}
                 </div>
-                <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5">
-                  {fmtCurrency(billedRevenue)}
-                </div>
+                <div className="text-xs font-semibold text-emerald-700 shrink-0 mt-0.5">{fmtCurrency(billedRevenue)}</div>
               </div>
             ))}
           </div>
         </div>
-      ) : (
-        <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-          No completed jobs in this period
-        </div>
       )}
+
+      {/* Daily P&L breakdown */}
+      <DailyBreakdownTable row={row} />
     </div>
   );
 }
 
-// ─── Payroll Row Card ──────────────────────────────────────────────────────────
+// ─── Payroll Card ──────────────────────────────────────────────────────────────
 
 function PayrollCard({ row }: { row: PayrollRow }) {
   const [expanded, setExpanded] = useState(false);
   const emp = row.employee;
   const initials = emp.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
-
   const invoicedCount = row.jobsWithInvoices.filter(j => j.invoice).length;
 
   return (
@@ -276,44 +452,43 @@ function PayrollCard({ row }: { row: PayrollRow }) {
           className="w-full text-left p-4 flex items-center gap-3"
           onClick={() => setExpanded(x => !x)}
         >
-          {/* Avatar */}
           <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm shrink-0">
             {initials}
           </div>
-
-          {/* Name + Role */}
           <div className="flex-1 min-w-0">
             <div className="font-semibold text-sm">{emp.name}</div>
-            <div className="text-xs text-muted-foreground">{ROLE_LABELS[emp.role] ?? emp.role}</div>
-          </div>
-
-          {/* Summary chips */}
-          <div className="hidden sm:flex items-center gap-3 text-xs shrink-0">
-            <div className="text-right">
-              <div className="text-[10px] text-muted-foreground">Period Pay</div>
-              <div className="font-semibold">{fmtCurrency(row.periodPay)}</div>
+            <div className="text-xs text-muted-foreground">
+              {ROLE_LABELS[emp.role] ?? emp.role}
+              <span className="mx-1.5 text-border">·</span>
+              <span className="text-primary font-medium">${fmt(row.hourlyRate, 2)}/hr</span>
+              <span className="mx-1.5 text-border">·</span>
+              {row.hoursPerDay}h/day
             </div>
+          </div>
+          <div className="hidden sm:flex items-center gap-4 text-xs shrink-0">
             <div className="text-right">
               <div className="text-[10px] text-muted-foreground">Jobs</div>
               <div className="font-semibold">{row.jobsWithInvoices.length}</div>
             </div>
             <div className="text-right">
               <div className="text-[10px] text-muted-foreground">Invoiced</div>
-              <div className="font-semibold text-blue-600 dark:text-blue-400">{invoicedCount}</div>
+              <div className="font-semibold text-blue-600">{invoicedCount}</div>
             </div>
             <div className="text-right">
               <div className="text-[10px] text-muted-foreground">Revenue</div>
-              <div className="font-semibold text-emerald-700 dark:text-emerald-400">{fmtCurrency(row.revenue)}</div>
+              <div className="font-semibold text-emerald-700">{fmtCurrency(row.totalRevenue)}</div>
             </div>
             <div className="text-right">
-              <div className="text-[10px] text-muted-foreground">Net</div>
+              <div className="text-[10px] text-muted-foreground">Total Cost</div>
+              <div className="font-semibold text-amber-600">{fmtCurrency(row.totalCost)}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-[10px] text-muted-foreground">Net P&L</div>
               <div className={`font-semibold ${row.netContribution >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-                {fmtCurrency(row.netContribution)}
+                {row.netContribution >= 0 ? "+" : "−"}{fmtCurrency(row.netContribution)}
               </div>
             </div>
           </div>
-
-          {/* Status badge + expand */}
           <div className="flex items-center gap-2 shrink-0">
             <Badge variant={emp.isActive ? "default" : "secondary"} className={`text-[10px] hidden sm:flex ${emp.isActive ? "bg-emerald-600" : ""}`}>
               {emp.isActive ? "active" : "inactive"}
@@ -325,17 +500,17 @@ function PayrollCard({ row }: { row: PayrollRow }) {
         {/* Mobile summary */}
         <div className="sm:hidden flex gap-4 px-4 pb-3 text-xs">
           <div>
-            <div className="text-[10px] text-muted-foreground">Period Pay</div>
-            <div className="font-semibold">{fmtCurrency(row.periodPay)}</div>
-          </div>
-          <div>
             <div className="text-[10px] text-muted-foreground">Revenue</div>
-            <div className="font-semibold text-emerald-700">{fmtCurrency(row.revenue)}</div>
+            <div className="font-semibold text-emerald-700">{fmtCurrency(row.totalRevenue)}</div>
           </div>
           <div>
-            <div className="text-[10px] text-muted-foreground">Net</div>
+            <div className="text-[10px] text-muted-foreground">Cost</div>
+            <div className="font-semibold text-amber-600">{fmtCurrency(row.totalCost)}</div>
+          </div>
+          <div>
+            <div className="text-[10px] text-muted-foreground">Net P&L</div>
             <div className={`font-semibold ${row.netContribution >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-              {fmtCurrency(row.netContribution)}
+              {row.netContribution >= 0 ? "+" : "−"}{fmtCurrency(row.netContribution)}
             </div>
           </div>
         </div>
@@ -359,7 +534,8 @@ export function PayrollPage() {
   const [loading,   setLoading]   = useState(true);
   const [period,    setPeriod]    = useState("this_month");
   const [empFilter, setEmpFilter] = useState("all");
-  const [calculated, setCalculated] = useState(false);
+  const [rateMode,  setRateMode]  = useState<"hourly" | "salary">("hourly");
+  const [hoursPerDay, setHoursPerDay] = useState(8);
 
   useEffect(() => {
     setLoading(true);
@@ -374,10 +550,8 @@ export function PayrollPage() {
   }, []);
 
   const { start, end, label } = useMemo(() => getPeriodBounds(period), [period]);
-
   const workingDays = useMemo(() => countWeekdays(start, end), [start, end]);
 
-  // Build jobId → invoice map for O(1) lookup
   const invoiceByJobId = useMemo(() => {
     const map = new Map<number, ApiInvoice>();
     for (const inv of invoices) {
@@ -387,10 +561,6 @@ export function PayrollPage() {
   }, [invoices]);
 
   const allRows = useMemo<PayrollRow[]>(() => {
-    // All completed jobs within the period.
-    // Period attribution priority:
-    //   1. invoice.generatedAt — the actual date the job was marked complete & invoiced
-    //   2. job.scheduledDate   — fallback when no invoice exists
     const completedInPeriod = jobs.filter(j => {
       if (j.status !== "completed") return false;
       const invoice = invoiceByJobId.get(j.id);
@@ -404,58 +574,94 @@ export function PayrollPage() {
       return d >= start && d <= end;
     });
 
-    // Enrich each job with its invoice
     const enriched: JobWithInvoice[] = completedInPeriod.map(job => {
       const invoice = invoiceByJobId.get(job.id) ?? null;
       const billedRevenue = invoice ? invoice.totalAmount : job.revenue;
-      // Re-attributed: invoice exists and points to a different tech than the job's assigned employee
-      const reAttributed = invoice != null &&
-        invoice.techId != null &&
-        invoice.techId !== job.employeeId;
+      const reAttributed = invoice != null && invoice.techId != null && invoice.techId !== job.employeeId;
       return { job, invoice, billedRevenue, reAttributed };
     });
 
     return employees.map(emp => {
-      const dailyBurden  = (emp.salary * 1.3 + 10000) / 260;
-      const periodBurden = dailyBurden * workingDays;
+      // Effective hourly rate
+      const hourlyRate = rateMode === "salary"
+        ? Number(emp.salary) / 2080
+        : (emp.hourlyRate ?? Number(emp.salary) / 2080);
 
-      const periodFactor: Record<string, number> = {
-        this_week: 52, last_week: 52,
-        this_month: 12, last_month: 12,
-        this_quarter: 4, ytd: 1,
-      };
-      const factor   = periodFactor[period] ?? 12;
-      const periodPay = period === "ytd"
-        ? (emp.salary * (end.getMonth() + 1)) / 12
-        : emp.salary / factor;
+      const hpd = hoursPerDay;
 
-      // Attribute jobs to this employee:
-      // 1. Invoice exists → use invoice.techId for attribution
-      // 2. No invoice → use job.employeeId
+      // Daily cost breakdown
+      const dailyWage   = hourlyRate * hpd;
+      const dailyBurden = dailyWage * BURDEN_RATE;
+      const totalDailyCost = dailyWage + dailyBurden + DAILY_FUEL + DAILY_TOOLS;
+
+      // Period-wide costs (all working days, not just job days — employee is paid regardless)
+      const periodWageCost   = dailyWage * workingDays;
+      const periodBurdenCost = dailyBurden * workingDays;
+      const periodFuelCost   = DAILY_FUEL * workingDays;
+      const periodToolsCost  = DAILY_TOOLS * workingDays;
+      const totalCost        = periodWageCost + periodBurdenCost + periodFuelCost + periodToolsCost;
+
+      // Jobs attributed to this employee
       const empJobs = enriched.filter(({ job, invoice }) => {
-        if (invoice && invoice.techId != null) {
-          return invoice.techId === emp.id;
-        }
+        if (invoice && invoice.techId != null) return invoice.techId === emp.id;
         return job.employeeId === emp.id;
       });
 
-      const revenue         = empJobs.reduce((s, j) => s + j.billedRevenue, 0);
-      const netContribution = revenue - periodBurden;
-      const grossMarginPct  = revenue > 0 ? (netContribution / revenue) * 100 : 0;
+      const totalRevenue    = empJobs.reduce((s, j) => s + j.billedRevenue, 0);
+      const netContribution = totalRevenue - totalCost;
+      const grossMarginPct  = totalRevenue > 0 ? (netContribution / totalRevenue) * 100 : 0;
+
+      // Group jobs by date for daily P&L breakdown
+      const jobsByDate = new Map<string, JobWithInvoice[]>();
+      for (const jwi of empJobs) {
+        const { invoice, job } = jwi;
+        let dateKey: string | null = null;
+        if (invoice?.generatedAt) {
+          dateKey = new Date(invoice.generatedAt).toISOString().slice(0, 10);
+        } else if (job.scheduledDate) {
+          dateKey = job.scheduledDate;
+        }
+        if (!dateKey) continue;
+        if (!jobsByDate.has(dateKey)) jobsByDate.set(dateKey, []);
+        jobsByDate.get(dateKey)!.push(jwi);
+      }
+
+      const dailyBreakdown: DayEntry[] = Array.from(jobsByDate.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, dayJobs]) => {
+          const revenue  = dayJobs.reduce((s, j) => s + j.billedRevenue, 0);
+          const d        = new Date(date + "T12:00:00");
+          const dayLabel = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+          return {
+            date, dayLabel, jobs: dayJobs, revenue,
+            hoursWorked: hpd,
+            wageCost:    dailyWage,
+            burdenCost:  dailyBurden,
+            fuelCost:    DAILY_FUEL,
+            toolsCost:   DAILY_TOOLS,
+            totalCost:   totalDailyCost,
+            netPL:       revenue - totalDailyCost,
+          };
+        });
 
       return {
         employee: emp,
-        periodPay,
-        dailyBurden,
+        hourlyRate,
+        hoursPerDay: hpd,
+        dailyBreakdown,
         workingDays,
-        periodBurden,
-        jobsWithInvoices: empJobs,
-        revenue,
+        totalRevenue,
+        periodWageCost,
+        periodBurdenCost,
+        periodFuelCost,
+        periodToolsCost,
+        totalCost,
         netContribution,
         grossMarginPct,
+        jobsWithInvoices: empJobs,
       };
     });
-  }, [employees, jobs, invoiceByJobId, start, end, workingDays, period]);
+  }, [employees, jobs, invoiceByJobId, start, end, workingDays, rateMode, hoursPerDay]);
 
   const displayRows = useMemo(() => {
     if (empFilter === "all") return allRows;
@@ -463,43 +669,36 @@ export function PayrollPage() {
   }, [allRows, empFilter]);
 
   const totals = useMemo(() => ({
-    payroll:  displayRows.reduce((s, r) => s + r.periodPay, 0),
-    burden:   displayRows.reduce((s, r) => s + r.periodBurden, 0),
-    revenue:  displayRows.reduce((s, r) => s + r.revenue, 0),
-    jobs:     displayRows.reduce((s, r) => s + r.jobsWithInvoices.length, 0),
-    net:      displayRows.reduce((s, r) => s + r.netContribution, 0),
-    invoiced: displayRows.reduce((s, r) => s + r.jobsWithInvoices.filter(j => j.invoice).length, 0),
+    revenue: displayRows.reduce((s, r) => s + r.totalRevenue, 0),
+    cost:    displayRows.reduce((s, r) => s + r.totalCost, 0),
+    net:     displayRows.reduce((s, r) => s + r.netContribution, 0),
+    jobs:    displayRows.reduce((s, r) => s + r.jobsWithInvoices.length, 0),
   }), [displayRows]);
 
-  function handleCalculate() {
+  function handleRefresh() {
     setLoading(true);
     Promise.all([getEmployees(), getJobs(), getInvoices()])
-      .then(([emps, jbs, invs]) => {
-        setEmployees(emps);
-        setJobs(jbs);
-        setInvoices(invs);
-        setCalculated(true);
-      })
-      .catch(() => toast.error("Failed to refresh data"))
+      .then(([emps, jbs, invs]) => { setEmployees(emps); setJobs(jbs); setInvoices(invs); })
+      .catch(() => toast.error("Failed to refresh"))
       .finally(() => setLoading(false));
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-5xl">
       {/* Header */}
       <div>
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
           <Banknote className="size-6 text-primary shrink-0" />
-          Payroll & Timesheets
+          Payroll & P&L
         </h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Calculate gross pay, burden rates, and invoice-synced revenue contribution per employee for any period.
+          Hourly-based payroll with daily job-level P&L, per-employee gain/loss, and weekly/monthly/yearly projections.
         </p>
       </div>
 
       {/* Controls */}
       <div className="flex flex-wrap gap-3 items-center">
-        <Select value={period} onValueChange={v => { setPeriod(v); setCalculated(false); }}>
+        <Select value={period} onValueChange={v => setPeriod(v)}>
           <SelectTrigger className="w-44">
             <Calendar className="size-3.5 text-muted-foreground mr-1" />
             <SelectValue />
@@ -527,19 +726,46 @@ export function PayrollPage() {
           </SelectContent>
         </Select>
 
-        <Button onClick={handleCalculate} disabled={loading} className="gap-2">
-          {loading ? <RefreshCw className="size-4 animate-spin" /> : <TrendingUp className="size-4" />}
-          {loading ? "Loading…" : "Run Payroll"}
+        {/* Rate mode toggle */}
+        <div className="flex items-center gap-1 p-0.5 bg-muted rounded-lg text-xs">
+          <button
+            onClick={() => setRateMode("hourly")}
+            className={`px-3 py-1.5 rounded-md font-medium transition-all ${rateMode === "hourly" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Hourly Rate
+          </button>
+          <button
+            onClick={() => setRateMode("salary")}
+            className={`px-3 py-1.5 rounded-md font-medium transition-all ${rateMode === "salary" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Salary Proration
+          </button>
+        </div>
+
+        {/* Hours per day selector */}
+        <Select value={String(hoursPerDay)} onValueChange={v => setHoursPerDay(Number(v))}>
+          <SelectTrigger className="w-36">
+            <Wrench className="size-3.5 text-muted-foreground mr-1" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {[6, 7, 8, 9, 10].map(h => (
+              <SelectItem key={h} value={String(h)}>{h}h / day</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Button variant="outline" onClick={handleRefresh} disabled={loading} className="gap-2">
+          <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+          {loading ? "Loading…" : "Refresh"}
         </Button>
 
-        {calculated && (
-          <Button variant="outline" onClick={() => exportPayrollCsv(displayRows, period)} className="gap-2">
-            <Download className="size-4" /> Export CSV
-          </Button>
-        )}
+        <Button variant="outline" onClick={() => exportPayrollCsv(displayRows, period)} className="gap-2" disabled={displayRows.length === 0}>
+          <Download className="size-4" /> Export CSV
+        </Button>
       </div>
 
-      {/* Period summary banner */}
+      {/* Period banner */}
       <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm flex flex-wrap gap-4 items-center">
         <div className="flex items-center gap-2">
           <Calendar className="size-3.5 text-primary" />
@@ -547,62 +773,76 @@ export function PayrollPage() {
           <span className="text-muted-foreground text-xs">·</span>
           <span className="text-muted-foreground text-xs">{workingDays} working days</span>
         </div>
-        <div className="flex flex-wrap gap-4 text-xs">
-          <span><span className="text-muted-foreground">Period:</span> {start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – {end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+        <div className="text-xs text-muted-foreground">
+          {start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} –{" "}
+          {end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+        </div>
+        <div className="text-xs text-muted-foreground ml-auto">
+          Mode: <span className="font-semibold text-foreground capitalize">{rateMode}</span>
+          {" · "}
+          <span className="font-semibold text-foreground">{hoursPerDay}h/day</span>
+          {" · "}
+          Burden: {Math.round(BURDEN_RATE * 100)}% + ${DAILY_FUEL} fuel + ${DAILY_TOOLS} tools/day
         </div>
       </div>
 
       {/* Summary KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: "Total Payroll",     value: fmtCurrency(totals.payroll),  sub: "gross period pay",                   icon: DollarSign, color: "text-primary" },
-          { label: "Total Burden",      value: fmtCurrency(totals.burden),   sub: "including overhead",                 icon: TrendingUp, color: "text-amber-600" },
-          { label: "Revenue Generated", value: fmtCurrency(totals.revenue),  sub: `${totals.jobs} jobs · ${totals.invoiced} invoiced`, icon: Briefcase,  color: "text-emerald-600" },
-          { label: "Net Contribution",  value: fmtCurrency(totals.net),      sub: "revenue minus burden",               icon: FileText,   color: totals.net >= 0 ? "text-emerald-600" : "text-destructive" },
-        ].map(({ label, value, sub, icon: Icon, color }) => (
-          <Card key={label}>
+          { label: "Total Revenue",     value: totals.revenue, sub: `${totals.jobs} jobs completed`,     icon: DollarSign, color: "text-emerald-600" },
+          { label: "Total Cost",        value: totals.cost,    sub: `wages + burden + fuel + tools`,     icon: TrendingUp, color: "text-amber-600"   },
+          { label: "Net Contribution",  value: totals.net,     sub: "revenue minus all costs",           icon: FileText,   color: totals.net >= 0 ? "text-emerald-600" : "text-destructive" },
+          { label: "Profit Margin",     value: null,
+            display: totals.revenue > 0 ? `${((totals.net / totals.revenue) * 100).toFixed(1)}%` : "—",
+            sub: totals.revenue > 0 ? (totals.net >= 0 ? "healthy margin" : "below cost") : "no revenue",
+            icon: Users, color: totals.net >= 0 ? "text-emerald-600" : "text-destructive" },
+        ].map(({ label: lbl, value, display, sub, icon: Icon, color }) => (
+          <Card key={lbl}>
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-1">
                 <Icon className={`size-3.5 ${color}`} />
-                <span className="text-xs text-muted-foreground">{label}</span>
+                <span className="text-xs text-muted-foreground">{lbl}</span>
               </div>
-              <div className={`text-xl font-bold ${color}`}>{value}</div>
+              <div className={`text-xl font-bold ${color}`}>
+                {display ?? (value !== null && value !== undefined
+                  ? `${value < 0 ? "−" : ""}${fmtCurrency(value)}`
+                  : "—")}
+              </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">{sub}</div>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* Sync notice */}
-      <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-blue-700 dark:text-blue-300 flex gap-2">
-        <FileText className="size-3.5 shrink-0 mt-0.5" />
-        <span>
-          <strong>Invoice-synced:</strong> Revenue uses the actual invoiced amount when an invoice exists for a completed job.
-          If an invoice was re-assigned to a different technician, revenue is attributed to that tech.
-          Jobs without invoices fall back to the job's estimated revenue.
-        </span>
-      </div>
-
-      {/* Burden rate methodology note */}
-      <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300 flex gap-2">
-        <TrendingUp className="size-3.5 shrink-0 mt-0.5" />
-        <span>
-          <strong>Burden formula:</strong> (Annual Salary × 1.3 + $10,000) ÷ 260 = daily burden rate. Includes payroll taxes, benefits, and overhead (~30% uplift + $10K fixed cost per employee per year).
-        </span>
+      {/* Methodology notes */}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-blue-700 dark:text-blue-300 flex gap-2">
+          <FileText className="size-3.5 shrink-0 mt-0.5" />
+          <span>
+            <strong>Revenue:</strong> Uses actual invoiced amount when invoice exists; falls back to job estimate otherwise.
+            Re-attributed invoices credit the technician on the invoice, not the original job assignee.
+          </span>
+        </div>
+        <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300 flex gap-2">
+          <TrendingUp className="size-3.5 shrink-0 mt-0.5" />
+          <span>
+            <strong>Cost formula:</strong> hourlyRate × {hoursPerDay}h = daily wage · +{Math.round(BURDEN_RATE * 100)}% burden (FICA/benefits) ·
+            +${DAILY_FUEL} fuel · +${DAILY_TOOLS} tools — applied to <em>all {workingDays} working days</em>, not just job days.
+          </span>
+        </div>
       </div>
 
       {/* Employee Cards */}
       {loading ? (
         <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
           <RefreshCw className="size-5 animate-spin" />
-          <span>Loading employee data…</span>
+          <span>Loading payroll data…</span>
         </div>
       ) : displayRows.length === 0 ? (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">No employees found</CardTitle>
-            <CardDescription>Add employees to generate payroll reports.</CardDescription>
-          </CardHeader>
+          <CardContent className="p-8 text-center text-muted-foreground text-sm">
+            No employees found. Add employees to generate payroll reports.
+          </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
@@ -610,7 +850,7 @@ export function PayrollPage() {
             <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
               {displayRows.length} Employee{displayRows.length !== 1 ? "s" : ""}
             </h2>
-            <span className="text-xs text-muted-foreground">Click a row to expand timesheet</span>
+            <span className="text-xs text-muted-foreground">Click a row to expand daily P&L</span>
           </div>
           {displayRows.map(row => (
             <PayrollCard key={row.employee.id} row={row} />

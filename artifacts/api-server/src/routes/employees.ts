@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { employeesTable, jobsTable, customersTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const router = Router();
 
@@ -13,9 +13,20 @@ function calcAllowedShopDays(role: string): number {
   return 0;
 }
 
+function mapEmp(e: typeof employeesTable.$inferSelect) {
+  return {
+    ...e,
+    salary: Number(e.salary),
+    billableRate: Number(e.billableRate),
+    utilizationPct: Number(e.utilizationPct),
+    hourlyRate: e.hourlyRate !== null ? Number(e.hourlyRate) : null,
+    hoursPerDay: Number(e.hoursPerDay ?? 8),
+  };
+}
+
 router.get("/employees", async (_req, res) => {
   const employees = await db.select().from(employeesTable).orderBy(employeesTable.name);
-  res.json(employees.map(e => ({ ...e, salary: Number(e.salary), billableRate: Number(e.billableRate), utilizationPct: Number(e.utilizationPct) })));
+  res.json(employees.map(mapEmp));
 });
 
 router.post("/employees", async (req, res) => {
@@ -25,22 +36,24 @@ router.post("/employees", async (req, res) => {
     name: body.name,
     role: body.role,
     salary: String(body.salary),
-    billableRate: String(body.billableRate),
+    billableRate: String(body.billableRate ?? 0),
     homeZip: body.homeZip ?? null,
     certifications: body.certifications ?? [],
     allowedShopDays: body.allowedShopDays ?? allowedShopDays,
     shopDaysUsedYtd: 0,
     utilizationPct: "0",
+    hourlyRate: body.hourlyRate != null ? String(body.hourlyRate) : null,
+    hoursPerDay: body.hoursPerDay != null ? String(body.hoursPerDay) : "8",
     isActive: body.isActive ?? true,
   }).returning();
-  res.status(201).json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
+  res.status(201).json(mapEmp(employee));
 });
 
 router.get("/employees/:id", async (req, res) => {
   const id = Number(req.params.id);
   const [employee] = await db.select().from(employeesTable).where(eq(employeesTable.id, id));
   if (!employee) return res.status(404).json({ error: "Employee not found" });
-  return res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
+  return res.json(mapEmp(employee));
 });
 
 router.put("/employees/:id", async (req, res) => {
@@ -60,10 +73,12 @@ router.put("/employees/:id", async (req, res) => {
   if (body.trainingDaysUsedYtd !== undefined) updates.trainingDaysUsedYtd = body.trainingDaysUsedYtd;
   if (body.allowedTrainingDays !== undefined) updates.allowedTrainingDays = body.allowedTrainingDays;
   if (body.utilizationPct !== undefined) updates.utilizationPct = String(body.utilizationPct);
+  if (body.hourlyRate !== undefined) updates.hourlyRate = body.hourlyRate != null ? String(body.hourlyRate) : null;
+  if (body.hoursPerDay !== undefined) updates.hoursPerDay = String(body.hoursPerDay);
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No fields to update" });
   const [employee] = await db.update(employeesTable).set(updates).where(eq(employeesTable.id, id)).returning();
   if (!employee) return res.status(404).json({ error: "Employee not found" });
-  return res.json({ ...employee, salary: Number(employee.salary), billableRate: Number(employee.billableRate), utilizationPct: Number(employee.utilizationPct) });
+  return res.json(mapEmp(employee));
 });
 
 router.delete("/employees/:id", async (req, res) => {

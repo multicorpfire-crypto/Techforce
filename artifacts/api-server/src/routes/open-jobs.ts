@@ -65,6 +65,8 @@ router.put("/open-jobs/:id", async (req, res) => {
     ...(body.notes !== undefined && { notes: body.notes ?? null }),
     ...(coIds !== undefined && { coTechnicianIds: coIds.length ? JSON.stringify(coIds) : null }),
     ...(body.assignedEmployeeId !== undefined && { assignedEmployeeId: body.assignedEmployeeId ? Number(body.assignedEmployeeId) : null }),
+    ...(body.scheduledDate !== undefined && { scheduledDate: body.scheduledDate ?? null }),
+    ...(body.scheduledTime !== undefined && { scheduledTime: body.scheduledTime ?? null }),
   }).where(eq(openJobsTable.id, id)).returning();
   if (!job) return res.status(404).json({ error: "Open job not found" });
   const employees = await db.select().from(employeesTable);

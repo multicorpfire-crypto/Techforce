@@ -119,18 +119,20 @@ function AssignScheduleDialog({
     setSaving(true);
     setError("");
     try {
-      await updateJob(target.jobId, {
-        employeeId:    Number(empId),
-        scheduledDate: date,
-        scheduledTime: time || "08:00",
-        status:        "pending",
-      });
-      // Also store co-technicians on the open job record
-      await fetch(`/api/open-jobs/${target.jobId}`, {
+      const res = await fetch(`/api/open-jobs/${target.jobId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assignedEmployeeId: Number(empId), coTechnicianIds: coTechIds }),
+        body: JSON.stringify({
+          assignedEmployeeId: Number(empId),
+          coTechnicianIds: coTechIds,
+          scheduledDate: date,
+          scheduledTime: time || "08:00",
+        }),
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Failed to assign" }));
+        throw new Error((err as { error?: string }).error ?? "Failed to assign job");
+      }
       onSaved();
       onClose();
     } catch (e) {
@@ -343,7 +345,11 @@ export function OpenJobsPage() {
 
   async function unassign(jobId: string) {
     try {
-      await updateJob(Number(jobId), { employeeId: null, scheduledDate: null, scheduledTime: null });
+      await fetch(`/api/open-jobs/${jobId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignedEmployeeId: null, scheduledDate: null, scheduledTime: null }),
+      });
       await reload();
     } catch { /* ignore */ }
   }

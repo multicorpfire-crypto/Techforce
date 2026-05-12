@@ -40,3 +40,4 @@ export { TasksPage } from "./TasksPage";
 export { CustomerRequestsPage } from "./CustomerRequestsPage";
 export { DataManagementPage } from "./DataManagementPage";
 export { PayrollPage } from "./PayrollPage";
+export { TaxPage } from "./TaxPage";

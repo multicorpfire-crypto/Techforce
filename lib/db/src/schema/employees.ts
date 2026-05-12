@@ -15,6 +15,8 @@ export const employeesTable = pgTable("employees", {
   allowedTrainingDays: integer("allowed_training_days").notNull().default(3),
   trainingDaysUsedYtd: integer("training_days_used_ytd").notNull().default(0),
   utilizationPct: decimal("utilization_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+  hourlyRate: decimal("hourly_rate", { precision: 8, scale: 2 }),
+  hoursPerDay: decimal("hours_per_day", { precision: 4, scale: 2 }).notNull().default("8"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

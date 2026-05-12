@@ -36,6 +36,8 @@ export const openJobsTable = pgTable("open_jobs", {
   priority: text("priority").notNull().default("medium"),
   assignedEmployeeId: integer("assigned_employee_id"),
   coTechnicianIds: text("co_technician_ids"),
+  scheduledDate: date("scheduled_date"),
+  scheduledTime: text("scheduled_time"),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

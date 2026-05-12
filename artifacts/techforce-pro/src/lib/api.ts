@@ -15,6 +15,8 @@ export interface ApiEmployee {
   allowedTrainingDays: number;
   trainingDaysUsedYtd: number;
   utilizationPct: number;
+  hourlyRate: number | null;
+  hoursPerDay: number;
   isActive: boolean;
 }
 
@@ -124,6 +126,8 @@ export interface ApiOpenJob {
   assignedEmployeeName: string | null;
   coTechnicianIds: number[];
   coTechnicianNames: string[];
+  scheduledDate: string | null;
+  scheduledTime: string | null;
 }
 
 // ─── Fetch helper ─────────────────────────────────────────────────────────────
