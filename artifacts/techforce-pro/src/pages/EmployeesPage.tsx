@@ -69,8 +69,8 @@ function EditEmployeeDialog({
     name: emp.name,
     role: emp.role,
     certs: emp.certifications.join(", "),
-    salary: String(emp.salary),
-    billRate: String(emp.billableRate),
+    hourlyRate: String(emp.hourlyRate != null ? Number(emp.hourlyRate).toFixed(2) : (emp.salary / 2080).toFixed(2)),
+    hoursPerDay: String(emp.hoursPerDay ?? 8),
     homeZip: emp.homeZip ?? "",
     shopDaysAllowed: String(emp.allowedShopDays),
     trainingDays: String(extra.trainingDays),
@@ -85,12 +85,16 @@ function EditEmployeeDialog({
   async function handleSave() {
     setSaving(true);
     try {
+      const hr  = Number(form.hourlyRate) || (emp.hourlyRate != null ? Number(emp.hourlyRate) : emp.salary / 2080);
+      const hpd = Number(form.hoursPerDay) || 8;
       const updated = await updateEmployee(emp.id, {
         name: form.name.trim() || emp.name,
         role: form.role || emp.role,
         certifications: form.certs.split(",").map(c => c.trim()).filter(Boolean),
-        salary: Number(form.salary) || emp.salary,
-        billableRate: Number(form.billRate) || emp.billableRate,
+        hourlyRate: hr,
+        hoursPerDay: hpd,
+        salary: Math.round(hr * hpd * 260),
+        billableRate: Math.round(hr * hpd),
         homeZip: form.homeZip.trim() || emp.homeZip,
         allowedShopDays: Number(form.shopDaysAllowed) || emp.allowedShopDays,
       });
@@ -144,14 +148,17 @@ function EditEmployeeDialog({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">Annual Salary ($)</Label>
-              <Input type="number" value={form.salary} onChange={e => setField("salary", e.target.value)} />
+              <Label className="text-xs">Hourly Rate ($/hr)</Label>
+              <Input type="number" step="0.01" value={form.hourlyRate} onChange={e => setField("hourlyRate", e.target.value)} />
             </div>
             <div>
-              <Label className="text-xs">Bill Rate ($/day)</Label>
-              <Input type="number" value={form.billRate} onChange={e => setField("billRate", e.target.value)} />
+              <Label className="text-xs">Hours / Day</Label>
+              <Input type="number" step="0.5" value={form.hoursPerDay} onChange={e => setField("hoursPerDay", e.target.value)} />
             </div>
           </div>
+          <p className="text-[10px] text-muted-foreground -mt-1">
+            Annual est. ${isNaN(Number(form.hourlyRate)) ? "—" : (Number(form.hourlyRate) * (Number(form.hoursPerDay) || 8) * 260).toLocaleString()} · Daily wage ${isNaN(Number(form.hourlyRate)) ? "—" : (Number(form.hourlyRate) * (Number(form.hoursPerDay) || 8)).toFixed(0)} · Bill rate = actual job revenue per day
+          </p>
 
           {/* Day allocations */}
           <div className="space-y-1">
@@ -188,7 +195,7 @@ function EditEmployeeDialog({
 
 function AddEmployeeDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (emp: ApiEmployee) => void }) {
   const [form, setForm] = useState({
-    name: "", role: "extinguisher_tech", salary: "", billRate: "", certs: "", homeZip: "",
+    name: "", role: "extinguisher_tech", hourlyRate: "", hoursPerDay: "8", certs: "", homeZip: "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -197,24 +204,28 @@ function AddEmployeeDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
   }
 
   async function handleAdd() {
-    if (!form.name.trim() || !form.salary || !form.billRate) {
-      toast.error("Name, salary, and bill rate are required");
+    if (!form.name.trim() || !form.hourlyRate) {
+      toast.error("Name and hourly rate are required");
       return;
     }
     setSaving(true);
     try {
+      const hr  = Number(form.hourlyRate);
+      const hpd = Number(form.hoursPerDay) || 8;
       const emp = await createEmployee({
         name: form.name.trim(),
         role: form.role,
-        salary: Number(form.salary),
-        billableRate: Number(form.billRate),
+        hourlyRate: hr,
+        hoursPerDay: hpd,
+        salary: Math.round(hr * hpd * 260),
+        billableRate: Math.round(hr * hpd),
         certifications: form.certs.split(",").map(c => c.trim()).filter(Boolean),
         homeZip: form.homeZip.trim() || "00000",
         isActive: true,
       });
       onAdd(emp);
       onClose();
-      setForm({ name: "", role: "extinguisher_tech", salary: "", billRate: "", certs: "", homeZip: "" });
+      setForm({ name: "", role: "extinguisher_tech", hourlyRate: "", hoursPerDay: "8", certs: "", homeZip: "" });
       toast.success(`${emp.name} added`);
     } catch {
       toast.error("Failed to add employee");
@@ -244,9 +255,14 @@ function AddEmployeeDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label className="text-xs">Annual Salary ($) *</Label><Input type="number" placeholder="55000" value={form.salary} onChange={e => setField("salary", e.target.value)} /></div>
-            <div><Label className="text-xs">Bill Rate ($/day) *</Label><Input type="number" placeholder="900" value={form.billRate} onChange={e => setField("billRate", e.target.value)} /></div>
+            <div><Label className="text-xs">Hourly Rate ($/hr) *</Label><Input type="number" step="0.01" placeholder="26.50" value={form.hourlyRate} onChange={e => setField("hourlyRate", e.target.value)} /></div>
+            <div><Label className="text-xs">Hours / Day</Label><Input type="number" step="0.5" placeholder="8" value={form.hoursPerDay} onChange={e => setField("hoursPerDay", e.target.value)} /></div>
           </div>
+          {form.hourlyRate && !isNaN(Number(form.hourlyRate)) && (
+            <p className="text-[10px] text-muted-foreground -mt-1">
+              Daily wage ≈ ${(Number(form.hourlyRate) * (Number(form.hoursPerDay) || 8)).toFixed(0)} · Annual est. ${(Number(form.hourlyRate) * (Number(form.hoursPerDay) || 8) * 260).toLocaleString()} · Bill rate is computed from actual job revenue
+            </p>
+          )}
           <div><Label className="text-xs">Certifications (comma-separated)</Label><Input placeholder="suppression, extinguisher" value={form.certs} onChange={e => setField("certs", e.target.value)} /></div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -375,7 +391,7 @@ export function EmployeesPage() {
                 </div>
                 <div className="text-xl font-extrabold">
                   {showHourly
-                    ? `$${active.length > 0 ? (active.reduce((s, e) => s + e.salary, 0) / active.length / 2080).toFixed(2) : "—"}/hr`
+                    ? `$${active.length > 0 ? (active.reduce((s, e) => s + (e.hourlyRate != null ? Number(e.hourlyRate) : e.salary / 2080), 0) / active.length).toFixed(2) : "—"}/hr`
                     : `$${(active.reduce((s, e) => s + e.salary, 0) / 1000).toFixed(0)}K`
                   }
                 </div>
@@ -468,8 +484,10 @@ export function EmployeesPage() {
                   {isManager && (
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-2.5">
-                        <div className="text-[10px] text-emerald-600 font-medium">Bill Rate</div>
-                        <div className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">${emp.billableRate}/day</div>
+                        <div className="text-[10px] text-emerald-600 font-medium">Hourly Rate</div>
+                        <div className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">
+                          ${emp.hourlyRate != null ? Number(emp.hourlyRate).toFixed(2) : toHourly(emp.salary)}/hr
+                        </div>
                       </div>
                       <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5">
                         <div className="text-[10px] text-blue-600 font-medium">Shop Days</div>

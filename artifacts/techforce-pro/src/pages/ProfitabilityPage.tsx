@@ -23,6 +23,7 @@ type Period = "weekly" | "monthly" | "annual";
 
 interface BurdenParams {
   burdenPct: number;
+  taxPct: number;
   fuelPerDay: number;
   toolsPerDay: number;
   workDaysPerYear: number;
@@ -33,6 +34,7 @@ interface BurdenParams {
 
 interface TechRow {
   id: string; name: string; role: string; salary: number;
+  hourlyRate: number; hoursPerDay: number;
   billRate: number; utilization: number;
   shopDaysUsed: number; shopDaysAllowed: number;
   revenueYTD: number; revenueMonth: number; status: string;
@@ -72,18 +74,18 @@ function workDays(period: Period, p: BurdenParams) {
 
 function calcRow(tech: TechRow, rate: number, period: Period, p: BurdenParams) {
   const wd = workDays(period, p);
-  const mult = wd / p.workDaysPerYear;
   const billableDays = Math.round(wd * (tech.utilization / 100));
-  const shopDays = wd - billableDays;
-  const revenue   = rate * billableDays;
-  const salaryCost = tech.salary * mult;
-  const burdenCost = tech.salary * (p.burdenPct / 100) * mult;
-  const fuelCost   = billableDays * p.fuelPerDay;
-  const toolsCost  = billableDays * p.toolsPerDay;
-  const totalCost  = salaryCost + burdenCost + fuelCost + toolsCost;
-  const netProfit  = revenue - totalCost;
+  const shopDays     = wd - billableDays;
+  const revenue      = rate * billableDays;
+  const dailyWage    = tech.hourlyRate * tech.hoursPerDay;
+  const wageCost     = dailyWage * wd;
+  const burdenCost   = wageCost * (p.burdenPct / 100);
+  const fuelCost     = billableDays * p.fuelPerDay;
+  const toolsCost    = billableDays * p.toolsPerDay;
+  const totalCost    = wageCost + burdenCost + fuelCost + toolsCost;
+  const netProfit    = revenue - totalCost;
   const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : 0;
-  return { revenue, salaryCost, burdenCost, fuelCost, toolsCost, totalCost, netProfit, roi, billableDays, shopDays };
+  return { revenue, salaryCost: wageCost, burdenCost, fuelCost, toolsCost, totalCost, netProfit, roi, billableDays, shopDays };
 }
 
 // ─── Day cell (weekly table) ──────────────────────────────────────────────────
@@ -118,7 +120,7 @@ function WeeklyTable({
   params: BurdenParams;
   hourly: boolean;
   empSchedules: WeekSchedule[];
-  salaryData: Array<{ id: string; salary: number }>;
+  salaryData: Array<{ id: string; hourlyRate: number; hoursPerDay: number }>;
   canEditShopDays?: boolean;
   onShopDayChange?: (techId: string, used: number) => void;
   shopDaysData?: Record<string, { used: number; allowed: number }>;
@@ -248,8 +250,8 @@ function WeeklyTable({
 
   const totalWeekRev = empSchedules.reduce((s, emp) => s + getTechWeekTotal(emp), 0);
 
-  const salaryCostWeek = salaryData.reduce((s, e) => s + (e.salary / params.workDaysPerYear) * params.workDaysPerWeek, 0);
-  const burdenCostWeek = salaryData.reduce((s, e) => s + (e.salary * (params.burdenPct / 100) / params.workDaysPerYear) * params.workDaysPerWeek, 0);
+  const salaryCostWeek = salaryData.reduce((s, e) => s + e.hourlyRate * e.hoursPerDay * params.workDaysPerWeek, 0);
+  const burdenCostWeek = salaryData.reduce((s, e) => s + e.hourlyRate * e.hoursPerDay * params.workDaysPerWeek * (params.burdenPct / 100), 0);
   const fuelCostWeek   = empSchedules.reduce((s, e) => s + e.days.filter((d, i) => getEffectiveType(e.techId, i, d.type) === "billable").length * params.fuelPerDay, 0);
   const toolsCostWeek  = empSchedules.reduce((s, e) => s + e.days.filter((d, i) => getEffectiveType(e.techId, i, d.type) === "billable").length * params.toolsPerDay, 0);
   const netWeekPL = totalWeekRev - salaryCostWeek - burdenCostWeek - fuelCostWeek - toolsCostWeek;
@@ -599,7 +601,7 @@ function WeeklyTable({
       {/* Expense summary rows */}
       <div className="border-t border-border divide-y divide-border/50">
         {[
-          { label: "💼 Salary Cost (pro-rated)", value: salaryCostWeek, cls: "text-muted-foreground" },
+          { label: "💼 Wage Cost (hourly × hrs/day)", value: salaryCostWeek, cls: "text-muted-foreground" },
           { label: `📊 Payroll Burden (${params.burdenPct}%)`, value: burdenCostWeek, cls: "text-muted-foreground" },
           { label: `⛽ Fuel (${fmt(params.fuelPerDay)}/day)`, value: fuelCostWeek, cls: "text-amber-600 dark:text-amber-400" },
           { label: `🔧 Tools (${fmt(params.toolsPerDay)}/day)`, value: toolsCostWeek, cls: "text-blue-600 dark:text-blue-400" },
@@ -653,12 +655,20 @@ function BurdenSettingsDialog({
                 <Input className="h-8 text-xs" value={draft.burdenPct} onChange={e => upd("burdenPct", e.target.value)}/>
                 <span className="text-xs text-muted-foreground">%</span>
               </div>
-              <p className="text-[10px] text-muted-foreground">Taxes, benefits on top of salary</p>
+              <p className="text-[10px] text-muted-foreground">Employer taxes + benefits on top of wages</p>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Income Tax Rate %</Label>
+              <div className="flex items-center gap-1">
+                <Input className="h-8 text-xs" value={draft.taxPct} onChange={e => upd("taxPct", e.target.value)}/>
+                <span className="text-xs text-muted-foreground">%</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">Applied to net profit in P&L table and projections</p>
             </div>
             <div className="space-y-1">
               <Label className="text-xs font-semibold">Working Days / Year</Label>
               <Input className="h-8 text-xs" value={draft.workDaysPerYear} onChange={e => upd("workDaysPerYear", e.target.value)}/>
-              <p className="text-[10px] text-muted-foreground">Used for daily salary proration</p>
+              <p className="text-[10px] text-muted-foreground">Used for wage cost scaling</p>
             </div>
             <div className="space-y-1">
               <Label className="text-xs font-semibold">Working Days / Month</Label>
@@ -847,7 +857,7 @@ function PnLFormulaPanel({ params, hourly, onEditParams }: { params: BurdenParam
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 const DEFAULT_PARAMS: BurdenParams = {
-  burdenPct: 30, fuelPerDay: 85, toolsPerDay: 40,
+  burdenPct: 30, taxPct: 25, fuelPerDay: 85, toolsPerDay: 40,
   workDaysPerYear: 260, workDaysPerMonth: 22, workDaysPerWeek: 5, hoursPerDay: 8,
 };
 
@@ -934,6 +944,8 @@ export function ProfitabilityPage() {
     name: e.name,
     role: e.role,
     salary: e.salary,
+    hourlyRate: e.hourlyRate != null ? Number(e.hourlyRate) : e.salary / 2080,
+    hoursPerDay: e.hoursPerDay ?? 8,
     billRate: techRates[String(e.id)] ?? e.billableRate,
     utilization: e.utilizationPct,
     shopDaysUsed: e.shopDaysUsedYtd,
@@ -962,7 +974,19 @@ export function ProfitabilityPage() {
     };
   });
 
-  const salaryData = apiEmployees.map(e => ({ id: String(e.id), salary: e.salary }));
+  const salaryData = apiEmployees.map(e => ({
+    id: String(e.id),
+    hourlyRate: e.hourlyRate != null ? Number(e.hourlyRate) : e.salary / 2080,
+    hoursPerDay: e.hoursPerDay ?? 8,
+  }));
+
+  const projectionTotals = useMemo(() => {
+    const compute = (p: Period) => techRows.reduce((acc, t) => {
+      const r = calcRow(t, techRates[t.id] ?? t.billRate, p, params);
+      return { revenue: acc.revenue + r.revenue, totalCost: acc.totalCost + r.totalCost, netProfit: acc.netProfit + r.netProfit };
+    }, { revenue: 0, totalCost: 0, netProfit: 0 });
+    return { weekly: compute("weekly"), monthly: compute("monthly"), annual: compute("annual") };
+  }, [techRows, techRates, params]);
 
   const pnlRows = useMemo(() =>
     techRows.map(t => ({ tech: t, ...calcRow(t, techRates[t.id] ?? t.billRate, period, params) })),
@@ -1153,7 +1177,7 @@ export function ProfitabilityPage() {
                 <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">
                   Revenue{hourly ? " /hr" : ""}
                 </th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Salary</th>
+                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Wage Cost</th>
                 <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Burden</th>
                 <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Fuel+Tools</th>
                 <th className="text-right px-4 py-2.5 text-xs font-medium text-muted-foreground">Net P&L</th>
@@ -1208,8 +1232,89 @@ export function ProfitabilityPage() {
                   </Badge>
                 </td>
               </tr>
+              {totals.netProfit > 0 && (
+                <tr className="bg-amber-50/50 dark:bg-amber-950/10">
+                  <td className="px-4 py-2.5 text-sm text-amber-700 dark:text-amber-400 font-medium">
+                    🏛 Est. Income Tax ({params.taxPct}%)
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-xs text-muted-foreground hidden md:table-cell" colSpan={3}>on net profit</td>
+                  <td className="px-3 py-2.5 hidden md:table-cell" />
+                  <td className="px-4 py-2.5 text-right">
+                    <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                      ({fmt(totals.netProfit * (params.taxPct / 100))})
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5" />
+                </tr>
+              )}
+              {totals.netProfit > 0 && (
+                <tr className="bg-primary/5 font-semibold">
+                  <td className="px-4 py-3 text-sm text-foreground">After-Tax Net</td>
+                  <td className="px-3 py-3" colSpan={4} />
+                  <td className="px-4 py-3 text-right">
+                    <span className={`text-lg font-bold ${totals.netProfit * (1 - params.taxPct / 100) >= 0 ? "text-primary" : "text-red-500"}`}>
+                      {totals.netProfit * (1 - params.taxPct / 100) >= 0 ? "+" : ""}{fmt(totals.netProfit * (1 - params.taxPct / 100))}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3" />
+                </tr>
+              )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Revenue Projections */}
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="px-4 py-3 border-b">
+          <h3 className="font-semibold text-foreground flex items-center gap-2">
+            <TrendingUp className="size-4 text-primary"/> Revenue Projections
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Projected incoming revenue, costs, and after-tax net — based on current billing rates and utilization
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border">
+          {([
+            { label: "Weekly",  icon: "📅", key: "weekly"  as const },
+            { label: "Monthly", icon: "📆", key: "monthly" as const },
+            { label: "Annual",  icon: "📊", key: "annual"  as const },
+          ]).map(({ label, icon, key }) => {
+            const t = projectionTotals[key];
+            const taxAmt   = t.netProfit > 0 ? t.netProfit * (params.taxPct / 100) : 0;
+            const afterTax = t.netProfit - taxAmt;
+            return (
+              <div key={key} className="p-4 space-y-3">
+                <div className="text-sm font-semibold text-foreground">{icon} {label}</div>
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">Incoming Revenue</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">{fmt(t.revenue)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">Total Cost</span>
+                    <span className="font-medium text-red-500">({fmt(t.totalCost)})</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-border/50 pt-1.5">
+                    <span className="text-xs font-medium">Net P&L</span>
+                    <span className={`font-bold ${t.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
+                      {t.netProfit >= 0 ? "+" : ""}{fmt(t.netProfit)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">Est. Tax ({params.taxPct}%)</span>
+                    <span className="text-xs text-amber-600 dark:text-amber-400">({fmt(taxAmt)})</span>
+                  </div>
+                  <div className="flex items-center justify-between bg-primary/5 rounded-lg px-2.5 py-2">
+                    <span className="text-xs font-semibold">After-Tax Keep</span>
+                    <span className={`text-base font-extrabold ${afterTax >= 0 ? "text-primary" : "text-red-500"}`}>
+                      {afterTax >= 0 ? "+" : ""}{fmt(afterTax)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -1217,7 +1322,7 @@ export function ProfitabilityPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Revenue vs. Cost vs. Profit — {periodLabel}</CardTitle>
-          <CardDescription>Full cost stack: salary + payroll burden + fuel + tools</CardDescription>
+          <CardDescription>Full cost stack: hourly wage + payroll burden + fuel + tools</CardDescription>
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={280}>
