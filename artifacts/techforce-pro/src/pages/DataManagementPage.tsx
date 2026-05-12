@@ -1,9 +1,9 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import {
   Database, Download, Upload, Trash2, Play, CheckCircle2,
   AlertTriangle, FileJson, Users, Building2, Briefcase,
   FileText, RefreshCw, Info, Package, FileCode2, TableProperties,
-  ChevronRight,
+  ChevronRight, Search, ArrowLeft, DollarSign,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import {
   adminSeedDemo, adminClearAll, adminExport, adminImport,
   type AdminExportData,
@@ -43,7 +44,9 @@ function downloadCsv(rows: Record<string, unknown>[], filename: string) {
 }
 
 function fmt(n: number) { return n.toLocaleString(); }
-function fmtCurrency(n: number) { return "$" + Math.round(n).toLocaleString(); }
+function fmtCurrency(n: number) {
+  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 // ─── File Parsers ─────────────────────────────────────────────────────────────
 
@@ -99,12 +102,10 @@ interface SFParseResult {
 function parseSFHtmlReport(html: string): SFParseResult | null {
   const doc = new DOMParser().parseFromString(html, "text/html");
 
-  // Date range from the header table
   const fieldTitles = Array.from(doc.querySelectorAll(".fieldTitle"));
   const dateRangeEl = fieldTitles.find(el => el.textContent?.trim() === "Date Range");
   const dateRange = dateRangeEl?.nextElementSibling?.textContent?.trim() ?? "";
 
-  // Find all tech name sections and rate tables
   const techNameEls = Array.from(doc.querySelectorAll("table.customerName td"));
   const rateTables  = Array.from(doc.querySelectorAll("table.rateTable"));
 
@@ -119,10 +120,7 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
   const empMap  = new Map<string, number>();
   let empId = 1, custId = 1;
 
-  const numSections = Math.min(
-    Math.max(techNameEls.length, 1),
-    rateTables.length
-  );
+  const numSections = Math.min(Math.max(techNameEls.length, 1), rateTables.length);
 
   for (let ti = 0; ti < numSections; ti++) {
     const techName = techNameEls[ti]?.textContent?.trim() ?? `Technician ${ti + 1}`;
@@ -148,9 +146,8 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
 
     while (i < rows.length) {
       const cells = Array.from(rows[i].querySelectorAll("td"));
-
-      // Job info row: first cell contains a numeric link (SF job ID)
       const firstLink = cells[0]?.querySelector("a");
+
       if (firstLink && /^\d+$/.test(firstLink.textContent?.trim() ?? "")) {
         const jobNum    = firstLink.textContent?.trim() ?? "";
         const dateStr   = cells[1]?.textContent?.trim() ?? "";
@@ -159,19 +156,16 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
         const customerName = (custAnchor ?? cells[6])?.textContent?.trim() ?? "Unknown";
         const details   = cells[7]?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
-        // Financial row immediately follows
         let jobTotal = 0, techTotal = 0;
         if (i + 1 < rows.length) {
           const finCells = Array.from(rows[i + 1].querySelectorAll("td"));
           if (finCells[0]?.textContent?.trim().startsWith("$")) {
-            // cols: Products, Services, Discounts, Labor, Expenses(B), TechTotal, JobTotal, Payments, TotalDue
             techTotal = parseMoney(finCells[5]?.textContent ?? "0");
             jobTotal  = parseMoney(finCells[6]?.textContent ?? "0");
-            i++; // consume financial row
+            i++;
           }
         }
 
-        // Skip note rows (colspan, or "*" annotations)
         while (i + 1 < rows.length) {
           const nextTd = rows[i + 1].querySelector("td");
           const isNote = nextTd?.getAttribute("colspan") ||
@@ -180,7 +174,6 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
           if (isNote) i++; else break;
         }
 
-        // Find / create customer
         if (!custMap.has(customerName)) {
           customers.push({
             id: custId, name: customerName,
@@ -192,7 +185,6 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
         }
         const currentCustId = custMap.get(customerName)!;
 
-        // Map SF status
         const sfDone = ["Invoiced", "Job Closed", "Completed", "Complete", "Closed"];
         const status = sfDone.includes(sfStatus) ? "completed" : "pending";
         const invoiceStatus = sfStatus === "Invoiced" ? "sent"
@@ -202,9 +194,10 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
         const serviceType   = inferServiceType(details);
         const revenue       = jobTotal > 0 ? jobTotal : techTotal;
         const notes         = [details, `SF#${jobNum}`].filter(Boolean).join(" | ");
+        const jobIdx        = jobs.length;
 
         jobs.push({
-          id: jobs.length + 1,
+          id: jobIdx + 1,
           customerId: currentCustId, employeeId: currentEmpId,
           serviceType, status, priority: "medium",
           scheduledDate, dueDate: scheduledDate,
@@ -212,33 +205,28 @@ function parseSFHtmlReport(html: string): SFParseResult | null {
           certificationRequired: "any",
         });
 
-        // Create invoice for completed jobs, backdating generatedAt to the job date
         if (revenue > 0 && status === "completed") {
           invoices.push({
             invoiceNumber: `SF-${jobNum}`,
             customerId: currentCustId, jobId: null, techId: currentEmpId,
             lineItems: [{ service: details || serviceType, quantity: 1, rate: revenue, total: revenue }],
             totalAmount: revenue, status: invoiceStatus,
-            // backdate to job date so payroll period filters correctly
             generatedAt: scheduledDate
               ? new Date(scheduledDate + "T12:00:00").toISOString()
               : new Date().toISOString(),
+            _jobIdx: jobIdx, // internal: which job this invoice belongs to
           });
         }
       }
-
       i++;
     }
   }
 
   const totalRevenue = invoices.reduce((s, inv) => s + Number(inv.totalAmount), 0);
-
   return {
     data: { employees, customers, jobs, invoices },
     techNames: employees.map(e => String(e.name)),
-    totalJobs: jobs.length,
-    totalRevenue,
-    dateRange,
+    totalJobs: jobs.length, totalRevenue, dateRange,
   };
 }
 
@@ -332,78 +320,76 @@ function parseCsvFile(text: string): CsvParseResult | null {
     return { data: { customers }, entityType, rowCount: customers.length, detectedColumns: rawHeaders };
   }
 
-  if (entityType === "jobs" || entityType === "unknown") {
-    const custMap = new Map<string, number>();
-    const empMap  = new Map<string, number>();
-    const customers: Record<string, unknown>[] = [];
-    const employees: Record<string, unknown>[] = [];
-    const jobs:      Record<string, unknown>[] = [];
-    const invoices:  Record<string, unknown>[] = [];
-    let custId = 1, empId = 1;
+  // Jobs CSV
+  const custMap = new Map<string, number>();
+  const empMap  = new Map<string, number>();
+  const customers: Record<string, unknown>[] = [];
+  const employees: Record<string, unknown>[] = [];
+  const jobs:      Record<string, unknown>[] = [];
+  const invoices:  Record<string, unknown>[] = [];
+  let custId = 1, empId = 1;
 
-    for (const row of dataRows) {
-      const custName  = get(row, "customer", "client", "company");
-      const empName   = get(row, "tech", "technician", "employee", "assigned");
-      const dateStr   = get(row, "date", "scheduled", "service_date", "job_date");
-      const revStr    = get(row, "revenue", "total", "amount", "price", "job_total");
-      const statusStr = get(row, "status").toLowerCase();
-      const serviceStr = get(row, "service", "type", "category");
-      const notes     = get(row, "notes", "description", "details", "job_details");
+  for (const row of dataRows) {
+    const custName  = get(row, "customer", "client", "company");
+    const empName   = get(row, "tech", "technician", "employee", "assigned");
+    const dateStr   = get(row, "date", "scheduled", "service_date", "job_date");
+    const revStr    = get(row, "revenue", "total", "amount", "price", "job_total");
+    const statusStr = get(row, "status").toLowerCase();
+    const serviceStr = get(row, "service", "type", "category");
+    const notes     = get(row, "notes", "description", "details", "job_details");
 
-      if (!custName && !dateStr && !revStr) continue;
+    if (!custName && !dateStr && !revStr) continue;
 
-      if (custName && !custMap.has(custName)) {
-        customers.push({ id: custId, name: custName, facilityType: "commercial", address: "", contactName: "", contactPhone: "", inspectionFrequency: "annual", isActive: true });
-        custMap.set(custName, custId++);
-      }
-      if (empName && !empMap.has(empName)) {
-        employees.push({ id: empId, name: empName, role: "extinguisher_tech", salary: 50000, billableRate: 800, homeZip: "00000", certifications: [], allowedShopDays: 5, shopDaysUsedYtd: 0, allowedTrainingDays: 3, trainingDaysUsedYtd: 0, utilizationPct: 0, isActive: true });
-        empMap.set(empName, empId++);
-      }
-
-      const sfDone = ["invoiced", "job closed", "completed", "complete", "done", "closed", "paid"];
-      const status = sfDone.includes(statusStr) ? "completed" : "pending";
-      const scheduledDate = parseAnyDate(dateStr);
-      const revenue = parseMoney(revStr);
-
-      jobs.push({
-        id: jobs.length + 1,
-        customerId: custName ? custMap.get(custName)! : 0,
-        employeeId: empName ? empMap.get(empName)! : null,
-        serviceType: inferServiceType(serviceStr + " " + notes),
-        status, priority: "medium",
-        scheduledDate, dueDate: scheduledDate,
-        revenue, quantity: 1,
-        notes: notes || null,
-        certificationRequired: "any",
-      });
-
-      if (revenue > 0 && status === "completed") {
-        invoices.push({
-          invoiceNumber: `CSV-${Date.now()}-${jobs.length}`,
-          customerId: custName ? custMap.get(custName)! : 0,
-          jobId: null,
-          techId: empName ? empMap.get(empName)! : null,
-          lineItems: [{ service: serviceStr || "Service", quantity: 1, rate: revenue, total: revenue }],
-          totalAmount: revenue,
-          status: "sent",
-          generatedAt: scheduledDate
-            ? new Date(scheduledDate + "T12:00:00").toISOString()
-            : new Date().toISOString(),
-        });
-      }
+    if (custName && !custMap.has(custName)) {
+      customers.push({ id: custId, name: custName, facilityType: "commercial", address: "", contactName: "", contactPhone: "", inspectionFrequency: "annual", isActive: true });
+      custMap.set(custName, custId++);
+    }
+    if (empName && !empMap.has(empName)) {
+      employees.push({ id: empId, name: empName, role: "extinguisher_tech", salary: 50000, billableRate: 800, homeZip: "00000", certifications: [], allowedShopDays: 5, shopDaysUsedYtd: 0, allowedTrainingDays: 3, trainingDaysUsedYtd: 0, utilizationPct: 0, isActive: true });
+      empMap.set(empName, empId++);
     }
 
-    const data: ParsedData = {};
-    if (employees.length) data.employees = employees;
-    if (customers.length) data.customers = customers;
-    if (jobs.length) data.jobs = jobs;
-    if (invoices.length) data.invoices = invoices;
+    const sfDone = ["invoiced", "job closed", "completed", "complete", "done", "closed", "paid"];
+    const status = sfDone.includes(statusStr) ? "completed" : "pending";
+    const scheduledDate = parseAnyDate(dateStr);
+    const revenue = parseMoney(revStr);
+    const jobIdx = jobs.length;
 
-    return { data, entityType: "jobs", rowCount: jobs.length, detectedColumns: rawHeaders };
+    jobs.push({
+      id: jobIdx + 1,
+      customerId: custName ? custMap.get(custName)! : 0,
+      employeeId: empName ? empMap.get(empName)! : null,
+      serviceType: inferServiceType(serviceStr + " " + notes),
+      status, priority: "medium",
+      scheduledDate, dueDate: scheduledDate,
+      revenue, quantity: 1,
+      notes: notes || null,
+      certificationRequired: "any",
+    });
+
+    if (revenue > 0 && status === "completed") {
+      invoices.push({
+        invoiceNumber: `CSV-${Date.now()}-${jobs.length}`,
+        customerId: custName ? custMap.get(custName)! : 0,
+        jobId: null,
+        techId: empName ? empMap.get(empName)! : null,
+        lineItems: [{ service: serviceStr || "Service", quantity: 1, rate: revenue, total: revenue }],
+        totalAmount: revenue, status: "sent",
+        generatedAt: scheduledDate
+          ? new Date(scheduledDate + "T12:00:00").toISOString()
+          : new Date().toISOString(),
+        _jobIdx: jobIdx,
+      });
+    }
   }
 
-  return null;
+  const data: ParsedData = {};
+  if (employees.length) data.employees = employees;
+  if (customers.length) data.customers = customers;
+  if (jobs.length) data.jobs = jobs;
+  if (invoices.length) data.invoices = invoices;
+
+  return { data, entityType: "jobs", rowCount: jobs.length, detectedColumns: rawHeaders };
 }
 
 type FileFormat = "json" | "sf-html" | "csv";
@@ -460,10 +446,10 @@ function resetLicenseSeed() {
 }
 
 function DemoDataTab() {
-  const [seeding,  setSeeding]  = useState(false);
-  const [clearing, setClearing] = useState(false);
+  const [seeding,   setSeeding]   = useState(false);
+  const [clearing,  setClearing]  = useState(false);
   const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
-  const [lastSeed, setLastSeed] = useState<string[] | null>(null);
+  const [lastSeed,  setLastSeed]  = useState<string[] | null>(null);
 
   async function handleSeed() {
     setSeeding(true);
@@ -522,8 +508,8 @@ function DemoDataTab() {
         <CardContent className="space-y-4">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              { icon: Users, label: "Employees", desc: "Ernest McKinley (tech), Tyler Beaumont (supervisor), Ephraim Osei (tech)" },
-              { icon: Building2, label: "Customers", desc: "Harbor View Condominiums, Riverside Elementary, Gold Coast Restaurant Group" },
+              { icon: Users,     label: "Employees", desc: "Ernest McKinley (tech), Tyler Beaumont (supervisor), Ephraim Osei (tech)" },
+              { icon: Building2, label: "Customers",  desc: "Harbor View Condominiums, Riverside Elementary, Gold Coast Restaurant Group" },
               { icon: Briefcase, label: "Jobs & Invoices", desc: "6 jobs (3 completed, 3 pending) + 3 invoices across all customers" },
             ].map(({ icon: Icon, label, desc }) => (
               <div key={label} className="rounded-lg border bg-muted/30 p-3">
@@ -578,9 +564,8 @@ function DemoDataTab() {
         description="This will permanently delete ALL employees, customers, jobs, invoices, and related records from the database, AND clear all locally cached data. This cannot be undone."
         confirmLabel="Yes, I want to clear everything"
         onConfirm={() => setClearStep(2)} onCancel={() => setClearStep(0)} />
-
       <ConfirmDialog open={clearStep === 2} title="Final Warning — Are You Absolutely Sure?" danger
-        description="You are about to permanently erase all data. There is no undo, no backup, and no recovery. Click 'Delete Everything' only if you are 100% certain."
+        description="You are about to permanently erase all data. There is no undo, no backup, and no recovery."
         confirmLabel="Delete Everything"
         onConfirm={handleClearAll} onCancel={() => setClearStep(0)} />
     </div>
@@ -595,16 +580,9 @@ function ExportTab() {
 
   async function fetchExport() {
     setExporting(true);
-    try {
-      const result = await adminExport();
-      setData(result);
-      return result;
-    } catch {
-      toast.error("Export failed");
-      return null;
-    } finally {
-      setExporting(false);
-    }
+    try { const r = await adminExport(); setData(r); return r; }
+    catch { toast.error("Export failed"); return null; }
+    finally { setExporting(false); }
   }
 
   async function exportAll() {
@@ -629,13 +607,13 @@ function ExportTab() {
   }
 
   const entities: { key: keyof AdminExportData["data"]; label: string; icon: React.ComponentType<{ className?: string }>; filename: string }[] = [
-    { key: "employees",          label: "Employees",           icon: Users,      filename: "employees.csv" },
-    { key: "customers",          label: "Customers",           icon: Building2,  filename: "customers.csv" },
-    { key: "customerLocations",  label: "Customer Locations",  icon: Building2,  filename: "customer-locations.csv" },
-    { key: "jobs",               label: "Jobs",                icon: Briefcase,  filename: "jobs.csv" },
-    { key: "openJobs",           label: "Open Jobs",           icon: Briefcase,  filename: "open-jobs.csv" },
-    { key: "invoices",           label: "Invoices",            icon: FileText,   filename: "invoices.csv" },
-    { key: "recurringSchedules", label: "Recurring Schedules", icon: RefreshCw,  filename: "recurring-schedules.csv" },
+    { key: "employees",         label: "Employees",          icon: Users,      filename: "employees.csv" },
+    { key: "customers",         label: "Customers",          icon: Building2,  filename: "customers.csv" },
+    { key: "customerLocations", label: "Customer Locations", icon: Building2,  filename: "customer-locations.csv" },
+    { key: "jobs",              label: "Jobs",               icon: Briefcase,  filename: "jobs.csv" },
+    { key: "openJobs",          label: "Open Jobs",          icon: Briefcase,  filename: "open-jobs.csv" },
+    { key: "invoices",          label: "Invoices",           icon: FileText,   filename: "invoices.csv" },
+    { key: "recurringSchedules",label: "Recurring Schedules",icon: RefreshCw,  filename: "recurring-schedules.csv" },
   ];
 
   return (
@@ -645,9 +623,7 @@ function ExportTab() {
           <CardTitle className="text-base flex items-center gap-2">
             <FileJson className="size-4 text-blue-600" /> Full System Export
           </CardTitle>
-          <CardDescription>
-            Downloads a single JSON file with all employees, customers, locations, jobs, invoices, and schedules. Use this for backups or migration.
-          </CardDescription>
+          <CardDescription>Downloads a single JSON file with all data for backup or migration.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {data && (
@@ -668,7 +644,7 @@ function ExportTab() {
           <CardTitle className="text-base flex items-center gap-2">
             <Download className="size-4 text-emerald-600" /> Export by Type (CSV)
           </CardTitle>
-          <CardDescription>Download individual CSV files for each data type, compatible with Excel and Google Sheets.</CardDescription>
+          <CardDescription>Download individual CSV files compatible with Excel and Google Sheets.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -691,47 +667,563 @@ function ExportTab() {
   );
 }
 
+// ─── Import Preview (editable table) ─────────────────────────────────────────
+
+const SERVICE_OPTS = [
+  { v: "hood_suppression",        l: "Hood Suppression" },
+  { v: "extinguisher_inspection", l: "Extinguisher" },
+  { v: "sprinkler_test",          l: "Sprinkler Test" },
+  { v: "standpipe_test",          l: "Standpipe" },
+  { v: "backflow_test",           l: "Backflow" },
+  { v: "exit_light_check",        l: "Exit Lights" },
+  { v: "fire_alarm_test",         l: "Fire Alarm" },
+  { v: "other",                   l: "Other" },
+] as const;
+
+const JOB_STATUS_OPTS = [
+  { v: "completed", l: "Completed" },
+  { v: "pending",   l: "Pending" },
+  { v: "cancelled", l: "Cancelled" },
+] as const;
+
+const INV_STATUS_OPTS = [
+  { v: "paid",    l: "Paid" },
+  { v: "sent",    l: "Sent" },
+  { v: "draft",   l: "Draft" },
+  { v: "overdue", l: "Overdue" },
+] as const;
+
+const ROLE_OPTS = [
+  { v: "extinguisher_tech",  l: "Extinguisher Tech" },
+  { v: "suppression_lead",   l: "Suppression Lead" },
+  { v: "sprinkler_tech",     l: "Sprinkler Tech" },
+  { v: "helper",             l: "Helper" },
+  { v: "admin",              l: "Admin" },
+  { v: "supervisor",         l: "Supervisor" },
+] as const;
+
+interface PRow {
+  idx:           number;
+  date:          string | null;
+  custName:      string;
+  empName:       string;
+  serviceType:   string;
+  revenue:       number;
+  jobStatus:     string;
+  invoiceStatus: string;
+  notes:         string;
+  customerId:    number;
+  employeeId:    number | null;
+}
+
+interface PEmp {
+  id:           number;
+  name:         string;
+  role:         string;
+  salary:       number;
+  billableRate: number;
+}
+
+// Thin cell select — no shadcn Select to keep table performance fast
+function CellSelect({ value, options, onChange, className }: {
+  value: string;
+  options: readonly { v: string; l: string }[];
+  onChange: (v: string) => void;
+  className?: string;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      className={`h-7 w-full rounded border border-input bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-ring ${className ?? ""}`}
+    >
+      {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+    </select>
+  );
+}
+
+function CellMoney({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="relative">
+      <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
+      <input
+        type="number"
+        min={0}
+        step={0.01}
+        value={value}
+        onChange={e => onChange(parseFloat(e.target.value) || 0)}
+        className="h-7 w-24 rounded border border-input bg-background pl-4 pr-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-ring"
+      />
+    </div>
+  );
+}
+
+function ImportPreview({
+  rawData, sfResult, csvResult, onBack, onImport, isImporting,
+}: {
+  rawData:    ParsedData;
+  sfResult:   SFParseResult | null;
+  csvResult:  CsvParseResult | null;
+  onBack:     () => void;
+  onImport:   (data: ParsedData, clearFirst: boolean) => void;
+  isImporting: boolean;
+}) {
+  // Build name lookup maps
+  const custById = useMemo(() => {
+    const m = new Map<number, string>();
+    rawData.customers?.forEach(c => m.set(Number(c.id), String(c.name)));
+    return m;
+  }, [rawData.customers]);
+
+  const empById = useMemo(() => {
+    const m = new Map<number, string>();
+    rawData.employees?.forEach(e => m.set(Number(e.id), String(e.name)));
+    return m;
+  }, [rawData.employees]);
+
+  // Build job → invoice index (by _jobIdx field embedded during parsing)
+  const invByJobIdx = useMemo(() => {
+    const m = new Map<number, number>(); // jobIdx → invoiceArrayIdx
+    rawData.invoices?.forEach((inv, ii) => {
+      const ji = Number((inv as Record<string, unknown>)._jobIdx ?? -1);
+      if (ji >= 0) m.set(ji, ii);
+    });
+    return m;
+  }, [rawData.invoices]);
+
+  // Editable rows
+  const [rows, setRows] = useState<PRow[]>(() =>
+    (rawData.jobs ?? []).map((j, idx) => {
+      const invIdx = invByJobIdx.get(idx) ?? -1;
+      const inv = invIdx >= 0 ? rawData.invoices?.[invIdx] as Record<string, unknown> | undefined : undefined;
+      return {
+        idx,
+        date:          j.scheduledDate ? String(j.scheduledDate) : null,
+        custName:      custById.get(Number(j.customerId)) ?? "Unknown",
+        empName:       j.employeeId != null ? (empById.get(Number(j.employeeId)) ?? "—") : "—",
+        serviceType:   String(j.serviceType ?? "other"),
+        revenue:       Number(j.revenue ?? 0),
+        jobStatus:     String(j.status ?? "pending"),
+        invoiceStatus: String(inv?.status ?? "draft"),
+        notes:         j.notes ? String(j.notes) : "",
+        customerId:    Number(j.customerId),
+        employeeId:    j.employeeId != null ? Number(j.employeeId) : null,
+      };
+    })
+  );
+
+  // Editable employees
+  const [employees, setEmployees] = useState<PEmp[]>(() =>
+    (rawData.employees ?? []).map(e => ({
+      id:           Number(e.id),
+      name:         String(e.name),
+      role:         String(e.role ?? "extinguisher_tech"),
+      salary:       Number(e.salary ?? 50000),
+      billableRate: Number(e.billableRate ?? 800),
+    }))
+  );
+
+  const [filter,     setFilter]     = useState("");
+  const [clearFirst, setClearFirst] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  // Filter
+  const visibleRows = useMemo(() => {
+    if (!filter.trim()) return rows;
+    const q = filter.toLowerCase();
+    return rows.filter(r =>
+      r.custName.toLowerCase().includes(q) ||
+      (r.date ?? "").includes(q) ||
+      r.empName.toLowerCase().includes(q) ||
+      r.serviceType.includes(q) ||
+      r.notes.toLowerCase().includes(q)
+    );
+  }, [rows, filter]);
+
+  // Live totals
+  const totalRevenue  = useMemo(() => rows.reduce((s, r) => s + r.revenue, 0), [rows]);
+  const completedJobs = useMemo(() => rows.filter(r => r.jobStatus === "completed").length, [rows]);
+  const invoiceTotal  = useMemo(() => rows.filter(r => r.jobStatus === "completed").reduce((s, r) => s + r.revenue, 0), [rows]);
+
+  function updateRow(idx: number, field: keyof PRow, value: unknown) {
+    setRows(prev => prev.map(r => r.idx === idx ? { ...r, [field]: value } : r));
+  }
+
+  function updateEmp(id: number, field: keyof PEmp, value: unknown) {
+    setEmployees(prev => prev.map(e => e.id === id ? { ...e, [field]: value } : e));
+  }
+
+  // Bulk set service type on visible rows
+  function bulkSetServiceType(svcType: string) {
+    const idxSet = new Set(visibleRows.map(r => r.idx));
+    setRows(prev => prev.map(r => idxSet.has(r.idx) ? { ...r, serviceType: svcType } : r));
+  }
+
+  function handleImport() {
+    setShowConfirm(false);
+
+    // Reconstruct ParsedData from edits
+    const updatedJobs = rows.map(r => ({
+      ...(rawData.jobs?.[r.idx] ?? {}),
+      serviceType: r.serviceType,
+      status:      r.jobStatus,
+      revenue:     r.revenue,
+    }));
+
+    const updatedInvoices = (rawData.invoices ?? []).map((inv, ii) => {
+      // Find which job this invoice belongs to
+      const jobIdx = Number((inv as Record<string, unknown>)._jobIdx ?? -1);
+      const row = jobIdx >= 0 ? rows[jobIdx] : undefined;
+      if (!row) return inv;
+      return {
+        ...inv,
+        totalAmount: row.revenue,
+        status:      row.invoiceStatus,
+        lineItems:   [{ service: String(((inv as Record<string, unknown>).lineItems as Record<string, unknown>[] | undefined)?.[0]?.["service"] ?? row.serviceType), quantity: 1, rate: row.revenue, total: row.revenue }],
+        generatedAt: row.date ? new Date(row.date + "T12:00:00").toISOString() : (inv as Record<string, unknown>).generatedAt,
+      };
+    });
+
+    const updatedEmployees = employees.map(e => ({
+      ...(rawData.employees?.find(re => Number(re.id) === e.id) ?? {}),
+      id: e.id, name: e.name, role: e.role,
+      salary: e.salary, billableRate: e.billableRate,
+    }));
+
+    onImport({
+      employees: updatedEmployees as Record<string, unknown>[],
+      customers: rawData.customers,
+      jobs:      updatedJobs      as Record<string, unknown>[],
+      invoices:  updatedInvoices  as Record<string, unknown>[],
+    }, clearFirst);
+  }
+
+  const hasJobs      = rows.length > 0;
+  const hasEmployees = employees.length > 0;
+  const hasCustomers = (rawData.customers?.length ?? 0) > 0;
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-base">Review & Edit Before Importing</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Edit any cell below. Changes here don't affect the original file.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={onBack} className="gap-1.5 shrink-0">
+          <ArrowLeft className="size-3.5" /> Back
+        </Button>
+      </div>
+
+      {/* Source summary strip */}
+      {(sfResult || csvResult) && (
+        <div className="rounded-lg border bg-muted/20 px-4 py-2.5 flex flex-wrap gap-x-6 gap-y-1.5 text-xs">
+          {sfResult && <>
+            <span><span className="text-muted-foreground">Tech: </span><span className="font-semibold">{sfResult.techNames.join(", ")}</span></span>
+            {sfResult.dateRange && <span><span className="text-muted-foreground">Period: </span><span className="font-semibold">{sfResult.dateRange}</span></span>}
+          </>}
+          {csvResult && <span><span className="text-muted-foreground">Format: </span><span className="font-semibold">CSV ({csvResult.entityType})</span></span>}
+          <span><span className="text-muted-foreground">Jobs: </span><span className="font-semibold">{fmt(rows.length)}</span></span>
+          <span><span className="text-muted-foreground">Customers: </span><span className="font-semibold">{fmt(rawData.customers?.length ?? 0)}</span></span>
+        </div>
+      )}
+
+      {/* Live stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {[
+          { label: "Total Jobs",      value: fmt(rows.length),          icon: Briefcase,  color: "text-blue-600" },
+          { label: "Completed",       value: fmt(completedJobs),         icon: CheckCircle2, color: "text-emerald-600" },
+          { label: "Total Revenue",   value: fmtCurrency(totalRevenue),  icon: DollarSign, color: "text-emerald-600" },
+          { label: "Invoice Value",   value: fmtCurrency(invoiceTotal),  icon: FileText,   color: "text-primary" },
+        ].map(({ label, value, icon: Icon, color }) => (
+          <div key={label} className="rounded-lg border bg-muted/10 p-3">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Icon className={`size-3.5 ${color}`} />
+              <span className="text-[10px] text-muted-foreground uppercase tracking-wide">{label}</span>
+            </div>
+            <div className="font-semibold text-sm">{value}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Employees section */}
+      {hasEmployees && (
+        <Card>
+          <CardHeader className="pb-2 pt-3 px-4">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Users className="size-3.5 text-primary" />
+              Technicians / Employees ({employees.length})
+              <span className="text-[10px] text-muted-foreground font-normal ml-1">— set correct role & pay before importing</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-3">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b text-muted-foreground">
+                    <th className="text-left pb-1.5 pr-3 font-medium w-40">Name</th>
+                    <th className="text-left pb-1.5 pr-3 font-medium w-44">Role</th>
+                    <th className="text-left pb-1.5 pr-3 font-medium w-32">Annual Salary</th>
+                    <th className="text-left pb-1.5 font-medium w-32">Daily Bill Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {employees.map(emp => (
+                    <tr key={emp.id} className="border-b last:border-0">
+                      <td className="py-1.5 pr-3 font-medium">{emp.name}</td>
+                      <td className="py-1.5 pr-3">
+                        <CellSelect value={emp.role} options={ROLE_OPTS} onChange={v => updateEmp(emp.id, "role", v)} className="w-full" />
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        <div className="relative">
+                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
+                          <input type="number" min={0} step={1000} value={emp.salary}
+                            onChange={e => updateEmp(emp.id, "salary", Number(e.target.value) || 0)}
+                            className="h-7 w-28 rounded border border-input bg-background pl-4 pr-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                          />
+                        </div>
+                      </td>
+                      <td className="py-1.5">
+                        <div className="relative">
+                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
+                          <input type="number" min={0} step={50} value={emp.billableRate}
+                            onChange={e => updateEmp(emp.id, "billableRate", Number(e.target.value) || 0)}
+                            className="h-7 w-24 rounded border border-input bg-background pl-4 pr-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Jobs table */}
+      {hasJobs && (
+        <Card>
+          <CardHeader className="pb-2 pt-3 px-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Briefcase className="size-3.5 text-primary" />
+                Jobs ({fmt(rows.length)})
+                {filter && visibleRows.length !== rows.length && (
+                  <Badge variant="secondary" className="text-[10px]">{fmt(visibleRows.length)} shown</Badge>
+                )}
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                {/* Bulk set service type */}
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="hidden sm:inline shrink-0">Set all{filter ? " filtered" : ""} to:</span>
+                  <CellSelect
+                    value=""
+                    options={[{ v: "", l: "— service type —" }, ...SERVICE_OPTS]}
+                    onChange={v => { if (v) bulkSetServiceType(v); }}
+                    className="w-36"
+                  />
+                </div>
+                {/* Search */}
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                  <Input
+                    placeholder="Filter rows…"
+                    value={filter}
+                    onChange={e => setFilter(e.target.value)}
+                    className="h-7 pl-6 text-xs w-36"
+                  />
+                </div>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="px-0 pb-0">
+            <div className="overflow-x-auto">
+              <div className="overflow-y-auto" style={{ maxHeight: "min(55vh, 480px)" }}>
+                <table className="w-full text-xs border-collapse">
+                  <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm">
+                    <tr className="border-b">
+                      <th className="text-left px-3 py-2 font-medium text-muted-foreground w-24">#  Date</th>
+                      <th className="text-left px-2 py-2 font-medium text-muted-foreground">Customer</th>
+                      <th className="text-left px-2 py-2 font-medium text-muted-foreground w-36">Service Type</th>
+                      <th className="text-right px-2 py-2 font-medium text-muted-foreground w-28">Revenue</th>
+                      <th className="text-left px-2 py-2 font-medium text-muted-foreground w-28">Job Status</th>
+                      <th className="text-left px-2 py-2 font-medium text-muted-foreground w-24">Invoice</th>
+                      <th className="text-left px-3 py-2 font-medium text-muted-foreground">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map((row, vi) => (
+                      <tr key={row.idx}
+                        className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${vi % 2 === 1 ? "bg-muted/10" : ""}`}
+                      >
+                        {/* Row # + Date */}
+                        <td className="px-3 py-1.5 tabular-nums text-muted-foreground whitespace-nowrap">
+                          <span className="text-[10px]">{row.idx + 1}</span>
+                          <div className="font-medium text-foreground">{row.date ?? "—"}</div>
+                        </td>
+                        {/* Customer */}
+                        <td className="px-2 py-1.5 font-medium max-w-[180px]">
+                          <div className="truncate" title={row.custName}>{row.custName}</div>
+                          {employees.length > 1 && (
+                            <div className="text-[10px] text-muted-foreground">{row.empName}</div>
+                          )}
+                        </td>
+                        {/* Service Type */}
+                        <td className="px-2 py-1.5">
+                          <CellSelect
+                            value={row.serviceType}
+                            options={SERVICE_OPTS}
+                            onChange={v => updateRow(row.idx, "serviceType", v)}
+                          />
+                        </td>
+                        {/* Revenue */}
+                        <td className="px-2 py-1.5">
+                          <CellMoney value={row.revenue} onChange={v => updateRow(row.idx, "revenue", v)} />
+                        </td>
+                        {/* Job Status */}
+                        <td className="px-2 py-1.5">
+                          <CellSelect
+                            value={row.jobStatus}
+                            options={JOB_STATUS_OPTS}
+                            onChange={v => updateRow(row.idx, "jobStatus", v)}
+                          />
+                        </td>
+                        {/* Invoice Status */}
+                        <td className="px-2 py-1.5">
+                          {row.jobStatus === "completed" ? (
+                            <CellSelect
+                              value={row.invoiceStatus}
+                              options={INV_STATUS_OPTS}
+                              onChange={v => updateRow(row.idx, "invoiceStatus", v)}
+                            />
+                          ) : (
+                            <span className="text-muted-foreground text-[10px]">—</span>
+                          )}
+                        </td>
+                        {/* Notes */}
+                        <td className="px-3 py-1.5 text-muted-foreground max-w-[200px]">
+                          <div className="truncate text-[10px]" title={row.notes}>{row.notes || "—"}</div>
+                        </td>
+                      </tr>
+                    ))}
+                    {visibleRows.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                          No rows match "{filter}"
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Table footer totals */}
+            <div className="border-t px-4 py-2 flex items-center justify-between text-xs bg-muted/20">
+              <span className="text-muted-foreground">
+                {fmt(completedJobs)} of {fmt(rows.length)} jobs completed
+              </span>
+              <span className="font-semibold tabular-nums">
+                Total: {fmtCurrency(totalRevenue)}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Customers summary (read-only) */}
+      {hasCustomers && (
+        <Card>
+          <CardHeader className="pb-2 pt-3 px-4">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Building2 className="size-3.5 text-primary" />
+              Customers ({rawData.customers!.length})
+              <span className="text-[10px] text-muted-foreground font-normal ml-1">— new records will be created for each unique name</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-3">
+            <div className="flex flex-wrap gap-1.5">
+              {rawData.customers!.slice(0, 40).map(c => (
+                <Badge key={Number(c.id)} variant="outline" className="text-[10px] font-normal">
+                  {String(c.name)}
+                </Badge>
+              ))}
+              {rawData.customers!.length > 40 && (
+                <Badge variant="secondary" className="text-[10px]">
+                  +{rawData.customers!.length - 40} more
+                </Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Footer action bar */}
+      <div className="sticky bottom-0 -mx-1 rounded-xl border bg-background/95 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-4 shadow-lg">
+        <div className="flex items-center gap-2">
+          <Checkbox id="clearFirst2" checked={clearFirst} onCheckedChange={v => setClearFirst(v === true)} />
+          <Label htmlFor="clearFirst2" className="text-sm cursor-pointer">
+            Clear existing data first
+          </Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground hidden sm:block">
+            {fmt(rows.length)} jobs · {fmt(rawData.customers?.length ?? 0)} customers · {fmtCurrency(invoiceTotal)} invoiced
+          </span>
+          <Button onClick={() => setShowConfirm(true)} disabled={isImporting} className="gap-2">
+            {isImporting ? <RefreshCw className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            {isImporting ? "Importing…" : `Import ${fmt(rows.length)} Jobs`}
+          </Button>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={showConfirm}
+        title={clearFirst ? "Clear & Import?" : "Confirm Import"}
+        description={`This will import ${fmt(rows.length)} jobs, ${fmt(rawData.customers?.length ?? 0)} customers, and ${fmt(rawData.employees?.length ?? 0)} employee(s)${clearFirst ? " — and CLEAR all existing data first" : ""}.`}
+        confirmLabel={clearFirst ? "Clear & Import" : "Import"}
+        danger={clearFirst}
+        onConfirm={handleImport}
+        onCancel={() => setShowConfirm(false)}
+      />
+    </div>
+  );
+}
+
 // ─── Import Tab ───────────────────────────────────────────────────────────────
 
 const FORMAT_INFO = {
   json: {
-    label: "TechForce JSON",
-    icon: FileJson,
-    accept: ".json",
-    color: "text-blue-600",
+    label: "TechForce JSON", icon: FileJson, accept: ".json", color: "text-blue-600",
     description: "Full system export from this app. All entities restored with ID remapping.",
   },
   "sf-html": {
-    label: "ServiceFusion Report",
-    icon: FileCode2,
-    accept: ".html,.htm",
-    color: "text-orange-600",
-    description: "\"Sales Revenue By Tech\" HTML export from ServiceFusion. Extracts jobs, customers, and invoices per tech.",
+    label: "ServiceFusion Report", icon: FileCode2, accept: ".html,.htm", color: "text-orange-600",
+    description: "\"Sales Revenue By Tech\" HTML export from ServiceFusion. Extracts jobs, customers, and invoices.",
   },
   csv: {
-    label: "Spreadsheet (CSV)",
-    icon: TableProperties,
-    accept: ".csv",
-    color: "text-emerald-600",
-    description: "Employees, customers, or jobs CSV. Columns are auto-detected from headers.",
+    label: "Spreadsheet (CSV)", icon: TableProperties, accept: ".csv", color: "text-emerald-600",
+    description: "Employees, customers, or jobs CSV. Column headers are auto-detected.",
   },
 } as const;
 
 function ImportTab() {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [selectedFormat, setSelectedFormat] = useState<FileFormat>("json");
+  const [selectedFormat, setSelectedFormat] = useState<FileFormat>("sf-html");
   const [parsed,         setParsed]         = useState<ParsedData | null>(null);
   const [sfResult,       setSfResult]       = useState<SFParseResult | null>(null);
   const [csvResult,      setCsvResult]      = useState<CsvParseResult | null>(null);
   const [filename,       setFilename]       = useState<string | null>(null);
-  const [clearFirst,     setClearFirst]     = useState(false);
   const [importing,      setImporting]      = useState(false);
-  const [confirmImport,  setConfirmImport]  = useState(false);
   const [error,          setError]          = useState<string | null>(null);
+  const [mode,           setMode]           = useState<"upload" | "preview">("upload");
 
   function resetFile() {
     setParsed(null); setSfResult(null); setCsvResult(null);
-    setFilename(null); setError(null);
+    setFilename(null); setError(null); setMode("upload");
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -745,7 +1237,7 @@ function ImportTab() {
     if (!file) return;
     setFilename(file.name);
     setError(null);
-    setParsed(null); setSfResult(null); setCsvResult(null);
+    setParsed(null); setSfResult(null); setCsvResult(null); setMode("upload");
 
     const reader = new FileReader();
     reader.onload = ev => {
@@ -758,16 +1250,19 @@ function ImportTab() {
           const data = json.data ?? json;
           if (typeof data !== "object") throw new Error("Invalid format");
           setParsed(data as ParsedData);
+          setMode("preview");
         } else if (detected === "sf-html") {
           const result = parseSFHtmlReport(text);
           if (!result) throw new Error("Could not find job data in this file. Make sure it is a ServiceFusion 'Sales Revenue By Tech' report.");
           setSfResult(result);
           setParsed(result.data);
+          setMode("preview");
         } else if (detected === "csv") {
           const result = parseCsvFile(text);
           if (!result || !Object.keys(result.data).length) throw new Error("No recognisable data found. Check that your CSV has headers and data rows.");
           setCsvResult(result);
           setParsed(result.data);
+          setMode("preview");
         } else {
           throw new Error("Unrecognised file format. Please upload a .json, .html, or .csv file.");
         }
@@ -778,12 +1273,10 @@ function ImportTab() {
     reader.readAsText(file);
   }
 
-  async function handleImport() {
-    if (!parsed) return;
-    setConfirmImport(false);
+  async function handleImport(data: ParsedData, clearFirst: boolean) {
     setImporting(true);
     try {
-      const result = await adminImport(parsed as Record<string, unknown[]>, clearFirst);
+      const result = await adminImport(data as Record<string, unknown[]>, clearFirst);
       const summary = Object.entries(result.imported).map(([k, v]) => `${v} ${k}`).join(", ");
       toast.success(`Import complete: ${summary || "no records"}`);
       resetFile();
@@ -794,12 +1287,21 @@ function ImportTab() {
     }
   }
 
-  const entityCounts = parsed
-    ? Object.entries(parsed).filter(([, v]) => Array.isArray(v) && v.length > 0)
-    : [];
+  // ── Preview mode ──────────────────────────────────────────────────────────
+  if (mode === "preview" && parsed) {
+    return (
+      <ImportPreview
+        rawData={parsed}
+        sfResult={sfResult}
+        csvResult={csvResult}
+        onBack={resetFile}
+        onImport={handleImport}
+        isImporting={importing}
+      />
+    );
+  }
 
-  const acceptAttr = FORMAT_INFO[selectedFormat].accept;
-
+  // ── Upload mode ───────────────────────────────────────────────────────────
   return (
     <div className="space-y-6">
       {/* Format selector */}
@@ -829,23 +1331,22 @@ function ImportTab() {
             <Upload className="size-4 text-primary" /> Upload {FORMAT_INFO[selectedFormat].label}
           </CardTitle>
           <CardDescription>
-            {selectedFormat === "sf-html" && "Export from ServiceFusion: Reports → Sales Revenue → By Tech → Save as HTML."}
-            {selectedFormat === "csv" && "Supports employees, customers, or jobs. Column headers are auto-detected."}
-            {selectedFormat === "json" && "Upload a JSON file previously exported from TechForce Pro."}
+            {selectedFormat === "sf-html" && "Export from ServiceFusion: Reports → Sales Revenue → By Tech → Save Page As HTML."}
+            {selectedFormat === "csv"     && "Supports employees, customers, or jobs. Column headers are auto-detected."}
+            {selectedFormat === "json"    && "Upload a JSON file previously exported from TechForce Pro."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div
-            className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 hover:bg-muted/30 transition-colors"
+            className="border-2 border-dashed rounded-lg p-10 text-center cursor-pointer hover:border-primary/50 hover:bg-muted/30 transition-colors"
             onClick={() => fileRef.current?.click()}
           >
-            {(() => {
-              const Icon = FORMAT_INFO[selectedFormat].icon;
-              return <Icon className={`size-8 mx-auto mb-2 opacity-40 ${FORMAT_INFO[selectedFormat].color}`} />;
-            })()}
-            <p className="text-sm font-medium">{filename ?? `Click to select a ${FORMAT_INFO[selectedFormat].accept.split(",").join(" / ")} file`}</p>
-            <p className="text-xs text-muted-foreground mt-1">or drag and drop</p>
-            <input ref={fileRef} type="file" accept={acceptAttr} className="hidden" onChange={handleFile} />
+            {(() => { const Icon = FORMAT_INFO[selectedFormat].icon; return <Icon className={`size-10 mx-auto mb-2 opacity-30 ${FORMAT_INFO[selectedFormat].color}`} />; })()}
+            <p className="text-sm font-medium">
+              {filename ? `✓ ${filename} — parsing…` : `Click to select ${FORMAT_INFO[selectedFormat].accept.split(",").join(" / ")} file`}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">or drag and drop here</p>
+            <input ref={fileRef} type="file" accept={FORMAT_INFO[selectedFormat].accept} className="hidden" onChange={handleFile} />
           </div>
 
           {error && (
@@ -853,134 +1354,29 @@ function ImportTab() {
               <AlertTriangle className="size-4 shrink-0 mt-0.5" /> {error}
             </div>
           )}
-
-          {/* SF-specific rich preview */}
-          {sfResult && (
-            <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-orange-700 dark:text-orange-400">
-                <CheckCircle2 className="size-4" />
-                <span className="text-sm font-semibold">ServiceFusion report parsed</span>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                <div className="rounded-md bg-background/60 p-2">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-0.5">Technician{sfResult.techNames.length > 1 ? "s" : ""}</div>
-                  <div className="font-semibold">{sfResult.techNames.join(", ")}</div>
-                </div>
-                <div className="rounded-md bg-background/60 p-2">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-0.5">Date Range</div>
-                  <div className="font-semibold">{sfResult.dateRange || "—"}</div>
-                </div>
-                <div className="rounded-md bg-background/60 p-2">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-0.5">Jobs Found</div>
-                  <div className="font-semibold">{fmt(sfResult.totalJobs)}</div>
-                </div>
-                <div className="rounded-md bg-background/60 p-2">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-0.5">Total Revenue</div>
-                  <div className="font-semibold text-emerald-700">{fmtCurrency(sfResult.totalRevenue)}</div>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {entityCounts.map(([k, v]) => (
-                  <Badge key={k} variant="secondary" className="text-[10px]">
-                    {fmt((v as unknown[]).length)} {k}
-                  </Badge>
-                ))}
-              </div>
-              <p className="text-[10px] text-muted-foreground">
-                Each tech will be created as a new employee (you can update salary/role after import).
-                Invoices are backdated to job dates so payroll period filters work correctly.
-              </p>
-            </div>
-          )}
-
-          {/* CSV-specific preview */}
-          {csvResult && !sfResult && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="size-4" />
-                <span className="text-sm font-semibold">CSV parsed — detected: {csvResult.entityType}</span>
-              </div>
-              <div className="text-xs space-y-1">
-                <div><span className="text-muted-foreground">Columns found:</span> {csvResult.detectedColumns.join(", ")}</div>
-                <div><span className="text-muted-foreground">Rows to import:</span> <span className="font-semibold">{fmt(csvResult.rowCount)}</span></div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {entityCounts.map(([k, v]) => (
-                  <Badge key={k} variant="secondary" className="text-[10px]">
-                    {fmt((v as unknown[]).length)} {k}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* JSON-format preview */}
-          {parsed && !sfResult && !csvResult && entityCounts.length > 0 && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
-              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="size-4" />
-                <span className="text-xs font-semibold">File parsed — ready to import</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {entityCounts.map(([k, v]) => (
-                  <Badge key={k} variant="secondary" className="text-[10px]">
-                    {fmt((v as unknown[]).length)} {k}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {parsed && (
-            <div className="flex items-center gap-2">
-              <Checkbox id="clearFirst" checked={clearFirst} onCheckedChange={v => setClearFirst(v === true)} />
-              <Label htmlFor="clearFirst" className="text-sm cursor-pointer">
-                Clear all existing data before importing
-              </Label>
-            </div>
-          )}
-
-          {parsed && entityCounts.length > 0 && (
-            <Button onClick={() => setConfirmImport(true)} disabled={importing} className="gap-2">
-              {importing ? <RefreshCw className="size-4 animate-spin" /> : <Upload className="size-4" />}
-              {importing ? "Importing…" : "Import Data"}
-            </Button>
-          )}
         </CardContent>
       </Card>
 
       {/* CSV format guide */}
-      {selectedFormat === "csv" && !parsed && (
+      {selectedFormat === "csv" && (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Info className="size-3.5 text-muted-foreground" /> Supported CSV Columns
+              <Info className="size-3.5 text-muted-foreground" /> Supported CSV Column Names
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3 text-xs text-muted-foreground">
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
             {[
-              { label: "Employees", cols: "Name, Role, Salary, Billable Rate, ZIP, Phone, Email" },
+              { label: "Employees", cols: "Name, Role, Salary, Billable Rate, ZIP" },
               { label: "Customers", cols: "Name, Address, Contact Name, Phone, Email, Facility Type" },
-              { label: "Jobs", cols: "Date, Customer, Tech/Employee, Service, Revenue/Total, Status, Notes" },
+              { label: "Jobs",      cols: "Date, Customer, Tech / Employee, Service, Revenue, Status, Notes" },
             ].map(({ label, cols }) => (
-              <div key={label}>
-                <span className="font-semibold text-foreground">{label}:</span> {cols}
-              </div>
+              <div key={label}><span className="font-semibold text-foreground">{label}:</span> {cols}</div>
             ))}
-            <p className="text-[10px]">Column names are flexible — the system looks for keywords in the header row. Status values like "Invoiced", "Job Closed", or "Completed" are mapped to completed jobs.</p>
+            <p className="text-[10px] pt-1">Headers are matched by keyword — exact names aren't required. Status values "Invoiced", "Job Closed", "Completed" map to completed jobs.</p>
           </CardContent>
         </Card>
       )}
-
-      <ConfirmDialog
-        open={confirmImport}
-        title="Confirm Import"
-        description={`This will import ${entityCounts.map(([k, v]) => `${fmt((v as unknown[]).length)} ${k}`).join(", ")}${clearFirst ? " and CLEAR all existing data first" : ""}.`}
-        confirmLabel={clearFirst ? "Clear & Import" : "Import"}
-        danger={clearFirst}
-        onConfirm={handleImport}
-        onCancel={() => setConfirmImport(false)}
-      />
     </div>
   );
 }
@@ -989,7 +1385,7 @@ function ImportTab() {
 
 export function DataManagementPage() {
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-5xl">
       <div>
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
           <Database className="size-6 text-primary shrink-0" />
@@ -1002,18 +1398,11 @@ export function DataManagementPage() {
 
       <Tabs defaultValue="import">
         <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="demo" className="gap-1.5">
-            <Package className="size-3.5" /> Demo Data
-          </TabsTrigger>
-          <TabsTrigger value="export" className="gap-1.5">
-            <Download className="size-3.5" /> Export
-          </TabsTrigger>
-          <TabsTrigger value="import" className="gap-1.5">
-            <Upload className="size-3.5" /> Import
-          </TabsTrigger>
+          <TabsTrigger value="demo"   className="gap-1.5"><Package  className="size-3.5" /> Demo Data</TabsTrigger>
+          <TabsTrigger value="export" className="gap-1.5"><Download className="size-3.5" /> Export</TabsTrigger>
+          <TabsTrigger value="import" className="gap-1.5"><Upload   className="size-3.5" /> Import</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="demo" className="mt-6"><DemoDataTab /></TabsContent>
+        <TabsContent value="demo"   className="mt-6"><DemoDataTab /></TabsContent>
         <TabsContent value="export" className="mt-6"><ExportTab /></TabsContent>
         <TabsContent value="import" className="mt-6"><ImportTab /></TabsContent>
       </Tabs>
