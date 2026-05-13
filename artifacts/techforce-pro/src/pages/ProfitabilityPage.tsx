@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { getEmployees, getJobs, updateEmployee, type ApiEmployee, type ApiJob } from "@/lib/api";
+import { getEmployees, getJobs, updateEmployee, serviceTypeLabel, type ApiEmployee, type ApiJob } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -637,6 +637,296 @@ function WeeklyTable({
   );
 }
 
+// ─── Daily P&L Breakdown ─────────────────────────────────────────────────────
+
+interface DayDetail {
+  dayIdx: number;
+  date: Date;
+  label: string;
+  jobs: ApiJob[];
+  billable: number;
+  dailyWage: number;
+  burden: number;
+  fuel: number;
+  tools: number;
+  totalCost: number;
+  netPnl: number;
+}
+
+interface EmpWeek {
+  emp: ApiEmployee;
+  days: DayDetail[];
+  weekBillable: number;
+  weekCost: number;
+  weekNet: number;
+}
+
+function DailyPnlTable({
+  apiEmployees, apiJobs, params,
+}: {
+  apiEmployees: ApiEmployee[];
+  apiJobs: ApiJob[];
+  params: BurdenParams;
+}) {
+  const [showAllDays, setShowAllDays] = useState(false);
+  const [expandedEmps, setExpandedEmps] = useState<Set<number>>(() => new Set<number>());
+
+  // Initialize with all employees expanded on first render
+  const initialized = useMemo(() => {
+    if (apiEmployees.length > 0 && expandedEmps.size === 0) {
+      return new Set(apiEmployees.map(e => e.id));
+    }
+    return null;
+  }, [apiEmployees]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const effectiveExpanded = initialized ?? expandedEmps;
+
+  // Current week Mon–Sun
+  const weekDays = useMemo(() => {
+    const now = new Date();
+    const dow = now.getDay();
+    const mDiff = dow === 0 ? -6 : 1 - dow;
+    const mon = new Date(now);
+    mon.setDate(now.getDate() + mDiff);
+    mon.setHours(0, 0, 0, 0);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      return d;
+    });
+  }, []);
+
+  const weekLabel = useMemo(() => {
+    const f = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return `${f(weekDays[0])} – ${f(weekDays[6])}`;
+  }, [weekDays]);
+
+  const empWeeks = useMemo((): EmpWeek[] => {
+    return apiEmployees.map(emp => {
+      const hourlyRate = emp.hourlyRate != null ? Number(emp.hourlyRate) : emp.salary / 2080;
+      const hoursPerDay = Number(emp.hoursPerDay ?? 8);
+      const dailyWageBase = hourlyRate * hoursPerDay;
+      const burdenRate = params.burdenPct / 100;
+
+      const days: DayDetail[] = weekDays.map((date, dayIdx) => {
+        const dateStr = date.toISOString().slice(0, 10);
+        const jobs = apiJobs.filter(
+          j => j.employeeId === emp.id && j.scheduledDate === dateStr
+        );
+        const billable = jobs.reduce((s, j) => s + j.revenue, 0);
+        const isWorkingDay = dayIdx < 5; // Mon–Fri
+
+        const dailyWage  = isWorkingDay ? dailyWageBase : 0;
+        const burden     = isWorkingDay ? dailyWageBase * burdenRate : 0;
+        const fuel       = jobs.length > 0 ? params.fuelPerDay : 0;
+        const tools      = jobs.length > 0 ? params.toolsPerDay : 0;
+        const totalCost  = dailyWage + burden + fuel + tools;
+        const netPnl     = billable - totalCost;
+
+        const label = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+        return { dayIdx, date, label, jobs, billable, dailyWage, burden, fuel, tools, totalCost, netPnl };
+      });
+
+      const weekBillable = days.reduce((s, d) => s + d.billable, 0);
+      const weekCost     = days.reduce((s, d) => s + d.totalCost, 0);
+      const weekNet      = weekBillable - weekCost;
+      return { emp, days, weekBillable, weekCost, weekNet };
+    }).filter(ew => ew.weekBillable > 0 || ew.days.some(d => d.jobs.length > 0));
+  }, [apiEmployees, apiJobs, weekDays, params]);
+
+  function toggleEmp(id: number) {
+    const next = new Set(effectiveExpanded);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setExpandedEmps(next);
+  }
+
+  if (empWeeks.length === 0) {
+    return (
+      <div className="rounded-xl border border-border bg-card px-6 py-8 text-center">
+        <DollarSign className="size-8 text-muted-foreground/40 mx-auto mb-2" />
+        <p className="text-sm font-medium text-foreground">No jobs scheduled this week</p>
+        <p className="text-xs text-muted-foreground mt-1">Assign jobs to employees with dates in the current week to see daily P&L data here.</p>
+      </div>
+    );
+  }
+
+  const grandBillable = empWeeks.reduce((s, e) => s + e.weekBillable, 0);
+  const grandCost     = empWeeks.reduce((s, e) => s + e.weekCost, 0);
+  const grandNet      = grandBillable - grandCost;
+
+  return (
+    <div className="rounded-xl border border-border bg-card overflow-hidden">
+      {/* Header */}
+      <div className="px-4 py-3 border-b flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h3 className="font-semibold text-foreground flex items-center gap-2">
+            <DollarSign className="size-4 text-primary" />
+            Daily P&L Breakdown — {weekLabel}
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Formula: <span className="font-mono">Billable − (Hourly Pay × Hours + Burden + Fuel + Tools)</span>
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowAllDays(v => !v)}
+            className="text-xs text-muted-foreground hover:text-primary transition-colors border rounded-md px-2.5 py-1"
+          >
+            {showAllDays ? "Billable days only" : "Show all 7 days"}
+          </button>
+          {/* Grand total pill */}
+          <div className={`text-xs font-semibold px-3 py-1 rounded-full border ${grandNet >= 0 ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300" : "border-red-300 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-950/30 dark:text-red-300"}`}>
+            Week net: {grandNet >= 0 ? "+" : ""}{fmt(grandNet)}
+          </div>
+        </div>
+      </div>
+
+      {/* Per-employee sections */}
+      <div className="divide-y divide-border/50">
+        {empWeeks.map(({ emp, days, weekBillable, weekCost, weekNet }) => {
+          const isExpanded = effectiveExpanded.has(emp.id);
+          const hourlyRate = emp.hourlyRate != null ? Number(emp.hourlyRate) : emp.salary / 2080;
+          const hoursPerDay = Number(emp.hoursPerDay ?? 8);
+          const visibleDays = showAllDays ? days : days.filter(d => d.jobs.length > 0);
+
+          return (
+            <div key={emp.id}>
+              {/* Employee row — click to expand/collapse */}
+              <button
+                onClick={() => toggleEmp(emp.id)}
+                className="w-full px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors text-left gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`size-2 shrink-0 rounded-full ${weekNet >= 0 ? "bg-emerald-500" : "bg-red-500"}`} />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-foreground">{emp.name}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {emp.role} · ${hourlyRate.toFixed(2)}/hr × {hoursPerDay}h/day
+                      {visibleDays.length > 0 && ` · ${days.filter(d => d.jobs.length > 0).length} day${days.filter(d => d.jobs.length > 0).length !== 1 ? "s" : ""} with jobs this week`}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right hidden sm:block">
+                    <div className="text-[10px] text-muted-foreground">Billable</div>
+                    <div className="text-sm font-semibold text-emerald-600 tabular-nums">{fmt(weekBillable)}</div>
+                  </div>
+                  <div className="text-right hidden sm:block">
+                    <div className="text-[10px] text-muted-foreground">Total cost</div>
+                    <div className="text-sm font-semibold text-amber-600 tabular-nums">({fmt(weekCost)})</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] text-muted-foreground">Net P&L</div>
+                    <div className={`text-sm font-bold tabular-nums ${weekNet >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                      {weekNet >= 0 ? "+" : ""}{fmt(weekNet)}
+                    </div>
+                  </div>
+                  <ChevronDown className={`size-4 text-muted-foreground transition-transform shrink-0 ${isExpanded ? "rotate-180" : ""}`} />
+                </div>
+              </button>
+
+              {/* Day-level detail */}
+              {isExpanded && (
+                <div className="border-t border-border/30 bg-muted/5">
+                  {visibleDays.length === 0 ? (
+                    <p className="px-8 py-4 text-xs text-muted-foreground italic">
+                      No jobs scheduled this week — toggle "Show all 7 days" to see cost rows.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="bg-muted/30 border-b border-border/50 text-muted-foreground">
+                            <th className="text-left px-4 py-2 font-medium w-28">Day</th>
+                            <th className="text-left px-3 py-2 font-medium">Jobs</th>
+                            <th className="text-right px-3 py-2 font-medium w-24">Billable</th>
+                            <th className="text-right px-3 py-2 font-medium w-28 hidden md:table-cell">Hourly Pay</th>
+                            <th className="text-right px-3 py-2 font-medium w-20 hidden md:table-cell">Burden</th>
+                            <th className="text-right px-3 py-2 font-medium w-16 hidden md:table-cell">Fuel</th>
+                            <th className="text-right px-3 py-2 font-medium w-16 hidden md:table-cell">Tools</th>
+                            <th className="text-right px-4 py-2 font-medium w-24">Net P&L</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/30">
+                          {visibleDays.map(d => (
+                            <tr key={d.dayIdx} className="hover:bg-muted/20 transition-colors">
+                              <td className="px-4 py-2.5 font-medium text-foreground whitespace-nowrap">{d.label}</td>
+                              <td className="px-3 py-2.5">
+                                {d.jobs.length === 0 ? (
+                                  <span className="italic text-muted-foreground/60">No jobs (working day)</span>
+                                ) : (
+                                  <div className="space-y-1">
+                                    {d.jobs.map(j => (
+                                      <div key={j.id} className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-medium text-foreground">{j.customerName}</span>
+                                        <span className="text-muted-foreground/50">·</span>
+                                        <span className="text-muted-foreground">{serviceTypeLabel(j.serviceType)}</span>
+                                        <span className="ml-auto font-semibold text-emerald-600 tabular-nums whitespace-nowrap pl-3">{fmt(j.revenue)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap">{fmt(d.billable)}</td>
+                              <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap hidden md:table-cell">
+                                <span title={`$${hourlyRate.toFixed(2)}/hr × ${hoursPerDay}h`}>({fmt(d.dailyWage)})</span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap hidden md:table-cell">({fmt(d.burden)})</td>
+                              <td className="px-3 py-2.5 text-right text-amber-600 tabular-nums whitespace-nowrap hidden md:table-cell">{d.fuel > 0 ? `(${fmt(d.fuel)})` : <span className="text-muted-foreground/40">—</span>}</td>
+                              <td className="px-3 py-2.5 text-right text-blue-600 tabular-nums whitespace-nowrap hidden md:table-cell">{d.tools > 0 ? `(${fmt(d.tools)})` : <span className="text-muted-foreground/40">—</span>}</td>
+                              <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
+                                <span className={`font-bold ${d.netPnl >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                                  {d.netPnl >= 0 ? "+" : ""}{fmt(d.netPnl)}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-muted/30 border-t border-border font-semibold text-xs">
+                            <td className="px-4 py-2.5 text-foreground">Week Total</td>
+                            <td className="px-3 py-2.5 text-muted-foreground">
+                              {days.filter(d => d.jobs.length > 0).length} of 5 days billable
+                            </td>
+                            <td className="px-3 py-2.5 text-right text-emerald-600 tabular-nums">{fmt(weekBillable)}</td>
+                            <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums hidden md:table-cell">({fmt(days.reduce((s, d) => s + d.dailyWage, 0))})</td>
+                            <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums hidden md:table-cell">({fmt(days.reduce((s, d) => s + d.burden, 0))})</td>
+                            <td className="px-3 py-2.5 text-right text-amber-600 tabular-nums hidden md:table-cell">({fmt(days.reduce((s, d) => s + d.fuel, 0))})</td>
+                            <td className="px-3 py-2.5 text-right text-blue-600 tabular-nums hidden md:table-cell">({fmt(days.reduce((s, d) => s + d.tools, 0))})</td>
+                            <td className="px-4 py-2.5 text-right tabular-nums">
+                              <span className={`font-bold text-sm ${weekNet >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                                {weekNet >= 0 ? "+" : ""}{fmt(weekNet)}
+                              </span>
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Grand total footer */}
+        {empWeeks.length > 1 && (
+          <div className="px-4 py-3 bg-muted/20 flex items-center justify-between flex-wrap gap-2">
+            <span className="text-sm font-semibold text-foreground">All Technicians — Week Total</span>
+            <div className="flex items-center gap-6 text-sm">
+              <span className="text-emerald-600 font-semibold">Billable: {fmt(grandBillable)}</span>
+              <span className="text-amber-600 font-semibold">Cost: ({fmt(grandCost)})</span>
+              <span className={`font-bold text-base ${grandNet >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                Net: {grandNet >= 0 ? "+" : ""}{fmt(grandNet)}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Burden Settings Dialog ───────────────────────────────────────────────────
 
 function BurdenSettingsDialog({
@@ -1170,6 +1460,15 @@ export function ProfitabilityPage() {
           trainingDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.trainingDaysUsedYtd, allowed: e.allowedTrainingDays }]))}
           actualRevByEmp={weekActualRevByEmp}
           period={period}
+        />
+      )}
+
+      {/* Daily P&L breakdown — actual jobs this week */}
+      {apiEmployees.length > 0 && apiJobs.length > 0 && (
+        <DailyPnlTable
+          apiEmployees={apiEmployees}
+          apiJobs={apiJobs}
+          params={params}
         />
       )}
 
