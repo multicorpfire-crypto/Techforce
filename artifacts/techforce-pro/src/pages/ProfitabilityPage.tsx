@@ -113,6 +113,9 @@ function WeeklyTable({
   canEditShopDays, onShopDayChange, shopDaysData,
   onTrainingDayChange, trainingDaysData,
   actualRevByEmp,
+  weekJobsByEmp,
+  weekStart,
+  onNavWeek,
   period,
 }: {
   techRates: Record<string, number>;
@@ -127,6 +130,9 @@ function WeeklyTable({
   onTrainingDayChange?: (techId: string, used: number) => void;
   trainingDaysData?: Record<string, { used: number; allowed: number }>;
   actualRevByEmp?: Record<string, Record<number, number>>;
+  weekJobsByEmp?: Record<string, Record<number, ApiJob[]>>;
+  weekStart?: Date;
+  onNavWeek?: (delta: number) => void;
   period?: Period;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -264,13 +270,45 @@ function WeeklyTable({
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
       <div className="px-4 py-3 border-b flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h3 className="font-semibold text-foreground">Daily Billable Table — Current Week</h3>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h3 className="font-semibold text-foreground">Daily Billable Table</h3>
+            {/* Week navigation */}
+            {onNavWeek && weekStart && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => onNavWeek(-1)}
+                  className="size-6 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                  title="Previous week"
+                >
+                  <ChevronDown className="size-3.5 rotate-90" />
+                </button>
+                <span className="text-xs font-medium text-foreground px-1 whitespace-nowrap">
+                  {weekStart.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                  {" – "}
+                  {new Date(weekStart.getTime() + 6 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                </span>
+                <button
+                  onClick={() => onNavWeek(1)}
+                  className="size-6 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                  title="Next week"
+                >
+                  <ChevronDown className="size-3.5 -rotate-90" />
+                </button>
+                <button
+                  onClick={() => onNavWeek(0)}
+                  className="text-[10px] px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground transition-colors ml-1"
+                  title="Jump to current week"
+                >
+                  Today
+                </button>
+              </div>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            <span className="inline-flex items-center gap-1 mr-2"><span className="inline-block size-2 rounded-sm bg-emerald-500 opacity-80"/>actual = sum of job revenues that day</span>
-            <span className="inline-flex items-center gap-1 mr-2"><span className="inline-block size-2 rounded-sm bg-emerald-200"/>projected = estimated from bill rate</span>
-            <span className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-sm bg-blue-400"/>edited = manually corrected</span>
-            · Click any cell to override · Sat &amp; Sun default to Off
+            <span className="inline-flex items-center gap-1 mr-2"><span className="inline-block size-2 rounded-sm bg-emerald-500 opacity-80"/>actual = sum of job revenues · click ▾ to see breakdown</span>
+            <span className="inline-flex items-center gap-1 mr-2"><span className="inline-block size-2 rounded-sm bg-emerald-200"/>projected = estimated</span>
+            <span className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-sm bg-blue-400"/>edited = manual override</span>
           </p>
         </div>
         {canEditShopDays && (
@@ -338,12 +376,73 @@ function WeeklyTable({
                     const effectiveType = getEffectiveType(emp.techId, i, d.type);
                     const isTypeMenuOpen = openTypeMenu?.techId === emp.techId && openTypeMenu?.dayIdx === i;
 
-                    // ── Type picker inline panel ──
+                    // ── Type picker / Job detail inline panel ──
                     if (isTypeMenuOpen) {
+                      const dayJobs = weekJobsByEmp?.[emp.techId]?.[i] ?? [];
+                      const hasJobs = dayJobs.length > 0;
+                      const empSal = salaryData.find(s => s.id === emp.techId);
+                      const hrRate = empSal?.hourlyRate ?? 0;
+                      const hpd    = empSal?.hoursPerDay ?? 8;
+                      const isWorkDay = i < 5;
+                      const dailyWage = isWorkDay ? hrRate * hpd : 0;
+                      const burden    = isWorkDay ? dailyWage * (params.burdenPct / 100) : 0;
+                      const fuel      = hasJobs ? params.fuelPerDay : 0;
+                      const tools     = hasJobs ? params.toolsPerDay : 0;
+                      const billable  = dayJobs.reduce((s, j) => s + j.revenue, 0);
+                      const totalCost = dailyWage + burden + fuel + tools;
+                      const netPnl    = billable - totalCost;
+
                       return (
-                        <td key={i} className="px-1 py-1 text-center">
-                          <div className="inline-flex flex-col gap-1 items-center bg-card border border-border rounded-xl shadow-lg p-1.5 z-10">
-                            <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide mb-0.5">Change Day Type</span>
+                        <td key={i} className="px-1 py-1 text-center align-top">
+                          <div className="inline-flex flex-col gap-1 items-stretch bg-card border border-border rounded-xl shadow-lg p-2 z-10 text-left min-w-[190px] max-w-[230px]">
+                            {hasJobs && (
+                              <>
+                                {/* Job list */}
+                                <div className="space-y-0.5">
+                                  {dayJobs.map(j => (
+                                    <div key={j.id} className="flex items-start justify-between gap-2 text-[11px]">
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-foreground truncate">{j.customerName}</div>
+                                        <div className="text-muted-foreground truncate">{serviceTypeLabel(j.serviceType)}</div>
+                                      </div>
+                                      <div className="text-emerald-600 font-bold tabular-nums whitespace-nowrap shrink-0">{fmt(j.revenue)}</div>
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="border-t border-border/50 pt-1 mt-0.5 space-y-0.5 text-[10px]">
+                                  <div className="flex justify-between text-muted-foreground">
+                                    <span>Hourly pay ({hpd}h)</span>
+                                    <span className="tabular-nums">({fmt(dailyWage)})</span>
+                                  </div>
+                                  <div className="flex justify-between text-muted-foreground">
+                                    <span>Burden ({params.burdenPct}%)</span>
+                                    <span className="tabular-nums">({fmt(burden)})</span>
+                                  </div>
+                                  {fuel > 0 && (
+                                    <div className="flex justify-between text-amber-600">
+                                      <span>Fuel</span>
+                                      <span className="tabular-nums">({fmt(fuel)})</span>
+                                    </div>
+                                  )}
+                                  {tools > 0 && (
+                                    <div className="flex justify-between text-blue-600">
+                                      <span>Tools</span>
+                                      <span className="tabular-nums">({fmt(tools)})</span>
+                                    </div>
+                                  )}
+                                  <div className={`flex justify-between font-bold pt-0.5 border-t border-border/50 ${netPnl >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                                    <span>Day Net P&L</span>
+                                    <span className="tabular-nums">{netPnl >= 0 ? "+" : ""}{fmt(netPnl)}</span>
+                                  </div>
+                                </div>
+                                <div className="border-t border-border/50 pt-1 mt-0.5">
+                                  <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide">Change Day Type</span>
+                                </div>
+                              </>
+                            )}
+                            {!hasJobs && (
+                              <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide mb-0.5">Change Day Type</span>
+                            )}
                             <div className="grid grid-cols-1 gap-0.5 w-full">
                               {DAY_TYPE_OPTIONS.map(opt => (
                                 <button
@@ -360,9 +459,9 @@ function WeeklyTable({
                             </div>
                             <button
                               onClick={() => setOpenTypeMenu(null)}
-                              className="text-[10px] text-muted-foreground hover:text-foreground mt-0.5"
+                              className="text-[10px] text-muted-foreground hover:text-foreground mt-0.5 text-center"
                             >
-                              Cancel
+                              Close
                             </button>
                           </div>
                         </td>
@@ -1193,25 +1292,64 @@ export function ProfitabilityPage() {
     }).catch(() => {});
   }, []);
 
-  // Compute actual revenue from jobs scheduled in the current week (Mon–Sun)
-  const weekActualRevByEmp = useMemo(() => {
-    const now   = new Date();
-    const dow   = now.getDay(); // 0=Sun, 1=Mon…
-    const mDiff = dow === 0 ? -6 : 1 - dow;
-    const mon   = new Date(now); mon.setDate(now.getDate() + mDiff); mon.setHours(0,0,0,0);
-    const sun   = new Date(mon); sun.setDate(mon.getDate() + 6); sun.setHours(23,59,59,999);
-    const byDay: Record<string, Record<number, number>> = {};
+  // Selected week navigation
+  const [selectedWeekStart, setSelectedWeekStart] = useState<Date>(() => {
+    const now = new Date();
+    const dow = now.getDay();
+    const mon = new Date(now);
+    mon.setDate(now.getDate() + (dow === 0 ? -6 : 1 - dow));
+    mon.setHours(0, 0, 0, 0);
+    return mon;
+  });
+
+  function handleNavWeek(delta: number) {
+    if (delta === 0) {
+      // jump to today
+      const now = new Date();
+      const dow = now.getDay();
+      const mon = new Date(now);
+      mon.setDate(now.getDate() + (dow === 0 ? -6 : 1 - dow));
+      mon.setHours(0, 0, 0, 0);
+      setSelectedWeekStart(mon);
+    } else {
+      setSelectedWeekStart(prev => {
+        const next = new Date(prev);
+        next.setDate(prev.getDate() + delta * 7);
+        return next;
+      });
+    }
+  }
+
+  // Jobs grouped by employee + day index for the selected week
+  const weekJobsByEmp = useMemo(() => {
+    const sun = new Date(selectedWeekStart);
+    sun.setDate(selectedWeekStart.getDate() + 6);
+    sun.setHours(23, 59, 59, 999);
+    const byDay: Record<string, Record<number, ApiJob[]>> = {};
     apiJobs.forEach(j => {
       if (!j.scheduledDate || j.employeeId == null) return;
       const d = new Date(j.scheduledDate + "T12:00:00");
-      if (d < mon || d > sun) return;
+      if (d < selectedWeekStart || d > sun) return;
       const empKey = String(j.employeeId);
-      const dayIdx = (d.getDay() + 6) % 7; // Mon=0…Sat=5, Sun=6
+      const dayIdx = (d.getDay() + 6) % 7;
       if (!byDay[empKey]) byDay[empKey] = {};
-      byDay[empKey][dayIdx] = (byDay[empKey][dayIdx] ?? 0) + j.revenue;
+      if (!byDay[empKey][dayIdx]) byDay[empKey][dayIdx] = [];
+      byDay[empKey][dayIdx].push(j);
     });
     return byDay;
-  }, [apiJobs]);
+  }, [apiJobs, selectedWeekStart]);
+
+  // Revenue sums derived from weekJobsByEmp
+  const weekActualRevByEmp = useMemo(() => {
+    const byDay: Record<string, Record<number, number>> = {};
+    Object.entries(weekJobsByEmp).forEach(([empKey, days]) => {
+      byDay[empKey] = {};
+      Object.entries(days).forEach(([dayIdx, jobs]) => {
+        byDay[empKey][Number(dayIdx)] = jobs.reduce((s, j) => s + j.revenue, 0);
+      });
+    });
+    return byDay;
+  }, [weekJobsByEmp]);
 
   // Total actual weekly revenue across all employees
   const actualWeekRevenue = useMemo(() =>
@@ -1459,16 +1597,10 @@ export function ProfitabilityPage() {
           onTrainingDayChange={handleTrainingDayChange}
           trainingDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.trainingDaysUsedYtd, allowed: e.allowedTrainingDays }]))}
           actualRevByEmp={weekActualRevByEmp}
+          weekJobsByEmp={weekJobsByEmp}
+          weekStart={selectedWeekStart}
+          onNavWeek={handleNavWeek}
           period={period}
-        />
-      )}
-
-      {/* Daily P&L breakdown — actual jobs this week */}
-      {apiEmployees.length > 0 && apiJobs.length > 0 && (
-        <DailyPnlTable
-          apiEmployees={apiEmployees}
-          apiJobs={apiJobs}
-          params={params}
         />
       )}
 
