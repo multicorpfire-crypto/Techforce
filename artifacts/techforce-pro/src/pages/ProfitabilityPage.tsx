@@ -112,7 +112,7 @@ function WeeklyTable({
   techRates, onRateChange, params, hourly, empSchedules, salaryData,
   canEditShopDays, onShopDayChange, shopDaysData,
   onTrainingDayChange, trainingDaysData,
-  initialDayRevOverrides,
+  actualRevByEmp,
   period,
 }: {
   techRates: Record<string, number>;
@@ -126,7 +126,7 @@ function WeeklyTable({
   shopDaysData?: Record<string, { used: number; allowed: number }>;
   onTrainingDayChange?: (techId: string, used: number) => void;
   trainingDaysData?: Record<string, { used: number; allowed: number }>;
-  initialDayRevOverrides?: Record<string, Record<number, number>>;
+  actualRevByEmp?: Record<string, Record<number, number>>;
   period?: Period;
 }) {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -174,14 +174,6 @@ function WeeklyTable({
     setEditingCell(null);
   }
 
-  // Pre-populate overrides with actual job revenue data when it arrives
-  const [overridesSeeded, setOverridesSeeded] = useState(false);
-  useEffect(() => {
-    if (initialDayRevOverrides && !overridesSeeded && Object.keys(initialDayRevOverrides).length > 0) {
-      setDayRevOverrides(initialDayRevOverrides);
-      setOverridesSeeded(true);
-    }
-  }, [initialDayRevOverrides, overridesSeeded]);
 
   function startShopEdit(techId: string, currentUsed: number) {
     setEditingShopId(techId);
@@ -209,8 +201,21 @@ function WeeklyTable({
     setEditingTrainId(null);
   }
 
+  // Priority: manual cell edit → actual job revenue for that day → projected rate
   function getDayRev(techId: string, dayIdx: number) {
-    return dayRevOverrides[techId]?.[dayIdx] ?? (techRates[techId] ?? 0);
+    if (dayRevOverrides[techId]?.[dayIdx] !== undefined) return dayRevOverrides[techId][dayIdx];
+    if (actualRevByEmp?.[techId]?.[dayIdx] !== undefined) return actualRevByEmp[techId][dayIdx];
+    return techRates[techId] ?? 0;
+  }
+
+  // Whether a cell has been manually edited (highest priority)
+  function isCellEdited(techId: string, dayIdx: number) {
+    return dayRevOverrides[techId]?.[dayIdx] !== undefined;
+  }
+
+  // Whether a cell has actual job revenue data (second priority)
+  function isCellActual(techId: string, dayIdx: number) {
+    return !isCellEdited(techId, dayIdx) && actualRevByEmp?.[techId]?.[dayIdx] !== undefined;
   }
 
   function startCellEdit(techId: string, dayIdx: number) {
@@ -262,7 +267,10 @@ function WeeklyTable({
         <div>
           <h3 className="font-semibold text-foreground">Daily Billable Table — Current Week</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Click any billable cell to correct that day's revenue · Click the rate badge to edit the default bill rate · Sat & Sun default to Off
+            <span className="inline-flex items-center gap-1 mr-2"><span className="inline-block size-2 rounded-sm bg-emerald-500 opacity-80"/>actual = sum of job revenues that day</span>
+            <span className="inline-flex items-center gap-1 mr-2"><span className="inline-block size-2 rounded-sm bg-emerald-200"/>projected = estimated from bill rate</span>
+            <span className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-sm bg-blue-400"/>edited = manually corrected</span>
+            · Click any cell to override · Sat &amp; Sun default to Off
           </p>
         </div>
         {canEditShopDays && (
@@ -364,8 +372,18 @@ function WeeklyTable({
                     // ── Billable cell ──
                     if (effectiveType === "billable") {
                       const dayRev = getDayRev(emp.techId, i);
-                      const isOverridden = dayRevOverrides[emp.techId]?.[i] !== undefined;
+                      const edited  = isCellEdited(emp.techId, i);
+                      const actual  = isCellActual(emp.techId, i);
                       const isEditingThisCell = editingCell?.techId === emp.techId && editingCell?.dayIdx === i;
+
+                      // Color + label based on data source
+                      const cellCls = edited
+                        ? "bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300"
+                        : actual
+                          ? "bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200"
+                          : "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 opacity-60";
+                      const cellLabel = edited ? "edited" : actual ? "actual" : "projected";
+
                       return (
                         <td key={i} className="px-1 py-2 text-center">
                           {isEditingThisCell ? (
@@ -389,15 +407,12 @@ function WeeklyTable({
                             <div className="flex flex-col items-center gap-0.5">
                               <button
                                 onClick={() => startCellEdit(emp.techId, i)}
-                                className={`group inline-flex flex-col items-center rounded-md px-2 py-1.5 transition-colors
-                                  ${isOverridden
-                                    ? "bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300"
-                                    : "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
-                                  }`}
+                                className={`group inline-flex flex-col items-center rounded-md px-2 py-1.5 transition-colors ${cellCls}`}
+                                title={actual ? "Sum of all jobs completed this day — click to override" : edited ? "Manually edited — click to change" : "Projected rate — click to enter actual"}
                               >
                                 <span className="text-sm font-bold leading-tight">{fmt(dayRev, true)}</span>
-                                <span className="text-[11px] opacity-60 flex items-center gap-0.5 leading-tight">
-                                  {isOverridden ? "edited" : "billable"}
+                                <span className="text-[11px] opacity-70 flex items-center gap-0.5 leading-tight">
+                                  {cellLabel}
                                   <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
                                 </span>
                               </button>
@@ -1153,7 +1168,7 @@ export function ProfitabilityPage() {
           shopDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.shopDaysUsedYtd, allowed: e.allowedShopDays }]))}
           onTrainingDayChange={handleTrainingDayChange}
           trainingDaysData={Object.fromEntries(apiEmployees.map(e => [String(e.id), { used: e.trainingDaysUsedYtd, allowed: e.allowedTrainingDays }]))}
-          initialDayRevOverrides={weekActualRevByEmp}
+          actualRevByEmp={weekActualRevByEmp}
           period={period}
         />
       )}
