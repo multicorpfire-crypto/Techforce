@@ -49,7 +49,7 @@
 }
 
 :root {
-  --sidebar-width: 16rem;
+  --sidebar-width: 15.5rem;
   --sidebar-width-icon: 3rem;
 
   --primary: oklch(0.45 0.18 25);
@@ -88,12 +88,12 @@
   --border: oklch(0.92 0.005 260);
   --input: oklch(0.92 0.005 260);
   --ring: oklch(0.3 0.02 260);
-  --sidebar: oklch(0.98 0 0);
-  --sidebar-foreground: oklch(0.15 0.01 260);
-  --sidebar-accent: oklch(0.96 0.005 260);
-  --sidebar-accent-foreground: oklch(0.15 0.01 260);
-  --sidebar-border: oklch(0.92 0.005 260);
-  --sidebar-ring: oklch(0.3 0.02 260);
+  --sidebar: oklch(0.13 0.015 260);
+  --sidebar-foreground: oklch(0.93 0.005 260);
+  --sidebar-accent: oklch(0.20 0.015 260);
+  --sidebar-accent-foreground: oklch(0.93 0.005 260);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.9 0.01 260);
 }
 
 .dark {
