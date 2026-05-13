@@ -1292,8 +1292,10 @@ export function ProfitabilityPage() {
     }).catch(() => {});
   }, []);
 
-  // Selected week navigation
+  // Selected week navigation — persisted across refreshes & page changes
   const [selectedWeekStart, setSelectedWeekStart] = useState<Date>(() => {
+    const stored = localStorage.getItem("tfpro_pnl_week");
+    if (stored) { const d = new Date(stored); if (!isNaN(d.getTime())) return d; }
     const now = new Date();
     const dow = now.getDay();
     const mon = new Date(now);
@@ -1301,6 +1303,10 @@ export function ProfitabilityPage() {
     mon.setHours(0, 0, 0, 0);
     return mon;
   });
+
+  useEffect(() => {
+    localStorage.setItem("tfpro_pnl_week", selectedWeekStart.toISOString());
+  }, [selectedWeekStart]);
 
   function handleNavWeek(delta: number) {
     if (delta === 0) {

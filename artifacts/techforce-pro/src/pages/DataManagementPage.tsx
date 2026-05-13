@@ -3,7 +3,7 @@ import {
   Database, Download, Upload, Trash2, Play, CheckCircle2,
   AlertTriangle, FileJson, Users, Building2, Briefcase,
   FileText, RefreshCw, Info, Package, FileCode2, TableProperties,
-  ChevronRight, Search, ArrowLeft, DollarSign,
+  ChevronRight, Search, ArrowLeft, DollarSign, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -781,9 +781,8 @@ function ImportPreview({
     return m;
   }, [rawData.employees]);
 
-  // Build job → invoice index (by _jobIdx field embedded during parsing)
   const invByJobIdx = useMemo(() => {
-    const m = new Map<number, number>(); // jobIdx → invoiceArrayIdx
+    const m = new Map<number, number>();
     rawData.invoices?.forEach((inv, ii) => {
       const ji = Number((inv as Record<string, unknown>)._jobIdx ?? -1);
       if (ji >= 0) m.set(ji, ii);
@@ -823,11 +822,34 @@ function ImportPreview({
     }))
   );
 
-  const [filter,     setFilter]     = useState("");
-  const [clearFirst, setClearFirst] = useState(false);
+  const [filter,      setFilter]      = useState("");
+  const [clearFirst,  setClearFirst]  = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  // Filter
+  // Editable column headers
+  const [colLabels, setColLabels] = useState<Record<string, string>>({
+    date:        "# Date",
+    customer:    "Customer / Tech",
+    serviceType: "Service Type",
+    revenue:     "Revenue",
+    jobStatus:   "Job Status",
+    invoice:     "Invoice",
+    notes:       "Notes",
+  });
+  const [editingCol, setEditingCol] = useState<string | null>(null);
+  const [colEditVal, setColEditVal] = useState("");
+
+  // Bulk operation state
+  const [bulkDate,   setBulkDate]   = useState("");
+  const [bulkStatus, setBulkStatus] = useState("");
+
+  // Next unique idx for new rows
+  const nextIdx = useMemo(() =>
+    rows.length > 0 ? Math.max(...rows.map(r => r.idx)) + 1 : 0,
+    [rows]
+  );
+
+  // ─── Filtered rows ──────────────────────────────────────────────────────────
   const visibleRows = useMemo(() => {
     if (!filter.trim()) return rows;
     const q = filter.toLowerCase();
@@ -840,11 +862,13 @@ function ImportPreview({
     );
   }, [rows, filter]);
 
-  // Live totals
+  // ─── Live totals ────────────────────────────────────────────────────────────
   const totalRevenue  = useMemo(() => rows.reduce((s, r) => s + r.revenue, 0), [rows]);
   const completedJobs = useMemo(() => rows.filter(r => r.jobStatus === "completed").length, [rows]);
   const invoiceTotal  = useMemo(() => rows.filter(r => r.jobStatus === "completed").reduce((s, r) => s + r.revenue, 0), [rows]);
+  const uniqueCustomers = useMemo(() => new Set(rows.map(r => r.custName).filter(Boolean)).size, [rows]);
 
+  // ─── Row mutations ──────────────────────────────────────────────────────────
   function updateRow(idx: number, field: keyof PRow, value: unknown) {
     setRows(prev => prev.map(r => r.idx === idx ? { ...r, [field]: value } : r));
   }
@@ -853,54 +877,135 @@ function ImportPreview({
     setEmployees(prev => prev.map(e => e.id === id ? { ...e, [field]: value } : e));
   }
 
-  // Bulk set service type on visible rows
-  function bulkSetServiceType(svcType: string) {
-    const idxSet = new Set(visibleRows.map(r => r.idx));
-    setRows(prev => prev.map(r => idxSet.has(r.idx) ? { ...r, serviceType: svcType } : r));
+  function addRow() {
+    setRows(prev => [...prev, {
+      idx: nextIdx,
+      date: null, custName: "", empName: "—",
+      serviceType: "extinguisher_inspection",
+      revenue: 0, jobStatus: "pending", invoiceStatus: "draft", notes: "",
+      customerId: 0, employeeId: null,
+    }]);
   }
 
+  function deleteRow(idx: number) {
+    setRows(prev => prev.filter(r => r.idx !== idx));
+  }
+
+  // ─── Bulk operations ─────────────────────────────────────────────────────────
+  function bulkApply(patch: Partial<PRow>) {
+    const idxSet = new Set(visibleRows.map(r => r.idx));
+    setRows(prev => prev.map(r => idxSet.has(r.idx) ? { ...r, ...patch } : r));
+  }
+
+  function bulkSetServiceType(svcType: string) { bulkApply({ serviceType: svcType }); }
+  function bulkSetStatus(status: string)        { bulkApply({ jobStatus: status }); }
+  function applyBulkDate()  { if (bulkDate)   bulkApply({ date: bulkDate }); }
+
+  // ─── Column header editing ───────────────────────────────────────────────────
+  function startColEdit(key: string) {
+    setEditingCol(key);
+    setColEditVal(colLabels[key] ?? key);
+  }
+  function commitColEdit() {
+    if (editingCol) setColLabels(prev => ({ ...prev, [editingCol]: colEditVal.trim() || prev[editingCol] }));
+    setEditingCol(null);
+  }
+
+  // ─── Import handler ──────────────────────────────────────────────────────────
   function handleImport() {
     setShowConfirm(false);
 
-    // Reconstruct ParsedData from edits
-    const updatedJobs = rows.map(r => ({
-      ...(rawData.jobs?.[r.idx] ?? {}),
-      serviceType: r.serviceType,
-      status:      r.jobStatus,
-      revenue:     r.revenue,
-    }));
+    // Rebuild unique customers from edited rows
+    const custMap = new Map<string, number>();
+    let nextCustId = 1;
+    rawData.customers?.forEach(c => {
+      const name = String(c.name);
+      if (!custMap.has(name)) { custMap.set(name, Number(c.id)); nextCustId = Math.max(nextCustId, Number(c.id) + 1); }
+    });
+    rows.forEach(r => { if (r.custName && !custMap.has(r.custName)) custMap.set(r.custName, nextCustId++); });
 
-    const updatedInvoices = (rawData.invoices ?? []).map((inv, ii) => {
-      // Find which job this invoice belongs to
-      const jobIdx = Number((inv as Record<string, unknown>)._jobIdx ?? -1);
-      const row = jobIdx >= 0 ? rows[jobIdx] : undefined;
-      if (!row) return inv;
+    const updatedCustomers = Array.from(custMap.entries()).map(([name, id]) => {
+      const existing = rawData.customers?.find(c => String(c.name) === name);
+      return existing ?? { id, name, facilityType: "commercial", address: "", contactName: "", contactPhone: "", inspectionFrequency: "annual", isActive: true };
+    });
+
+    // Rebuild unique employees from edited rows
+    const empNameToId = new Map<string, number>(employees.map(e => [e.name, e.id]));
+    let nextEmpId = employees.length > 0 ? Math.max(...employees.map(e => e.id)) + 1 : 1;
+    rows.forEach(r => {
+      const n = r.empName === "—" ? "" : r.empName;
+      if (n && !empNameToId.has(n)) empNameToId.set(n, nextEmpId++);
+    });
+
+    const updatedEmployees: Record<string, unknown>[] = employees.map(e => ({
+      ...(rawData.employees?.find(re => Number(re.id) === e.id) ?? {}),
+      id: e.id, name: e.name, role: e.role, salary: e.salary, billableRate: e.billableRate,
+    }));
+    rows.forEach(r => {
+      const n = r.empName === "—" ? "" : r.empName;
+      if (n && !employees.find(e => e.name === n)) {
+        const id = empNameToId.get(n)!;
+        updatedEmployees.push({ id, name: n, role: "extinguisher_tech", salary: 50000, billableRate: 800, homeZip: "00000", certifications: [], allowedShopDays: 5, shopDaysUsedYtd: 0, allowedTrainingDays: 3, trainingDaysUsedYtd: 0, utilizationPct: 0, isActive: true });
+      }
+    });
+
+    const updatedJobs: Record<string, unknown>[] = rows.map((r, ji) => {
+      const custId = r.custName ? (custMap.get(r.custName) ?? 0) : (r.customerId || 0);
+      const eName = r.empName === "—" ? "" : r.empName;
+      const empId = eName ? (empNameToId.get(eName) ?? r.employeeId) : r.employeeId;
       return {
-        ...inv,
-        totalAmount: row.revenue,
-        status:      row.invoiceStatus,
-        lineItems:   [{ service: String(((inv as Record<string, unknown>).lineItems as Record<string, unknown>[] | undefined)?.[0]?.["service"] ?? row.serviceType), quantity: 1, rate: row.revenue, total: row.revenue }],
-        generatedAt: row.date ? new Date(row.date + "T12:00:00").toISOString() : (inv as Record<string, unknown>).generatedAt,
+        ...(rawData.jobs?.[r.idx] ?? {}),
+        id: ji + 1, customerId: custId, employeeId: empId,
+        serviceType: r.serviceType, status: r.jobStatus,
+        revenue: r.revenue, scheduledDate: r.date, dueDate: r.date,
+        notes: r.notes || null, priority: "medium", quantity: 1, certificationRequired: "any",
       };
     });
 
-    const updatedEmployees = employees.map(e => ({
-      ...(rawData.employees?.find(re => Number(re.id) === e.id) ?? {}),
-      id: e.id, name: e.name, role: e.role,
-      salary: e.salary, billableRate: e.billableRate,
-    }));
+    const updatedInvoices: Record<string, unknown>[] = rows
+      .filter(r => r.jobStatus === "completed" && r.revenue > 0)
+      .map((r, ii) => {
+        const custId = r.custName ? (custMap.get(r.custName) ?? 0) : (r.customerId || 0);
+        const eName = r.empName === "—" ? "" : r.empName;
+        const empId = eName ? (empNameToId.get(eName) ?? r.employeeId) : r.employeeId;
+        return {
+          invoiceNumber: `IMP-${Date.now()}-${ii + 1}`,
+          customerId: custId, jobId: null, techId: empId,
+          lineItems: [{ service: r.serviceType, quantity: 1, rate: r.revenue, total: r.revenue }],
+          totalAmount: r.revenue, status: r.invoiceStatus,
+          generatedAt: r.date ? new Date(r.date + "T12:00:00").toISOString() : new Date().toISOString(),
+        };
+      });
 
-    onImport({
-      employees: updatedEmployees as Record<string, unknown>[],
-      customers: rawData.customers,
-      jobs:      updatedJobs      as Record<string, unknown>[],
-      invoices:  updatedInvoices  as Record<string, unknown>[],
-    }, clearFirst);
+    onImport({ employees: updatedEmployees, customers: updatedCustomers as Record<string, unknown>[], jobs: updatedJobs, invoices: updatedInvoices }, clearFirst);
+  }
+
+  // ─── Editable col-header helper ──────────────────────────────────────────────
+  function ColHeader({ colKey, className }: { colKey: string; className?: string }) {
+    return editingCol === colKey ? (
+      <input
+        autoFocus
+        value={colEditVal}
+        onChange={e => setColEditVal(e.target.value)}
+        onBlur={commitColEdit}
+        onKeyDown={e => { if (e.key === "Enter") commitColEdit(); if (e.key === "Escape") setEditingCol(null); }}
+        className={`h-5 text-xs bg-background border border-primary rounded px-1 focus:outline-none ${className ?? ""}`}
+        style={{ minWidth: 60 }}
+      />
+    ) : (
+      <span
+        className="cursor-pointer hover:text-primary group inline-flex items-center gap-0.5"
+        title="Click to rename column"
+        onClick={() => startColEdit(colKey)}
+      >
+        {colLabels[colKey]}
+        <span className="opacity-0 group-hover:opacity-40 text-[9px]">✎</span>
+      </span>
+    );
   }
 
   const hasJobs      = rows.length > 0;
   const hasEmployees = employees.length > 0;
-  const hasCustomers = (rawData.customers?.length ?? 0) > 0;
 
   return (
     <div className="space-y-4">
@@ -909,7 +1014,7 @@ function ImportPreview({
         <div>
           <h3 className="font-semibold text-base">Review & Edit Before Importing</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Edit any cell below. Changes here don't affect the original file.
+            Edit any cell, rename column headers by clicking them, use bulk-set controls to update multiple rows at once.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={onBack} className="gap-1.5 shrink-0">
@@ -926,17 +1031,17 @@ function ImportPreview({
           </>}
           {csvResult && <span><span className="text-muted-foreground">Format: </span><span className="font-semibold">CSV ({csvResult.entityType})</span></span>}
           <span><span className="text-muted-foreground">Jobs: </span><span className="font-semibold">{fmt(rows.length)}</span></span>
-          <span><span className="text-muted-foreground">Customers: </span><span className="font-semibold">{fmt(rawData.customers?.length ?? 0)}</span></span>
+          <span><span className="text-muted-foreground">Customers: </span><span className="font-semibold">{fmt(uniqueCustomers)}</span></span>
         </div>
       )}
 
       {/* Live stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
-          { label: "Total Jobs",      value: fmt(rows.length),          icon: Briefcase,  color: "text-blue-600" },
-          { label: "Completed",       value: fmt(completedJobs),         icon: CheckCircle2, color: "text-emerald-600" },
-          { label: "Total Revenue",   value: fmtCurrency(totalRevenue),  icon: DollarSign, color: "text-emerald-600" },
-          { label: "Invoice Value",   value: fmtCurrency(invoiceTotal),  icon: FileText,   color: "text-primary" },
+          { label: "Total Jobs",    value: fmt(rows.length),         icon: Briefcase,    color: "text-blue-600" },
+          { label: "Completed",     value: fmt(completedJobs),        icon: CheckCircle2, color: "text-emerald-600" },
+          { label: "Total Revenue", value: fmtCurrency(totalRevenue), icon: DollarSign,   color: "text-emerald-600" },
+          { label: "Invoice Value", value: fmtCurrency(invoiceTotal), icon: FileText,     color: "text-primary" },
         ].map(({ label, value, icon: Icon, color }) => (
           <div key={label} className="rounded-lg border bg-muted/10 p-3">
             <div className="flex items-center gap-1.5 mb-1">
@@ -963,34 +1068,41 @@ function ImportPreview({
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b text-muted-foreground">
-                    <th className="text-left pb-1.5 pr-3 font-medium w-40">Name</th>
-                    <th className="text-left pb-1.5 pr-3 font-medium w-44">Role</th>
-                    <th className="text-left pb-1.5 pr-3 font-medium w-32">Annual Salary</th>
-                    <th className="text-left pb-1.5 font-medium w-32">Daily Bill Rate</th>
+                    <th className="text-left pb-2 pr-3 font-medium w-44">Name</th>
+                    <th className="text-left pb-2 pr-3 font-medium w-48">Role</th>
+                    <th className="text-left pb-2 pr-3 font-medium w-36">Annual Salary</th>
+                    <th className="text-left pb-2 font-medium w-36">Daily Bill Rate</th>
                   </tr>
                 </thead>
                 <tbody>
                   {employees.map(emp => (
                     <tr key={emp.id} className="border-b last:border-0">
-                      <td className="py-1.5 pr-3 font-medium">{emp.name}</td>
-                      <td className="py-1.5 pr-3">
-                        <CellSelect value={emp.role} options={ROLE_OPTS} onChange={v => updateEmp(emp.id, "role", v)} className="w-full" />
+                      <td className="py-2.5 pr-3">
+                        <input
+                          type="text"
+                          value={emp.name}
+                          onChange={e => updateEmp(emp.id, "name", e.target.value)}
+                          className="h-8 w-full rounded border border-input bg-background px-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-ring"
+                        />
                       </td>
-                      <td className="py-1.5 pr-3">
+                      <td className="py-2.5 pr-3">
+                        <CellSelect value={emp.role} options={ROLE_OPTS} onChange={v => updateEmp(emp.id, "role", v)} className="h-8 w-full" />
+                      </td>
+                      <td className="py-2.5 pr-3">
                         <div className="relative">
-                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
                           <input type="number" min={0} step={1000} value={emp.salary}
                             onChange={e => updateEmp(emp.id, "salary", Number(e.target.value) || 0)}
-                            className="h-7 w-28 rounded border border-input bg-background pl-4 pr-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                            className="h-8 w-32 rounded border border-input bg-background pl-5 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
                       </td>
-                      <td className="py-1.5">
+                      <td className="py-2.5">
                         <div className="relative">
-                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
                           <input type="number" min={0} step={50} value={emp.billableRate}
                             onChange={e => updateEmp(emp.id, "billableRate", Number(e.target.value) || 0)}
-                            className="h-7 w-24 rounded border border-input bg-background pl-4 pr-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                            className="h-8 w-28 rounded border border-input bg-background pl-5 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
                       </td>
@@ -1007,7 +1119,7 @@ function ImportPreview({
       {hasJobs && (
         <Card>
           <CardHeader className="pb-2 pt-3 px-4">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
               <CardTitle className="text-sm flex items-center gap-2">
                 <Briefcase className="size-3.5 text-primary" />
                 Jobs ({fmt(rows.length)})
@@ -1015,43 +1127,76 @@ function ImportPreview({
                   <Badge variant="secondary" className="text-[10px]">{fmt(visibleRows.length)} shown</Badge>
                 )}
               </CardTitle>
-              <div className="flex items-center gap-2">
-                {/* Bulk set service type */}
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="hidden sm:inline shrink-0">Set all{filter ? " filtered" : ""} to:</span>
-                  <CellSelect
-                    value=""
-                    options={[{ v: "", l: "— service type —" }, ...SERVICE_OPTS]}
-                    onChange={v => { if (v) bulkSetServiceType(v); }}
-                    className="w-36"
-                  />
-                </div>
-                {/* Search */}
-                <div className="relative">
-                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
-                  <Input
-                    placeholder="Filter rows…"
-                    value={filter}
-                    onChange={e => setFilter(e.target.value)}
-                    className="h-7 pl-6 text-xs w-36"
-                  />
-                </div>
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                <Input
+                  placeholder="Filter rows…"
+                  value={filter}
+                  onChange={e => setFilter(e.target.value)}
+                  className="h-8 pl-6 text-xs w-40"
+                />
+              </div>
+            </div>
+
+            {/* Bulk operations bar */}
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted-foreground font-medium shrink-0">
+                Bulk set{filter ? " filtered" : " all"} rows →
+              </span>
+              <CellSelect
+                value=""
+                options={[{ v: "", l: "— service type —" }, ...SERVICE_OPTS]}
+                onChange={v => { if (v) bulkSetServiceType(v); }}
+                className="h-8 w-40"
+              />
+              <CellSelect
+                value=""
+                options={[{ v: "", l: "— job status —" }, ...JOB_STATUS_OPTS]}
+                onChange={v => { if (v) bulkSetStatus(v); }}
+                className="h-8 w-36"
+              />
+              <div className="flex items-center gap-1">
+                <input
+                  type="date"
+                  value={bulkDate}
+                  onChange={e => setBulkDate(e.target.value)}
+                  className="h-8 rounded border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                />
+                <Button size="sm" variant="outline" className="h-8 text-xs px-2.5" onClick={applyBulkDate} disabled={!bulkDate}>
+                  Set date
+                </Button>
               </div>
             </div>
           </CardHeader>
+
           <CardContent className="px-0 pb-0">
             <div className="overflow-x-auto">
-              <div className="overflow-y-auto" style={{ maxHeight: "min(55vh, 480px)" }}>
+              <div className="overflow-y-auto" style={{ maxHeight: "min(60vh, 560px)" }}>
                 <table className="w-full text-xs border-collapse">
-                  <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm">
+                  <thead className="sticky top-0 z-10 bg-muted/90 backdrop-blur-sm">
                     <tr className="border-b">
-                      <th className="text-left px-3 py-2 font-medium text-muted-foreground w-24">#  Date</th>
-                      <th className="text-left px-2 py-2 font-medium text-muted-foreground">Customer</th>
-                      <th className="text-left px-2 py-2 font-medium text-muted-foreground w-36">Service Type</th>
-                      <th className="text-right px-2 py-2 font-medium text-muted-foreground w-28">Revenue</th>
-                      <th className="text-left px-2 py-2 font-medium text-muted-foreground w-28">Job Status</th>
-                      <th className="text-left px-2 py-2 font-medium text-muted-foreground w-24">Invoice</th>
-                      <th className="text-left px-3 py-2 font-medium text-muted-foreground">Notes</th>
+                      <th className="text-left px-3 py-3 font-medium text-muted-foreground w-36">
+                        <ColHeader colKey="date" />
+                      </th>
+                      <th className="text-left px-2 py-3 font-medium text-muted-foreground">
+                        <ColHeader colKey="customer" />
+                      </th>
+                      <th className="text-left px-2 py-3 font-medium text-muted-foreground w-40">
+                        <ColHeader colKey="serviceType" />
+                      </th>
+                      <th className="text-right px-2 py-3 font-medium text-muted-foreground w-32">
+                        <ColHeader colKey="revenue" />
+                      </th>
+                      <th className="text-left px-2 py-3 font-medium text-muted-foreground w-32">
+                        <ColHeader colKey="jobStatus" />
+                      </th>
+                      <th className="text-left px-2 py-3 font-medium text-muted-foreground w-28">
+                        <ColHeader colKey="invoice" />
+                      </th>
+                      <th className="text-left px-2 py-3 font-medium text-muted-foreground">
+                        <ColHeader colKey="notes" />
+                      </th>
+                      <th className="w-8 px-1 py-3" />
                     </tr>
                   </thead>
                   <tbody>
@@ -1059,59 +1204,103 @@ function ImportPreview({
                       <tr key={row.idx}
                         className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${vi % 2 === 1 ? "bg-muted/10" : ""}`}
                       >
-                        {/* Row # + Date */}
-                        <td className="px-3 py-1.5 tabular-nums text-muted-foreground whitespace-nowrap">
-                          <span className="text-[10px]">{row.idx + 1}</span>
-                          <div className="font-medium text-foreground">{row.date ?? "—"}</div>
+                        {/* Date — editable */}
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span className="text-[10px] text-muted-foreground block leading-none mb-1">#{row.idx + 1}</span>
+                          <input
+                            type="date"
+                            value={row.date ?? ""}
+                            onChange={e => updateRow(row.idx, "date", e.target.value || null)}
+                            className="h-8 rounded border border-input bg-background px-2 text-xs w-full focus:outline-none focus:ring-1 focus:ring-ring"
+                          />
                         </td>
-                        {/* Customer */}
-                        <td className="px-2 py-1.5 font-medium max-w-[180px]">
-                          <div className="truncate" title={row.custName}>{row.custName}</div>
-                          {employees.length > 1 && (
-                            <div className="text-[10px] text-muted-foreground">{row.empName}</div>
-                          )}
+                        {/* Customer + Tech — editable */}
+                        <td className="px-2 py-2.5 max-w-[200px]">
+                          <input
+                            type="text"
+                            value={row.custName}
+                            onChange={e => updateRow(row.idx, "custName", e.target.value)}
+                            className="h-8 text-xs font-medium rounded border border-input bg-background px-2 w-full focus:outline-none focus:ring-1 focus:ring-ring"
+                            placeholder="Customer name…"
+                          />
+                          <input
+                            type="text"
+                            value={row.empName === "—" ? "" : row.empName}
+                            onChange={e => updateRow(row.idx, "empName", e.target.value || "—")}
+                            className="h-7 mt-1 text-[10px] text-muted-foreground rounded border border-input/60 bg-background px-2 w-full focus:outline-none focus:ring-1 focus:ring-ring"
+                            placeholder="Technician…"
+                          />
                         </td>
                         {/* Service Type */}
-                        <td className="px-2 py-1.5">
+                        <td className="px-2 py-2.5">
                           <CellSelect
                             value={row.serviceType}
                             options={SERVICE_OPTS}
                             onChange={v => updateRow(row.idx, "serviceType", v)}
+                            className="h-8"
                           />
                         </td>
                         {/* Revenue */}
-                        <td className="px-2 py-1.5">
-                          <CellMoney value={row.revenue} onChange={v => updateRow(row.idx, "revenue", v)} />
+                        <td className="px-2 py-2.5">
+                          <div className="relative">
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">$</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.01}
+                              value={row.revenue}
+                              onChange={e => updateRow(row.idx, "revenue", parseFloat(e.target.value) || 0)}
+                              className="h-8 w-28 rounded border border-input bg-background pl-5 pr-2 text-xs text-right focus:outline-none focus:ring-1 focus:ring-ring"
+                            />
+                          </div>
                         </td>
                         {/* Job Status */}
-                        <td className="px-2 py-1.5">
+                        <td className="px-2 py-2.5">
                           <CellSelect
                             value={row.jobStatus}
                             options={JOB_STATUS_OPTS}
                             onChange={v => updateRow(row.idx, "jobStatus", v)}
+                            className="h-8"
                           />
                         </td>
                         {/* Invoice Status */}
-                        <td className="px-2 py-1.5">
+                        <td className="px-2 py-2.5">
                           {row.jobStatus === "completed" ? (
                             <CellSelect
                               value={row.invoiceStatus}
                               options={INV_STATUS_OPTS}
                               onChange={v => updateRow(row.idx, "invoiceStatus", v)}
+                              className="h-8"
                             />
                           ) : (
                             <span className="text-muted-foreground text-[10px]">—</span>
                           )}
                         </td>
-                        {/* Notes */}
-                        <td className="px-3 py-1.5 text-muted-foreground max-w-[200px]">
-                          <div className="truncate text-[10px]" title={row.notes}>{row.notes || "—"}</div>
+                        {/* Notes — editable */}
+                        <td className="px-2 py-2.5 min-w-[140px]">
+                          <input
+                            type="text"
+                            value={row.notes}
+                            onChange={e => updateRow(row.idx, "notes", e.target.value)}
+                            className="h-8 text-xs text-muted-foreground rounded border border-input/60 bg-background px-2 w-full focus:outline-none focus:ring-1 focus:ring-ring"
+                            placeholder="Notes…"
+                          />
+                        </td>
+                        {/* Delete row */}
+                        <td className="px-1 py-2.5 text-center">
+                          <button
+                            onClick={() => deleteRow(row.idx)}
+                            className="size-7 rounded flex items-center justify-center text-muted-foreground/40 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors mx-auto"
+                            title="Delete row"
+                          >
+                            <X className="size-3.5" />
+                          </button>
                         </td>
                       </tr>
                     ))}
-                    {visibleRows.length === 0 && (
+                    {visibleRows.length === 0 && rows.length > 0 && (
                       <tr>
-                        <td colSpan={7} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                        <td colSpan={8} className="px-3 py-8 text-center text-xs text-muted-foreground">
                           No rows match "{filter}"
                         </td>
                       </tr>
@@ -1121,11 +1310,19 @@ function ImportPreview({
               </div>
             </div>
 
-            {/* Table footer totals */}
-            <div className="border-t px-4 py-2 flex items-center justify-between text-xs bg-muted/20">
-              <span className="text-muted-foreground">
-                {fmt(completedJobs)} of {fmt(rows.length)} jobs completed
-              </span>
+            {/* Table footer */}
+            <div className="border-t px-4 py-2.5 flex items-center justify-between text-xs bg-muted/20">
+              <div className="flex items-center gap-3">
+                <span className="text-muted-foreground">
+                  {fmt(completedJobs)} of {fmt(rows.length)} completed
+                </span>
+                <button
+                  onClick={addRow}
+                  className="flex items-center gap-1 text-primary font-medium hover:underline"
+                >
+                  <span className="text-base leading-none">+</span> Add row
+                </button>
+              </div>
               <span className="font-semibold tabular-nums">
                 Total: {fmtCurrency(totalRevenue)}
               </span>
@@ -1134,27 +1331,23 @@ function ImportPreview({
         </Card>
       )}
 
-      {/* Customers summary (read-only) */}
-      {hasCustomers && (
+      {/* Customers summary */}
+      {uniqueCustomers > 0 && (
         <Card>
           <CardHeader className="pb-2 pt-3 px-4">
             <CardTitle className="text-sm flex items-center gap-2">
               <Building2 className="size-3.5 text-primary" />
-              Customers ({rawData.customers!.length})
-              <span className="text-[10px] text-muted-foreground font-normal ml-1">— new records will be created for each unique name</span>
+              Customers ({uniqueCustomers} unique)
+              <span className="text-[10px] text-muted-foreground font-normal ml-1">— names are taken from the Customer column above; edit cells to correct them</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
             <div className="flex flex-wrap gap-1.5">
-              {rawData.customers!.slice(0, 40).map(c => (
-                <Badge key={Number(c.id)} variant="outline" className="text-[10px] font-normal">
-                  {String(c.name)}
-                </Badge>
+              {Array.from(new Set(rows.map(r => r.custName).filter(Boolean))).slice(0, 50).map(name => (
+                <Badge key={name} variant="outline" className="text-[10px] font-normal">{name}</Badge>
               ))}
-              {rawData.customers!.length > 40 && (
-                <Badge variant="secondary" className="text-[10px]">
-                  +{rawData.customers!.length - 40} more
-                </Badge>
+              {uniqueCustomers > 50 && (
+                <Badge variant="secondary" className="text-[10px]">+{uniqueCustomers - 50} more</Badge>
               )}
             </div>
           </CardContent>
@@ -1171,9 +1364,9 @@ function ImportPreview({
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground hidden sm:block">
-            {fmt(rows.length)} jobs · {fmt(rawData.customers?.length ?? 0)} customers · {fmtCurrency(invoiceTotal)} invoiced
+            {fmt(rows.length)} jobs · {fmt(uniqueCustomers)} customers · {fmtCurrency(invoiceTotal)} invoiced
           </span>
-          <Button onClick={() => setShowConfirm(true)} disabled={isImporting} className="gap-2">
+          <Button onClick={() => setShowConfirm(true)} disabled={isImporting || rows.length === 0} className="gap-2">
             {isImporting ? <RefreshCw className="size-4 animate-spin" /> : <Upload className="size-4" />}
             {isImporting ? "Importing…" : `Import ${fmt(rows.length)} Jobs`}
           </Button>
@@ -1183,7 +1376,7 @@ function ImportPreview({
       <ConfirmDialog
         open={showConfirm}
         title={clearFirst ? "Clear & Import?" : "Confirm Import"}
-        description={`This will import ${fmt(rows.length)} jobs, ${fmt(rawData.customers?.length ?? 0)} customers, and ${fmt(rawData.employees?.length ?? 0)} employee(s)${clearFirst ? " — and CLEAR all existing data first" : ""}.`}
+        description={`This will import ${fmt(rows.length)} jobs, ${fmt(uniqueCustomers)} customers, and ${fmt(employees.length)} employee(s)${clearFirst ? " — and CLEAR all existing data first" : ""}.`}
         confirmLabel={clearFirst ? "Clear & Import" : "Import"}
         danger={clearFirst}
         onConfirm={handleImport}

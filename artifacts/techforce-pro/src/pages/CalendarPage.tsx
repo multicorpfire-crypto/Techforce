@@ -251,8 +251,17 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const today    = new Date();
 
-  const [year,        setYear]        = useState(today.getFullYear());
-  const [month,       setMonth]       = useState(today.getMonth());
+  const [year,        setYear]        = useState(() => {
+    const v = localStorage.getItem("tfpro_cal_year");
+    return v ? Number(v) : today.getFullYear();
+  });
+  const [month,       setMonth]       = useState(() => {
+    const v = localStorage.getItem("tfpro_cal_month");
+    return v !== null ? Number(v) : today.getMonth();
+  });
+
+  useEffect(() => { localStorage.setItem("tfpro_cal_year",  String(year));  }, [year]);
+  useEffect(() => { localStorage.setItem("tfpro_cal_month", String(month)); }, [month]);
   const [view,        setView]        = useState<"month" | "list">("month");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [addJobDate,  setAddJobDate]  = useState("");

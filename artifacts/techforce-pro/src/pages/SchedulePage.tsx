@@ -482,7 +482,12 @@ export function SchedulePage() {
   const { user }  = useAuth();
   const isManager = user?.role === "manager" || user?.role === "supervisor";
 
-  const [weekOffset,  setWeekOffset]  = useState(0);
+  const [weekOffset,  setWeekOffset]  = useState(() => {
+    const v = localStorage.getItem("tfpro_schedule_week");
+    return v ? Number(v) : 0;
+  });
+
+  useEffect(() => { localStorage.setItem("tfpro_schedule_week", String(weekOffset)); }, [weekOffset]);
   const [calendar,    setCalendar]    = useState<CalendarEntry[]>([]);
   const [openJobs,    setOpenJobs]    = useState<ApiOpenJob[]>([]);
   const [employees,   setEmployees]   = useState<ApiEmployee[]>([]);
