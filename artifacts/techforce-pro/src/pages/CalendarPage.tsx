@@ -423,7 +423,7 @@ export function CalendarPage() {
                   <div
                     key={idx}
                     onClick={() => setSelectedDay(isSel ? null : dateStr)}
-                    className={`border-r border-b border-border/40 min-h-[110px] p-1.5 cursor-pointer transition-colors
+                    className={`border-r border-b border-border/40 min-h-[148px] p-2.5 cursor-pointer transition-colors
                       ${isSel ? "bg-primary/5 ring-2 ring-inset ring-primary" : "hover:bg-muted/30"}
                       ${isPast ? "opacity-60" : ""}
                     `}

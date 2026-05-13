@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import {
   TrendingUp, TrendingDown, DollarSign, Fuel, Wrench,
   Info, Settings, Clock, ToggleLeft, ToggleRight, Edit3, Check, X, Download, AlertTriangle,
-  ChevronUp, ChevronDown,
+  ChevronUp, ChevronDown, CalendarDays,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -1364,6 +1364,27 @@ export function ProfitabilityPage() {
     [weekActualRevByEmp]
   );
 
+  // Per-employee total actual revenue for the selected week
+  const weekActualRevByEmpTotal = useMemo(() => {
+    const totals: Record<string, number> = {};
+    Object.entries(weekActualRevByEmp).forEach(([empKey, days]) => {
+      totals[empKey] = Object.values(days).reduce((s, v) => s + v, 0);
+    });
+    return totals;
+  }, [weekActualRevByEmp]);
+
+  // End-of-selected-week date
+  const selectedWeekEnd = useMemo(() => {
+    const end = new Date(selectedWeekStart);
+    end.setDate(selectedWeekStart.getDate() + 6);
+    return end;
+  }, [selectedWeekStart]);
+
+  const weekLabel = `${selectedWeekStart.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${selectedWeekEnd.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+
+  // True when weekly period has actual job data to show
+  const isActualWeekMode = period === "weekly" && actualWeekRevenue > 0;
+
   function handleRateChange(id: string, rate: number) {
     setTechRates(prev => ({ ...prev, [id]: rate }));
   }
@@ -1438,8 +1459,18 @@ export function ProfitabilityPage() {
   }, [techRows, techRates, params]);
 
   const pnlRows = useMemo(() =>
-    techRows.map(t => ({ tech: t, ...calcRow(t, techRates[t.id] ?? t.billRate, period, params) })),
-    [techRows, period, params, techRates]
+    techRows.map(t => {
+      const base = calcRow(t, techRates[t.id] ?? t.billRate, period, params);
+      // When viewing a specific week with actual job data, use real per-tech revenue
+      if (period === "weekly" && actualWeekRevenue > 0) {
+        const actualRev = weekActualRevByEmpTotal[t.id] ?? 0;
+        const netProfit = actualRev - base.totalCost;
+        const roi = base.totalCost > 0 ? (netProfit / base.totalCost) * 100 : 0;
+        return { tech: t, ...base, revenue: actualRev, netProfit, roi };
+      }
+      return { tech: t, ...base };
+    }),
+    [techRows, period, params, techRates, weekActualRevByEmpTotal, actualWeekRevenue]
   );
 
   const totals = useMemo(() => pnlRows.reduce((acc, r) => ({
@@ -1520,6 +1551,36 @@ export function ProfitabilityPage() {
           </Tabs>
         </div>
       </div>
+
+      {/* Week context banner — only shown when Weekly period is active */}
+      {period === "weekly" && (
+        <div className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm ${
+          isActualWeekMode
+            ? "border-primary/25 bg-primary/5"
+            : "border-border bg-muted/30"
+        }`}>
+          <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 ${isActualWeekMode ? "bg-primary/10" : "bg-muted"}`}>
+            <CalendarDays className={`size-4 ${isActualWeekMode ? "text-primary" : "text-muted-foreground"}`} />
+          </div>
+          <div>
+            <div className="font-semibold text-foreground">
+              Week of {weekLabel}
+            </div>
+            <div className="text-xs text-muted-foreground mt-0.5">
+              {isActualWeekMode
+                ? "All figures below use actual job revenue for this week — navigate the schedule table to change the week"
+                : "No jobs found for this week — figures are projected. Navigate the schedule table to find a week with jobs"}
+            </div>
+          </div>
+          {isActualWeekMode && (
+            <div className="ml-auto shrink-0">
+              <span className="rounded-full bg-primary/15 text-primary text-[11px] font-semibold px-2.5 py-1">
+                Actual data
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Insights Panel */}
       {insights.length > 0 && (
@@ -1612,28 +1673,35 @@ export function ProfitabilityPage() {
 
       {/* Per-tech P&L table */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div className="px-4 py-3 border-b flex items-center justify-between">
+        <div className="px-4 py-4 border-b flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h3 className="font-semibold text-foreground">Per-Technician {periodLabel} P&L</h3>
+            <h3 className="font-semibold text-foreground">
+              Per-Technician {isActualWeekMode ? `P&L — ${weekLabel}` : `${periodLabel} P&L`}
+            </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {hourly ? "Hourly rate breakdown (total ÷ billable hours)" : "Revenue vs. full cost per employee"}
+              {isActualWeekMode
+                ? "Actual job revenue for the week · costs are formula-based"
+                : hourly ? "Hourly rate breakdown (total ÷ billable hours)" : "Revenue vs. full cost per employee"}
             </p>
           </div>
-          {hourly && <Badge variant="secondary" className="text-[10px]">Hourly Mode</Badge>}
+          <div className="flex items-center gap-2">
+            {isActualWeekMode && <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">Actual Revenue</Badge>}
+            {hourly && <Badge variant="secondary" className="text-[10px]">Hourly Mode</Badge>}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/30">
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Technician</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">
-                  Revenue{hourly ? " /hr" : ""}
+                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Technician</th>
+                <th className="text-right px-3 py-3 text-xs font-medium text-muted-foreground">
+                  {isActualWeekMode ? "Actual Revenue" : `Revenue${hourly ? " /hr" : ""}`}
                 </th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Wage Cost</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Burden</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Fuel+Tools</th>
-                <th className="text-right px-4 py-2.5 text-xs font-medium text-muted-foreground">Net P&L</th>
-                <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground">ROI</th>
+                <th className="text-right px-3 py-3 text-xs font-medium text-muted-foreground hidden md:table-cell">Wage Cost</th>
+                <th className="text-right px-3 py-3 text-xs font-medium text-muted-foreground hidden md:table-cell">Burden</th>
+                <th className="text-right px-3 py-3 text-xs font-medium text-muted-foreground hidden md:table-cell">Fuel+Tools</th>
+                <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground">Net P&L</th>
+                <th className="text-right px-3 py-3 text-xs font-medium text-muted-foreground">ROI</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -1642,24 +1710,24 @@ export function ProfitabilityPage() {
                 const div = hourly && hrs > 0 ? hrs : 1;
                 return (
                   <tr key={r.tech.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-4">
                       <div className="font-medium text-foreground text-sm">{r.tech.name}</div>
-                      <div className="text-[10px] text-muted-foreground">
+                      <div className="text-[10px] text-muted-foreground mt-0.5">
                         {r.tech.role} · {r.billableDays}d billable · {fmtRate(techRates[r.tech.id] ?? r.tech.billRate, hourly, params.hoursPerDay)}
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-right text-emerald-600 dark:text-emerald-400 font-medium">
+                    <td className="px-3 py-4 text-right text-emerald-600 dark:text-emerald-400 font-medium">
                       {fmt(r.revenue / div)}
                     </td>
-                    <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(r.salaryCost / div)})</td>
-                    <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(r.burdenCost / div)})</td>
-                    <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400 hidden md:table-cell">({fmt((r.fuelCost + r.toolsCost) / div)})</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-3 py-4 text-right text-muted-foreground hidden md:table-cell">({fmt(r.salaryCost / div)})</td>
+                    <td className="px-3 py-4 text-right text-muted-foreground hidden md:table-cell">({fmt(r.burdenCost / div)})</td>
+                    <td className="px-3 py-4 text-right text-amber-600 dark:text-amber-400 hidden md:table-cell">({fmt((r.fuelCost + r.toolsCost) / div)})</td>
+                    <td className="px-4 py-4 text-right">
                       <span className={`font-bold ${r.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
                         {r.netProfit >= 0 ? "+" : ""}{fmt(r.netProfit / div)}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-4 text-right">
                       <Badge variant="outline" className={`text-[10px] ${r.roi >= 200 ? "border-emerald-500 text-emerald-600" : r.roi >= 100 ? "border-amber-500 text-amber-600" : "border-red-500 text-red-500"}`}>
                         {r.roi >= 0 ? "+" : ""}{Math.round(r.roi)}%
                       </Badge>
@@ -1668,17 +1736,17 @@ export function ProfitabilityPage() {
                 );
               })}
               <tr className="bg-muted/40 font-semibold border-t border-border">
-                <td className="px-4 py-3 text-sm text-foreground">TOTAL</td>
-                <td className="px-3 py-3 text-right text-emerald-600 dark:text-emerald-400">{fmt(totals.revenue)}</td>
-                <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(totals.salaryCost)})</td>
-                <td className="px-3 py-3 text-right text-muted-foreground hidden md:table-cell">({fmt(totals.burdenCost)})</td>
-                <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400 hidden md:table-cell">({fmt(totals.fuelCost + totals.toolsCost)})</td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-4 text-sm text-foreground">TOTAL</td>
+                <td className="px-3 py-4 text-right text-emerald-600 dark:text-emerald-400">{fmt(totals.revenue)}</td>
+                <td className="px-3 py-4 text-right text-muted-foreground hidden md:table-cell">({fmt(totals.salaryCost)})</td>
+                <td className="px-3 py-4 text-right text-muted-foreground hidden md:table-cell">({fmt(totals.burdenCost)})</td>
+                <td className="px-3 py-4 text-right text-amber-600 dark:text-amber-400 hidden md:table-cell">({fmt(totals.fuelCost + totals.toolsCost)})</td>
+                <td className="px-4 py-4 text-right">
                   <span className={`text-lg font-bold ${totals.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
                     {totals.netProfit >= 0 ? "+" : ""}{fmt(totals.netProfit)}
                   </span>
                 </td>
-                <td className="px-3 py-3 text-right">
+                <td className="px-3 py-4 text-right">
                   <Badge className={`text-[10px] ${totals.netProfit >= 0 ? "bg-emerald-600" : "bg-red-500"}`}>
                     {totals.totalCost > 0 ? Math.round((totals.netProfit / totals.totalCost) * 100) : 0}%
                   </Badge>
