@@ -159,6 +159,13 @@ function WeeklyTable({
   const [dayTypeOverrides, setDayTypeOverrides] = useState<Record<string, Record<number, DayType>>>({});
   const [openTypeMenu, setOpenTypeMenu] = useState<{ techId: string; dayIdx: number } | null>(null);
 
+  // Fixed popup position (captured from button rect to avoid table layout shift)
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Per-day actual cost overrides (fuel + tools per tech per day)
+  const [dayFuelOverrides,  setDayFuelOverrides]  = useState<Record<string, Record<number, number>>>({});
+  const [dayToolsOverrides, setDayToolsOverrides] = useState<Record<string, Record<number, number>>>({}); 
+
   // Shop days editing state
   const [editingShopId, setEditingShopId] = useState<string | null>(null);
   const [shopEditVal,   setShopEditVal]   = useState("");
@@ -254,6 +261,39 @@ function WeeklyTable({
     setEditingId(null);
   }
 
+  // Per-day actual cost helpers
+  function getActualFuel(techId: string, dayIdx: number) {
+    return dayFuelOverrides[techId]?.[dayIdx] ?? params.fuelPerDay;
+  }
+  function getActualTools(techId: string, dayIdx: number) {
+    return dayToolsOverrides[techId]?.[dayIdx] ?? params.toolsPerDay;
+  }
+  function setActualFuel(techId: string, dayIdx: number, val: number) {
+    setDayFuelOverrides(prev => ({ ...prev, [techId]: { ...(prev[techId] ?? {}), [dayIdx]: val } }));
+  }
+  function setActualTools(techId: string, dayIdx: number, val: number) {
+    setDayToolsOverrides(prev => ({ ...prev, [techId]: { ...(prev[techId] ?? {}), [dayIdx]: val } }));
+  }
+  function isFuelActual(techId: string, dayIdx: number) {
+    return dayFuelOverrides[techId]?.[dayIdx] !== undefined;
+  }
+  function isToolsActual(techId: string, dayIdx: number) {
+    return dayToolsOverrides[techId]?.[dayIdx] !== undefined;
+  }
+
+  function openMenuAt(e: React.MouseEvent, techId: string, dayIdx: number) {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const px = Math.min(rect.left, window.innerWidth - 244);
+    const py = rect.bottom + 4 + 340 > window.innerHeight ? rect.top - 340 : rect.bottom + 4;
+    setMenuPos({ x: px, y: py });
+    setOpenTypeMenu({ techId, dayIdx });
+  }
+
+  function closeMenu() {
+    setOpenTypeMenu(null);
+    setMenuPos(null);
+  }
+
   function getTechWeekTotal(emp: WeekSchedule) {
     return emp.days.reduce((s, d, i) =>
       getEffectiveType(emp.techId, i, d.type) === "billable" ? s + getDayRev(emp.techId, i) : s, 0);
@@ -263,8 +303,10 @@ function WeeklyTable({
 
   const salaryCostWeek = salaryData.reduce((s, e) => s + e.hourlyRate * e.hoursPerDay * params.workDaysPerWeek, 0);
   const burdenCostWeek = salaryData.reduce((s, e) => s + e.hourlyRate * e.hoursPerDay * params.workDaysPerWeek * (params.burdenPct / 100), 0);
-  const fuelCostWeek   = empSchedules.reduce((s, e) => s + e.days.filter((d, i) => getEffectiveType(e.techId, i, d.type) === "billable").length * params.fuelPerDay, 0);
-  const toolsCostWeek  = empSchedules.reduce((s, e) => s + e.days.filter((d, i) => getEffectiveType(e.techId, i, d.type) === "billable").length * params.toolsPerDay, 0);
+  const fuelCostWeek   = empSchedules.reduce((s, e) => s + e.days.reduce((ds, d, i) =>
+    getEffectiveType(e.techId, i, d.type) === "billable" ? ds + getActualFuel(e.techId, i) : ds, 0), 0);
+  const toolsCostWeek  = empSchedules.reduce((s, e) => s + e.days.reduce((ds, d, i) =>
+    getEffectiveType(e.techId, i, d.type) === "billable" ? ds + getActualTools(e.techId, i) : ds, 0), 0);
   const netWeekPL = totalWeekRev - salaryCostWeek - burdenCostWeek - fuelCostWeek - toolsCostWeek;
 
   return (
@@ -374,99 +416,6 @@ function WeeklyTable({
 
                   {emp.days.map((d, i) => {
                     const effectiveType = getEffectiveType(emp.techId, i, d.type);
-                    const isTypeMenuOpen = openTypeMenu?.techId === emp.techId && openTypeMenu?.dayIdx === i;
-
-                    // ── Type picker / Job detail inline panel ──
-                    if (isTypeMenuOpen) {
-                      const dayJobs = weekJobsByEmp?.[emp.techId]?.[i] ?? [];
-                      const hasJobs = dayJobs.length > 0;
-                      const empSal = salaryData.find(s => s.id === emp.techId);
-                      const hrRate = empSal?.hourlyRate ?? 0;
-                      const hpd    = empSal?.hoursPerDay ?? 8;
-                      const isWorkDay = i < 5;
-                      const dailyWage = isWorkDay ? hrRate * hpd : 0;
-                      const burden    = isWorkDay ? dailyWage * (params.burdenPct / 100) : 0;
-                      const fuel      = hasJobs ? params.fuelPerDay : 0;
-                      const tools     = hasJobs ? params.toolsPerDay : 0;
-                      const billable  = dayJobs.reduce((s, j) => s + j.revenue, 0);
-                      const totalCost = dailyWage + burden + fuel + tools;
-                      const netPnl    = billable - totalCost;
-
-                      return (
-                        <td key={i} className="px-1 py-1 text-center align-top">
-                          <div className="inline-flex flex-col gap-1 items-stretch bg-card border border-border rounded-xl shadow-lg p-2 z-10 text-left min-w-[190px] max-w-[230px]">
-                            {hasJobs && (
-                              <>
-                                {/* Job list */}
-                                <div className="space-y-0.5">
-                                  {dayJobs.map(j => (
-                                    <div key={j.id} className="flex items-start justify-between gap-2 text-[11px]">
-                                      <div className="min-w-0">
-                                        <div className="font-semibold text-foreground truncate">{j.customerName}</div>
-                                        <div className="text-muted-foreground truncate">{serviceTypeLabel(j.serviceType)}</div>
-                                      </div>
-                                      <div className="text-emerald-600 font-bold tabular-nums whitespace-nowrap shrink-0">{fmt(j.revenue)}</div>
-                                    </div>
-                                  ))}
-                                </div>
-                                <div className="border-t border-border/50 pt-1 mt-0.5 space-y-0.5 text-[10px]">
-                                  <div className="flex justify-between text-muted-foreground">
-                                    <span>Hourly pay ({hpd}h)</span>
-                                    <span className="tabular-nums">({fmt(dailyWage)})</span>
-                                  </div>
-                                  <div className="flex justify-between text-muted-foreground">
-                                    <span>Burden ({params.burdenPct}%)</span>
-                                    <span className="tabular-nums">({fmt(burden)})</span>
-                                  </div>
-                                  {fuel > 0 && (
-                                    <div className="flex justify-between text-amber-600">
-                                      <span>Fuel</span>
-                                      <span className="tabular-nums">({fmt(fuel)})</span>
-                                    </div>
-                                  )}
-                                  {tools > 0 && (
-                                    <div className="flex justify-between text-blue-600">
-                                      <span>Tools</span>
-                                      <span className="tabular-nums">({fmt(tools)})</span>
-                                    </div>
-                                  )}
-                                  <div className={`flex justify-between font-bold pt-0.5 border-t border-border/50 ${netPnl >= 0 ? "text-emerald-600" : "text-red-500"}`}>
-                                    <span>Day Net P&L</span>
-                                    <span className="tabular-nums">{netPnl >= 0 ? "+" : ""}{fmt(netPnl)}</span>
-                                  </div>
-                                </div>
-                                <div className="border-t border-border/50 pt-1 mt-0.5">
-                                  <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide">Change Day Type</span>
-                                </div>
-                              </>
-                            )}
-                            {!hasJobs && (
-                              <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide mb-0.5">Change Day Type</span>
-                            )}
-                            <div className="grid grid-cols-1 gap-0.5 w-full">
-                              {DAY_TYPE_OPTIONS.map(opt => (
-                                <button
-                                  key={opt.type}
-                                  onClick={() => applyDayType(emp.techId, i, opt.type)}
-                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-md transition-all text-left
-                                    ${opt.cls}
-                                    ${effectiveType === opt.type ? `ring-2 ${opt.activeCls}` : "opacity-70 hover:opacity-100"}
-                                  `}
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                            <button
-                              onClick={() => setOpenTypeMenu(null)}
-                              className="text-[10px] text-muted-foreground hover:text-foreground mt-0.5 text-center"
-                            >
-                              Close
-                            </button>
-                          </div>
-                        </td>
-                      );
-                    }
 
                     // ── Billable cell ──
                     if (effectiveType === "billable") {
@@ -516,7 +465,7 @@ function WeeklyTable({
                                 </span>
                               </button>
                               <button
-                                onClick={() => setOpenTypeMenu({ techId: emp.techId, dayIdx: i })}
+                                onClick={e => openMenuAt(e, emp.techId, i)}
                                 className="text-[9px] text-muted-foreground hover:text-primary transition-colors"
                                 title="Change day type"
                               >
@@ -533,7 +482,7 @@ function WeeklyTable({
                     return (
                       <td key={i} className="px-1 py-2 text-center">
                         <button
-                          onClick={() => setOpenTypeMenu({ techId: emp.techId, dayIdx: i })}
+                          onClick={e => openMenuAt(e, emp.techId, i)}
                           className={`inline-flex flex-col items-center rounded-md px-2.5 py-1.5 text-sm font-medium transition-all hover:opacity-80 hover:shadow-sm ${cell.cls}`}
                           title="Click to change day type"
                         >
@@ -732,6 +681,165 @@ function WeeklyTable({
           </span>
         </div>
       </div>
+
+      {/* ── Floating day-type popup — fixed position so it never shifts the table layout ── */}
+      {openTypeMenu && menuPos && (() => {
+        const omEmp = empSchedules.find(e => e.techId === openTypeMenu.techId);
+        if (!omEmp) return null;
+        const omI        = openTypeMenu.dayIdx;
+        const omD        = omEmp.days[omI];
+        const omType     = getEffectiveType(omEmp.techId, omI, omD?.type ?? "billable");
+        const omJobs     = weekJobsByEmp?.[omEmp.techId]?.[omI] ?? [];
+        const omSal      = salaryData.find(s => s.id === omEmp.techId);
+        const omHr       = omSal?.hourlyRate ?? 0;
+        const omHpd      = omSal?.hoursPerDay ?? 8;
+        const omWork     = omI < 5;
+        const omWage     = omWork ? omHr * omHpd : 0;
+        const omBurd     = omWork ? omWage * (params.burdenPct / 100) : 0;
+        const omFuel     = getActualFuel(omEmp.techId, omI);
+        const omTools    = getActualTools(omEmp.techId, omI);
+        const omBill     = omJobs.reduce((s, j) => s + j.revenue, 0);
+        const omCost     = omWage + omBurd + (omJobs.length > 0 ? omFuel + omTools : 0);
+        const omNet      = omBill - omCost;
+        const omFuelAct  = isFuelActual(omEmp.techId, omI);
+        const omToolsAct = isToolsActual(omEmp.techId, omI);
+
+        return (
+          <>
+            {/* Invisible backdrop — captures outside clicks to close */}
+            <div className="fixed inset-0 z-40" onMouseDown={closeMenu} />
+
+            {/* Popup card */}
+            <div
+              className="fixed z-50 flex flex-col gap-1 items-stretch bg-card border border-border rounded-xl shadow-xl p-2.5 text-left w-[224px]"
+              style={{ left: menuPos.x, top: menuPos.y }}
+              onMouseDown={e => e.stopPropagation()}
+            >
+              {/* ── Jobs + cost breakdown ── */}
+              {omJobs.length > 0 && (
+                <>
+                  <div className="space-y-0.5">
+                    {omJobs.map(j => (
+                      <div key={j.id} className="flex items-start justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-foreground truncate">{j.customerName}</div>
+                          <div className="text-muted-foreground truncate">{serviceTypeLabel(j.serviceType)}</div>
+                        </div>
+                        <div className="text-emerald-600 font-bold tabular-nums whitespace-nowrap shrink-0">{fmt(j.revenue)}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="border-t border-border/50 pt-1.5 space-y-1 text-[10px]">
+                    {omWork && <>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Hourly pay ({omHpd}h)</span>
+                        <span className="tabular-nums">({fmt(omWage)})</span>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Burden ({params.burdenPct}%)</span>
+                        <span className="tabular-nums">({fmt(omBurd)})</span>
+                      </div>
+                    </>}
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={omFuelAct ? "text-amber-600 font-medium" : "text-amber-600/70"}>
+                        ⛽ Fuel{omFuelAct ? " ✎" : ""}
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        <span className="text-[9px] text-muted-foreground">$</span>
+                        <input type="number" min={0} step={1} value={omFuel}
+                          onChange={e => setActualFuel(omEmp.techId, omI, Number(e.target.value) || 0)}
+                          className="w-14 h-5 text-[10px] text-right bg-background border border-input rounded px-1 focus:outline-none focus:ring-1 focus:ring-ring tabular-nums"
+                          onMouseDown={e => e.stopPropagation()} />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={omToolsAct ? "text-blue-600 font-medium" : "text-blue-600/70"}>
+                        🔧 Tools{omToolsAct ? " ✎" : ""}
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        <span className="text-[9px] text-muted-foreground">$</span>
+                        <input type="number" min={0} step={1} value={omTools}
+                          onChange={e => setActualTools(omEmp.techId, omI, Number(e.target.value) || 0)}
+                          className="w-14 h-5 text-[10px] text-right bg-background border border-input rounded px-1 focus:outline-none focus:ring-1 focus:ring-ring tabular-nums"
+                          onMouseDown={e => e.stopPropagation()} />
+                      </div>
+                    </div>
+                    <div className={`flex justify-between font-bold pt-1 border-t border-border/50 ${omNet >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                      <span>Day Net P&L</span>
+                      <span className="tabular-nums">{omNet >= 0 ? "+" : ""}{fmt(omNet)}</span>
+                    </div>
+                  </div>
+                  <div className="border-t border-border/50 pt-1">
+                    <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide">Change Day Type</span>
+                  </div>
+                </>
+              )}
+
+              {/* ── No jobs: show cost fields only if a work day ── */}
+              {omJobs.length === 0 && omWork && (
+                <div className="space-y-1 text-[10px] mb-0.5">
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Hourly pay ({omHpd}h)</span>
+                    <span className="tabular-nums">({fmt(omWage)})</span>
+                  </div>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Burden ({params.burdenPct}%)</span>
+                    <span className="tabular-nums">({fmt(omBurd)})</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-amber-600/70">⛽ Fuel</span>
+                    <div className="flex items-center gap-0.5">
+                      <span className="text-[9px] text-muted-foreground">$</span>
+                      <input type="number" min={0} step={1} value={omFuel}
+                        onChange={e => setActualFuel(omEmp.techId, omI, Number(e.target.value) || 0)}
+                        className="w-14 h-5 text-[10px] text-right bg-background border border-input rounded px-1 focus:outline-none focus:ring-1 focus:ring-ring tabular-nums"
+                        onMouseDown={e => e.stopPropagation()} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-blue-600/70">🔧 Tools</span>
+                    <div className="flex items-center gap-0.5">
+                      <span className="text-[9px] text-muted-foreground">$</span>
+                      <input type="number" min={0} step={1} value={omTools}
+                        onChange={e => setActualTools(omEmp.techId, omI, Number(e.target.value) || 0)}
+                        className="w-14 h-5 text-[10px] text-right bg-background border border-input rounded px-1 focus:outline-none focus:ring-1 focus:ring-ring tabular-nums"
+                        onMouseDown={e => e.stopPropagation()} />
+                    </div>
+                  </div>
+                  <div className="border-t border-border/50 pt-0.5 flex justify-between font-bold text-red-500">
+                    <span>Day cost (no jobs)</span>
+                    <span className="tabular-nums">({fmt(omWage + omBurd)})</span>
+                  </div>
+                  <div className="pt-0.5">
+                    <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide">Change Day Type</span>
+                  </div>
+                </div>
+              )}
+              {omJobs.length === 0 && !omWork && (
+                <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wide mb-0.5">Change Day Type</span>
+              )}
+
+              {/* ── Day type buttons ── */}
+              <div className="grid grid-cols-1 gap-0.5 w-full">
+                {DAY_TYPE_OPTIONS.map(opt => (
+                  <button key={opt.type}
+                    onClick={() => applyDayType(omEmp.techId, omI, opt.type)}
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-md transition-all text-left
+                      ${opt.cls}
+                      ${omType === opt.type ? `ring-2 ${opt.activeCls}` : "opacity-70 hover:opacity-100"}
+                    `}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <button onClick={closeMenu} className="text-[10px] text-muted-foreground hover:text-foreground mt-0.5 text-center">
+                Close
+              </button>
+            </div>
+          </>
+        );
+      })()}
     </div>
   );
 }
@@ -1429,12 +1537,11 @@ export function ProfitabilityPage() {
   const empSchedules: WeekSchedule[] = apiEmployees.map(e => {
     const shopDaysLeft = Math.max(0, e.allowedShopDays - e.shopDaysUsedYtd);
     const shopDaysThisWeek = shopDaysLeft > 0 && e.allowedShopDays > 0 ? 1 : 0;
-    const billableDays = 5 - shopDaysThisWeek;
-    const days: WeekScheduleDay[] = Array(7).fill(null).map((_, i) => {
-      if (i >= 5) return { type: "off" as DayType };  // Sat & Sun — off by default, fully editable
-      const type: DayType = i < billableDays ? "billable" : "shop";
-      return { type };
-    });
+    // All weekdays default to billable — no day is auto-assigned as shop
+    // Users change individual days via the ▾ type menu in each cell
+    const days: WeekScheduleDay[] = Array(7).fill(null).map((_, i) => ({
+      type: (i >= 5 ? "off" : "billable") as DayType,
+    }));
     return {
       techId: String(e.id),
       techName: e.name,
