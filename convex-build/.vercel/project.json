@@ -1,4 +1,16 @@
 {
-  "projectId": "prj_CQnFuSIacKxyB0RyPm1NgQkqoK3h",
-  "orgId": "9htOXTzJ0tXg0GtOyAvUCCR1"
+  "projectId": "prj_Edeye2Kdl7MUZBUK6P7QOLZARGCW",
+  "orgId": "9htOXTzJ0tXg0GtOyAvUCCR1",
+  "projectName": "techforce-pro",
+  "settings": {
+    "createdAt": 1778883575833,
+    "framework": null,
+    "devCommand": null,
+    "installCommand": null,
+    "buildCommand": null,
+    "outputDirectory": null,
+    "rootDirectory": null,
+    "directoryListing": false,
+    "nodeVersion": "24.x"
+  }
 }
