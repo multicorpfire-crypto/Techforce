@@ -12,3 +12,9 @@ id = "dbrxvjgyFxq9ovdNrXFbu"
 uri = "file://techforce-pro.zip"
 type = "unspecified"
 title = "TechForce Pro — Full Source Code"
+
+[[outputs]]
+id = "jUyL20I937ItXfuoSA5Ca"
+uri = "file://techforce-pro-full.zip"
+type = "unspecified"
+title = "TechForce Pro — Full Project (140.9 MB)"
