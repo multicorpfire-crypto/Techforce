@@ -49,5 +49,6 @@ Thumbs.db
 .local/
 
 # Vercel (contains tokens and secrets — never commit)
-.vercel/.env*
+.vercel/
+convex-build/.vercel/output/
 convex-build/.vercel/.env*
