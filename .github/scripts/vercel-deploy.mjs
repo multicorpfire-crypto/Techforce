@@ -3,8 +3,12 @@ import https from "https";
 import path from "path";
 
 const TOKEN = process.env.VERCEL_TOKEN;
-const TEAM_ID = "team_JI2yUCIHDd39P1ZILPCqAyG1";
-const PROJECT_ID = "prj_CQnFuSIacKxyB0RyPm1NgQkqoK3h";
+const TEAM_ID = process.env.VERCEL_TEAM_ID;
+const PROJECT_ID = process.env.VERCEL_PROJECT_ID;
+
+if (!TOKEN) { console.error("Missing VERCEL_TOKEN"); process.exit(1); }
+if (!TEAM_ID) { console.error("Missing VERCEL_TEAM_ID"); process.exit(1); }
+if (!PROJECT_ID) { console.error("Missing VERCEL_PROJECT_ID"); process.exit(1); }
 const DIST = "convex-build/dist";
 
 function readFile(filePath) {
