@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 
 export const seedDemo = mutation({
   args: {},
@@ -100,7 +100,7 @@ export const clearAll = mutation({
   },
 });
 
-export const exportAll = mutation({
+export const exportAll = query({
   args: {},
   handler: async (ctx) => {
     const [employees, customers, customerLocations, jobs, openJobs, invoices, recurringSchedules] = await Promise.all([
