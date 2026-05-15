@@ -21,6 +21,10 @@ jobs:
         with:
           node-version: 24
 
+      - name: Install convex-build dependencies
+        working-directory: convex-build
+        run: npm ci
+
       - name: Deploy Convex functions
         working-directory: convex-build
         env:
@@ -31,7 +35,7 @@ jobs:
         working-directory: convex-build
         env:
           VITE_CONVEX_URL: https://quixotic-partridge-824.convex.cloud
-        run: npm ci && npm run build
+        run: npm run build
 
       - name: Deploy to Vercel
         env:
