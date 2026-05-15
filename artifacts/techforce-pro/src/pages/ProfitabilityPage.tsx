@@ -283,8 +283,20 @@ function WeeklyTable({
 
   function openMenuAt(e: React.MouseEvent, techId: string, dayIdx: number) {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const px = Math.min(rect.left, window.innerWidth - 244);
-    const py = rect.bottom + 4 + 340 > window.innerHeight ? rect.top - 340 : rect.bottom + 4;
+    const POPUP_W = 232;
+    const POPUP_H = 460;
+    const MARGIN = 8;
+    // Clamp x so popup never bleeds off right/left edge
+    const px = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - POPUP_W - MARGIN));
+    // Try below first; if not enough room try above; otherwise just pin to top with scroll
+    let py: number;
+    if (rect.bottom + 4 + POPUP_H <= window.innerHeight - MARGIN) {
+      py = rect.bottom + 4;
+    } else if (rect.top - POPUP_H >= MARGIN) {
+      py = rect.top - POPUP_H;
+    } else {
+      py = MARGIN;
+    }
     setMenuPos({ x: px, y: py });
     setOpenTypeMenu({ techId, dayIdx });
   }
@@ -407,6 +419,12 @@ function WeeklyTable({
               const displayRate = hourly ? rate / params.hoursPerDay : rate;
               const weekTotal = getTechWeekTotal(emp);
 
+              // Per-employee daily cost (wage + burden) for P&L display
+              const empSal = salaryData.find(s => s.id === emp.techId);
+              const empDailyWage   = (empSal?.hourlyRate ?? 0) * (empSal?.hoursPerDay ?? 8);
+              const empDailyBurden = empDailyWage * (params.burdenPct / 100);
+              const empDailyCost   = empDailyWage + empDailyBurden;
+
               return (
                 <tr key={emp.techId} className="hover:bg-muted/20 transition-colors">
                   <td className="px-4 py-3">
@@ -423,6 +441,10 @@ function WeeklyTable({
                       const edited  = isCellEdited(emp.techId, i);
                       const actual  = isCellActual(emp.techId, i);
                       const isEditingThisCell = editingCell?.techId === emp.techId && editingCell?.dayIdx === i;
+
+                      // Per-day P&L = revenue minus daily wage+burden (weekends have no wage cost)
+                      const isWorkDay = i < 5;
+                      const dayPL = dayRev - (isWorkDay ? empDailyCost : 0);
 
                       // Color + label based on data source
                       const cellCls = edited
@@ -464,6 +486,13 @@ function WeeklyTable({
                                   <Edit3 className="size-2.5 opacity-0 group-hover:opacity-100" />
                                 </span>
                               </button>
+                              {/* Per-day P&L */}
+                              <span
+                                className={`text-[10px] font-semibold tabular-nums leading-tight ${dayPL >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}
+                                title={`Day P&L: $${Math.round(dayRev)} revenue − $${Math.round(isWorkDay ? empDailyCost : 0)} cost`}
+                              >
+                                {dayPL >= 0 ? "+" : ""}{fmt(dayPL, true)}
+                              </span>
                               <button
                                 onClick={e => openMenuAt(e, emp.techId, i)}
                                 className="text-[9px] text-muted-foreground hover:text-primary transition-colors"
