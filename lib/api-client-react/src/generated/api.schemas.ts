@@ -87,20 +87,29 @@ export interface AcceptInviteInput {
 }
 
 export interface DashboardSummary {
-  jobsToday: number;
-  revenue30d: number;
-  outstanding: number;
-  techsActive: number;
-  estimatesOpen: number;
-  overdueInvoices: number;
-  utilization: number;
-  completedThisWeek: number;
+  shopDayCostYtd: number;
+  teamUtilizationPct: number;
+  revenueYtd: number;
+  activeTechCount: number;
+  openJobCount: number;
+  returnJobCount: number;
+  rescheduleJobCount: number;
+  projectedAnnualSavings: number;
+}
+
+export interface ProfitLeak {
+  employeeId: number;
+  employeeName: string;
+  message: string;
+  severity: string;
+  dollarAmount: number;
 }
 
 export interface RevenueByService {
   serviceType: string;
   revenue: number;
   jobCount: number;
+  avgRevenue: number;
 }
 
 export interface EmployeeRoi {
@@ -112,6 +121,9 @@ export interface EmployeeRoi {
   profit: number;
   margin: number;
   jobCount: number;
+  utilizationPct?: number;
+  shopDaysUsed?: number;
+  shopDaysAllowed?: number;
 }
 
 export interface JobStatusCount {

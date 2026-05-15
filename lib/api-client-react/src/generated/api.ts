@@ -61,6 +61,7 @@ import type {
   MessageInput,
   OpenaiConversation,
   PaymentInput,
+  ProfitLeak,
   ProfitRow,
   RecurringSchedule,
   RecurringScheduleInput,
@@ -703,6 +704,82 @@ export function useGetDashboardSummary<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetDashboardSummaryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Profit leak alerts per employee
+ */
+export const getGetDashboardProfitLeaksUrl = () => {
+  return `/api/dashboard/profit-leaks`;
+};
+
+export const getDashboardProfitLeaks = async (
+  options?: RequestInit,
+): Promise<ProfitLeak[]> => {
+  return customFetch<ProfitLeak[]>(getGetDashboardProfitLeaksUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDashboardProfitLeaksQueryKey = () => {
+  return [`/api/dashboard/profit-leaks`] as const;
+};
+
+export const getGetDashboardProfitLeaksQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDashboardProfitLeaks>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDashboardProfitLeaks>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDashboardProfitLeaksQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDashboardProfitLeaks>>
+  > = ({ signal }) => getDashboardProfitLeaks({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDashboardProfitLeaks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDashboardProfitLeaksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDashboardProfitLeaks>>
+>;
+export type GetDashboardProfitLeaksQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Profit leak alerts per employee
+ */
+
+export function useGetDashboardProfitLeaks<
+  TData = Awaited<ReturnType<typeof getDashboardProfitLeaks>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDashboardProfitLeaks>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDashboardProfitLeaksQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

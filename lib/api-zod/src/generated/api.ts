@@ -95,15 +95,29 @@ export const AcceptInviteResponse = zod.object({
  * @summary Manager KPI summary
  */
 export const GetDashboardSummaryResponse = zod.object({
-  jobsToday: zod.number(),
-  revenue30d: zod.number(),
-  outstanding: zod.number(),
-  techsActive: zod.number(),
-  estimatesOpen: zod.number(),
-  overdueInvoices: zod.number(),
-  utilization: zod.number(),
-  completedThisWeek: zod.number(),
+  shopDayCostYtd: zod.number(),
+  teamUtilizationPct: zod.number(),
+  revenueYtd: zod.number(),
+  activeTechCount: zod.number(),
+  openJobCount: zod.number(),
+  returnJobCount: zod.number(),
+  rescheduleJobCount: zod.number(),
+  projectedAnnualSavings: zod.number(),
 });
+
+/**
+ * @summary Profit leak alerts per employee
+ */
+export const GetDashboardProfitLeaksResponseItem = zod.object({
+  employeeId: zod.number(),
+  employeeName: zod.string(),
+  message: zod.string(),
+  severity: zod.string(),
+  dollarAmount: zod.number(),
+});
+export const GetDashboardProfitLeaksResponse = zod.array(
+  GetDashboardProfitLeaksResponseItem,
+);
 
 /**
  * @summary Revenue breakdown by service type
@@ -112,6 +126,7 @@ export const GetRevenueByServiceResponseItem = zod.object({
   serviceType: zod.string(),
   revenue: zod.number(),
   jobCount: zod.number(),
+  avgRevenue: zod.number(),
 });
 export const GetRevenueByServiceResponse = zod.array(
   GetRevenueByServiceResponseItem,
@@ -129,6 +144,9 @@ export const GetEmployeeRoiResponseItem = zod.object({
   profit: zod.number(),
   margin: zod.number(),
   jobCount: zod.number(),
+  utilizationPct: zod.number().optional(),
+  shopDaysUsed: zod.number().optional(),
+  shopDaysAllowed: zod.number().optional(),
 });
 export const GetEmployeeRoiResponse = zod.array(GetEmployeeRoiResponseItem);
 

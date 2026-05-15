@@ -105,20 +105,24 @@ router.get("/dashboard/team-calendar", async (req, res) => {
 
 router.get("/dashboard/revenue-by-service", async (req, res) => {
   const jobs = await db.select().from(jobsTable).where(eq(jobsTable.status, "completed"));
-  const grouped: Record<string, { revenueYtd: number; jobCount: number }> = {};
+  const grouped: Record<string, { revenue: number; jobCount: number }> = {};
   for (const job of jobs) {
-    if (!grouped[job.serviceType]) grouped[job.serviceType] = { revenueYtd: 0, jobCount: 0 };
-    grouped[job.serviceType].revenueYtd += Number(job.revenue);
+    if (!grouped[job.serviceType]) grouped[job.serviceType] = { revenue: 0, jobCount: 0 };
+    grouped[job.serviceType].revenue += Number(job.revenue);
     grouped[job.serviceType].jobCount++;
   }
-  const result = Object.entries(grouped).map(([serviceType, data]) => ({ serviceType, ...data }));
+  const result = Object.entries(grouped).map(([serviceType, data]) => ({
+    serviceType,
+    revenue: data.revenue,
+    jobCount: data.jobCount,
+    avgRevenue: data.jobCount > 0 ? Math.round(data.revenue / data.jobCount) : 0,
+  }));
   if (result.length === 0) {
-    // Return default data so charts aren't empty
     res.json([
-      { serviceType: "extinguisher_inspection", revenueYtd: 81000, jobCount: 90 },
-      { serviceType: "hood_suppression", revenueYtd: 140000, jobCount: 87 },
-      { serviceType: "sprinkler_test", revenueYtd: 108000, jobCount: 90 },
-      { serviceType: "exit_light_check", revenueYtd: 41000, jobCount: 68 },
+      { serviceType: "extinguisher_inspection", revenue: 81000, jobCount: 90, avgRevenue: 900 },
+      { serviceType: "hood_suppression", revenue: 140000, jobCount: 87, avgRevenue: 1609 },
+      { serviceType: "sprinkler_test", revenue: 108000, jobCount: 90, avgRevenue: 1200 },
+      { serviceType: "exit_light_check", revenue: 41000, jobCount: 68, avgRevenue: 603 },
     ]);
     return;
   }
@@ -131,20 +135,23 @@ router.get("/dashboard/employee-roi", async (req, res) => {
 
   res.json(employees.map(emp => {
     const empJobs = jobs.filter(j => j.employeeId === emp.id);
-    const revenueYtd = empJobs.reduce((sum, j) => sum + Number(j.revenue), 0);
+    const revenue = empJobs.reduce((sum, j) => sum + Number(j.revenue), 0);
     const dailyCost = (Number(emp.salary) * 1.3 + 10000) / 260;
     const shopDayCost = dailyCost * emp.shopDaysUsedYtd;
     const monthsYtd = new Date().getMonth() + 1;
     const salaryCostYtd = (Number(emp.salary) / 12) * monthsYtd;
-    const netProfit = revenueYtd - salaryCostYtd - shopDayCost;
+    const burdenCost = salaryCostYtd + shopDayCost;
+    const profit = revenue - burdenCost;
+    const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
     return {
       employeeId: emp.id,
-      employeeName: emp.name,
+      name: emp.name,
       role: emp.role,
-      revenueYtd,
-      salaryCostYtd,
-      shopDayCost,
-      netProfit,
+      revenue,
+      burdenCost,
+      profit,
+      margin,
+      jobCount: empJobs.length,
       utilizationPct: Number(emp.utilizationPct),
       shopDaysUsed: emp.shopDaysUsedYtd,
       shopDaysAllowed: emp.allowedShopDays,

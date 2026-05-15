@@ -235,10 +235,15 @@ export const getProfitLeaks = () => request<ProfitLeak[]>("/dashboard/profit-lea
 export const getTeamCalendar = () => request<CalendarEntry[]>("/dashboard/team-calendar");
 export const getEmployeeROI = () =>
   request<Array<{
-    employeeId: number; employeeName: string; role: string;
-    revenueYtd: number; salaryCostYtd: number; shopDayCost: number;
-    netProfit: number; utilizationPct: number; shopDaysUsed: number; shopDaysAllowed: number;
+    employeeId: number; name: string; role: string;
+    revenue: number; burdenCost: number; profit: number; margin: number; jobCount: number;
+    utilizationPct: number; shopDaysUsed: number; shopDaysAllowed: number;
   }>>("/dashboard/employee-roi");
+
+export const getRevenueByService = () =>
+  request<Array<{
+    serviceType: string; revenue: number; jobCount: number; avgRevenue: number;
+  }>>("/dashboard/revenue-by-service");
 
 // ─── Recurring Schedules ──────────────────────────────────────────────────────
 

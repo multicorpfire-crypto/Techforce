@@ -166,6 +166,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
 
+  /dashboard/profit-leaks:
+    get:
+      operationId: getDashboardProfitLeaks
+      tags: [dashboard]
+      summary: Profit leak alerts per employee
+      responses:
+        "200":
+          description: Profit leaks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProfitLeak"
+
   /dashboard/revenue-by-service:
     get:
       operationId: getRevenueByService
@@ -1396,28 +1411,43 @@ components:
 
     DashboardSummary:
       type: object
-      required: [jobsToday, revenue30d, outstanding, techsActive, estimatesOpen, overdueInvoices, utilization, completedThisWeek]
+      required: [shopDayCostYtd, teamUtilizationPct, revenueYtd, activeTechCount, openJobCount, returnJobCount, rescheduleJobCount, projectedAnnualSavings]
       properties:
-        jobsToday:
-          type: integer
-        revenue30d:
+        shopDayCostYtd:
           type: number
-        outstanding:
+        teamUtilizationPct:
           type: number
-        techsActive:
-          type: integer
-        estimatesOpen:
-          type: integer
-        overdueInvoices:
-          type: integer
-        utilization:
+        revenueYtd:
           type: number
-        completedThisWeek:
+        activeTechCount:
           type: integer
+        openJobCount:
+          type: integer
+        returnJobCount:
+          type: integer
+        rescheduleJobCount:
+          type: integer
+        projectedAnnualSavings:
+          type: number
+
+    ProfitLeak:
+      type: object
+      required: [employeeId, employeeName, message, severity, dollarAmount]
+      properties:
+        employeeId:
+          type: integer
+        employeeName:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+        dollarAmount:
+          type: number
 
     RevenueByService:
       type: object
-      required: [serviceType, revenue, jobCount]
+      required: [serviceType, revenue, jobCount, avgRevenue]
       properties:
         serviceType:
           type: string
@@ -1425,6 +1455,8 @@ components:
           type: number
         jobCount:
           type: integer
+        avgRevenue:
+          type: number
 
     EmployeeRoi:
       type: object
@@ -1445,6 +1477,12 @@ components:
         margin:
           type: number
         jobCount:
+          type: integer
+        utilizationPct:
+          type: number
+        shopDaysUsed:
+          type: integer
+        shopDaysAllowed:
           type: integer
 
     JobStatusCount:
