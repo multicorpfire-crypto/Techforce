@@ -5,7 +5,7 @@ import {
   Clock, Database, DollarSign, FileBadge, FileCheck, FileText, Flame,
   LayoutDashboard, Link as LinkIcon, ListTodo, LogOut, Mail, Menu, MessageSquare,
   Moon, Navigation, PieChart, RotateCcw, Settings, Shield, ShieldX, Sun,
-  TrendingUp, UserCircle, UserRound, Users, Box, X, Zap,
+  TrendingUp, UserCircle, UserRound, Users, Box, X, Zap, Bell, LineChart,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -65,13 +65,16 @@ const managerGroups: NavGroup[] = [
   {
     label: "Admin",
     items: [
-      { href: "/analytics",       label: "Analytics",       icon: PieChart },
-      { href: "/catalogs",        label: "Catalogs",        icon: Box },
-      { href: "/gps-tracking",    label: "GPS Tracking",    icon: Navigation },
-      { href: "/invites",         label: "Portal Invites",  icon: LinkIcon },
-      { href: "/enquiries",       label: "Enquiries",       icon: MessageSquare },
-      { href: "/data-management", label: "Data Management", icon: Database },
-      { href: "/settings",        label: "Settings",        icon: Settings },
+      { href: "/analytics",           label: "Analytics",          icon: PieChart },
+      { href: "/advanced-analytics",  label: "Advanced Analytics", icon: LineChart },
+      { href: "/clock-history",       label: "Clock History",      icon: Clock },
+      { href: "/catalogs",            label: "Catalogs",           icon: Box },
+      { href: "/gps-tracking",        label: "GPS Tracking",       icon: Navigation },
+      { href: "/invites",             label: "Portal Invites",     icon: LinkIcon },
+      { href: "/enquiries",           label: "Enquiries",          icon: MessageSquare },
+      { href: "/notifications",       label: "Notifications",      icon: Bell },
+      { href: "/data-management",     label: "Data Management",    icon: Database },
+      { href: "/settings",            label: "Settings",           icon: Settings },
     ],
   },
   {
