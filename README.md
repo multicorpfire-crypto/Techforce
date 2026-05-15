@@ -12,6 +12,7 @@ The following secrets must be configured in the GitHub repository (Settings → 
 | `VERCEL_TEAM_ID` | Vercel team ID (e.g. `team_xxxxxxxxxxxxxxxxxxxx`) — found in the team's Settings page |
 | `VERCEL_PROJECT_ID` | Vercel project ID (e.g. `prj_xxxxxxxxxxxxxxxxxxxx`) — found in the project's Settings page |
 | `CONVEX_DEPLOY_KEY` | Convex deploy key for the production deployment |
+| `VITE_CONVEX_URL` | Convex deployment URL (e.g. `https://<name>.convex.cloud`) — found in the Convex dashboard |
 
 ## Development
 

@@ -34,7 +34,7 @@ jobs:
       - name: Build frontend
         working-directory: convex-build
         env:
-          VITE_CONVEX_URL: https://quixotic-partridge-824.convex.cloud
+          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
         run: npm run build
 
       - name: Deploy to Vercel
