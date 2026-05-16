@@ -291,7 +291,8 @@ export function EmployeesPage() {
         ? form.salary
         : Math.round(form.hourlyRate * hrs * 260);
 
-      const payload = { ...form, salary, hourlyRate, hoursPerDay: hrs };
+      const { payType: _payType, ...formFields } = form;
+      const payload = { ...formFields, salary, hourlyRate, hoursPerDay: hrs };
 
       if (editing) {
         await updateEmployee({ id: editing._id, ...payload });
