@@ -75,15 +75,15 @@ function formatCurrency(n: number) {
 export function CustomerJobsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-
-  const jobs = (useQuery(api.jobs.list) ?? []) as any[];
+  const allJobs = (useQuery(api.jobs.list) ?? []) as any[];
+  // Scope to the logged-in customer's jobs only
+  const customerId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 0;
+  const jobs = customerId > 0 ? allJobs.filter((j: any) => j.customerId === customerId) : allJobs;
     const [search, setSearch] = useState("");
   const [filterStatus, setFilter] = useState<FilterStatus>("all");
   const [sortKey, setSortKey] = useState<SortKey>("scheduledDate");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
-  // Load real jobs filtered by customerId
-  
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortKey(key); setSortDir("asc"); }

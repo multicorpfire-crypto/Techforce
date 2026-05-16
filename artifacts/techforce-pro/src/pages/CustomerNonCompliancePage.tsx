@@ -32,7 +32,10 @@ export function CustomerNonCompliancePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [notices, setNotices] = useState<NCNotice[]>([]);
-  const allJobs = (useQuery(api.jobs.list) ?? []) as any[];
+  const rawJobs = (useQuery(api.jobs.list) ?? []) as any[];
+  // Scope to the logged-in customer's jobs only
+  const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 0;
+  const allJobs = custId > 0 ? rawJobs.filter((j: any) => j.customerId === custId) : rawJobs;
   const ncJobs = allJobs.filter((j: any) => j.status === "non_compliant");
   
 

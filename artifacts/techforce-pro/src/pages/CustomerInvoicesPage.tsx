@@ -258,7 +258,10 @@ function DocumentsPanel({ docs, onView }: { docs: CustomerDocument[]; onView: (d
 export function CustomerInvoicesPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const invoices = (useQuery(api.invoices.list) ?? []) as any[];
+  const allInvoices = (useQuery(api.invoices.list) ?? []) as any[];
+  // Scope to the logged-in customer's invoices only
+  const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 0;
+  const invoices = custId > 0 ? allInvoices.filter((i: any) => i.customerId === custId) : allInvoices;
   const [docs, setDocs] = useState<CustomerDocument[]>([]);
     const [tab, setTab] = useState<"all" | "open" | "paid">("all");
   const [selectedInv, setSelectedInv] = useState<any | null>(null);
