@@ -201,6 +201,25 @@ export const importAll = mutation({
     const custIdMap = new Map<string, Id<"customers">>();
     const jobIdMap = new Map<string, Id<"jobs">>();
 
+    // Pre-load existing employees so jobs that reference already-present
+    // employees (not included in this batch) resolve their employeeId correctly.
+    {
+      const existingEmps = await ctx.db.query("employees").collect();
+      for (const emp of existingEmps) {
+        empIdMap.set(String(emp._id), emp._id);
+        // Also index by normalised name as a fallback.
+        empIdMap.set(`name:${emp.name.trim().toLowerCase()}`, emp._id);
+      }
+    }
+    // Same pre-load for customers.
+    {
+      const existingCusts = await ctx.db.query("customers").collect();
+      for (const c of existingCusts) {
+        custIdMap.set(String(c._id), c._id);
+        custIdMap.set(`name:${c.name.trim().toLowerCase()}`, c._id);
+      }
+    }
+
     if (data.employees?.length) {
       for (const raw of data.employees) {
         const e = normRow(raw);
@@ -281,7 +300,11 @@ export const importAll = mutation({
         }
         if (!newCustId) continue;
         const oldEmpId = pick(j, "employeeId", "empId", "techId", "technicianId", "assignedTo", "tech") ? String(pick(j, "employeeId", "empId", "techId", "technicianId", "assignedTo", "tech")) : null;
-        const newEmpId = oldEmpId ? (empIdMap.get(oldEmpId) ?? undefined) : undefined;
+        const empNameRaw = pick(j, "employeeName", "techName", "technicianName", "assignedToName", "assignedEmployee") as string | undefined;
+        const empNameKey = empNameRaw ? `name:${String(empNameRaw).trim().toLowerCase()}` : "";
+        const newEmpId = oldEmpId
+          ? (empIdMap.get(oldEmpId) ?? (empNameKey ? empIdMap.get(empNameKey) : undefined) ?? undefined)
+          : (empNameKey ? empIdMap.get(empNameKey) : undefined);
         const oldJobId = String(pick(j, "_id", "id", "jobId", "jobNumber", "workOrder", "workOrderNumber") ?? "");
         const newJobId = await ctx.db.insert("jobs", {
           customerId: newCustId as Id<"customers">,
