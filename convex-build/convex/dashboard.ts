@@ -70,12 +70,16 @@ export const employeeROI = query({
       ctx.db.query("employees").collect(),
       ctx.db.query("jobs").collect(),
     ]);
-    const completedJobs = jobs.filter((j: any) => j.status === "completed");
+    const isCompleted = (j: any) => {
+      const s = String(j.status ?? "").toLowerCase().trim();
+      return s === "completed" || s === "complete" || s === "done" || s === "closed" || s === "finished" || s === "invoiced" || s === "paid";
+    };
+    const completedJobs = jobs.filter(isCompleted);
     const workingDaysYtd = Math.round((new Date().getMonth() + 1) * 21.67);
 
-    return employees.filter((e: any) => e.isActive).map((e: any) => {
+    return employees.filter((e: any) => e.isActive !== false).map((e: any) => {
       const empJobs = completedJobs.filter((j: any) => j.employeeId === e._id);
-      const revenue = empJobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+      const revenue = empJobs.reduce((s: number, j: any) => s + (Number(j.revenue) || Number(j.amount) || 0), 0);
       const dailyBurden = ((e.salary ?? 0) * 1.3 + 10000) / 260;
       const burdenCost = Math.round(dailyBurden * workingDaysYtd + (e.shopDaysUsedYtd ?? 0) * SHOP_DAY_RATE);
       const grossProfit = revenue - burdenCost;
@@ -141,13 +145,17 @@ export const revenueByService = query({
   args: {},
   handler: async (ctx) => {
     const jobs = await ctx.db.query("jobs").collect();
-    const completed = jobs.filter((j: any) => j.status === "completed");
+    const isCompleted = (j: any) => {
+      const s = String(j.status ?? "").toLowerCase().trim();
+      return s === "completed" || s === "complete" || s === "done" || s === "closed" || s === "finished" || s === "invoiced" || s === "paid";
+    };
+    const completed = jobs.filter(isCompleted);
 
     const grouped: Record<string, { revenue: number; count: number }> = {};
     for (const j of completed) {
       const key = j.serviceType ?? "other";
       if (!grouped[key]) grouped[key] = { revenue: 0, count: 0 };
-      grouped[key].revenue += j.revenue ?? 0;
+      grouped[key].revenue += Number(j.revenue) || Number((j as any).amount) || 0;
       grouped[key].count += 1;
     }
 
