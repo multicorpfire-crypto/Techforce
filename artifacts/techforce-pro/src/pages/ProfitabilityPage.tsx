@@ -4,7 +4,7 @@ import { api } from "@/convex/_generated/api";
 import {
   TrendingUp, AlertTriangle, DollarSign, Users, Wrench,
   ChevronDown, BarChart2, Target, Flame, ChevronLeft, ChevronRight,
-  Info, Download, CheckCircle2,
+  Info, Download, CheckCircle2, RotateCcw, Pencil,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
@@ -157,7 +157,15 @@ export function ProfitabilityPage() {
   const [showCalcInfo, setShowCalcInfo] = useState(false);
   const [shopDaysMode, setShopDaysMode] = useState<"basic" | "weekly" | "monthly" | "yearly">("basic");
   const [popup, setPopup]             = useState<PopupState>(null);
-  const [expandedCells, setExpandedCells] = useState<Set<string>>(new Set());
+  // ── Revenue overrides (user-edited figures, persisted) ────────────────────
+  const [revOverrides, setRevOverridesRaw] = useState<Record<string, number>>(() => {
+    try {
+      const s = localStorage.getItem("pl-rev-overrides");
+      return s ? JSON.parse(s) : {};
+    } catch { return {}; }
+  });
+  const [editingCell, setEditingCell] = useState<string | null>(null);
+  const [editingVal,  setEditingVal]  = useState<string>("");
 
   const paramsRef = useRef<HTMLDivElement>(null);
   const popupRef  = useRef<HTMLDivElement>(null);
@@ -379,14 +387,16 @@ export function ProfitabilityPage() {
     color: SERVICE_COLORS[s.serviceType] ?? "#6b7280",
   }));
 
-  // ── Column P&L totals ─────────────────────────────────────────────────────
+  // ── Column P&L totals (override-aware) ───────────────────────────────────
   const colTotals = columns.map((col, i) => {
     let rev = 0, cost = 0;
     for (const emp of activeEmps) {
       const jobs = getJobsForCell(emp._id, col, i);
       const ds = (period === "daily" || period === "weekly") ? toDateStr(col) : "";
+      const cellKey = `${emp._id}:${ds || `col-${i}`}`;
       const dayType = ds ? getDayType(emp._id, ds) : "billable";
-      rev  += jobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+      const calcRev = jobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+      rev  += revOverrides[cellKey] !== undefined ? revOverrides[cellKey] : calcRev;
       cost += empDailyCost(emp, dayType) * (period === "daily" || period === "weekly" ? 1 : period === "monthly" ? 5 : workDays / 12);
     }
     return { rev, cost, pnl: rev - cost };
@@ -441,13 +451,23 @@ export function ProfitabilityPage() {
 
   function setParam(k: keyof BurdenParams) { return (v: number) => setParams(p => ({ ...p, [k]: v })); }
 
-  const toggleExpanded = useCallback((key: string) => {
-    setExpandedCells(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
+  // ── Revenue override helpers ───────────────────────────────────────────────
+  function saveRevOverride(cellKey: string, val: number) {
+    setRevOverridesRaw(prev => {
+      const next = { ...prev, [cellKey]: val };
+      try { localStorage.setItem("pl-rev-overrides", JSON.stringify(next)); } catch {}
       return next;
     });
-  }, []);
+  }
+
+  function resetAllOverrides() {
+    setRevOverridesRaw({});
+    setDayOverrides(() => ({}));
+    try { localStorage.removeItem("pl-rev-overrides"); } catch {}
+  }
+
+  const hasAnyOverrides = Object.keys(revOverrides).length > 0 || Object.keys(dayOverrides).length > 0;
+
 
   // ═══════════════════════════════════════════════════════════════════════════
   return (
@@ -627,6 +647,14 @@ export function ProfitabilityPage() {
             Today
           </button>
 
+          {hasAnyOverrides && (
+            <button
+              onClick={resetAllOverrides}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold border border-blue-200 rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors">
+              <RotateCcw className="size-3" /> Reset to Actual
+            </button>
+          )}
+
           <div className="ml-auto flex items-center gap-1 text-[10px] font-semibold">
             <span className="text-gray-400 mr-1">Shop Days</span>
             {(["basic","weekly","monthly","yearly"] as const).map(m => (
@@ -718,36 +746,41 @@ export function ProfitabilityPage() {
 
                     {/* Day cells */}
                     {columns.map((col, i) => {
-                      const dateStr = (period === "daily" || period === "weekly") ? toDateStr(col) : "";
-                      const dayType  = dateStr ? getDayType(emp._id, dateStr) : "billable";
-                      const jobs     = getJobsForCell(emp._id, col, i);
-                      const dayRev   = jobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
-                      const dayCost  = empDailyCost(emp, dayType);
-                      const dayPnL   = dayRev - dayCost;
+                      const dateStr   = (period === "daily" || period === "weekly") ? toDateStr(col) : "";
+                      const dayType   = dateStr ? getDayType(emp._id, dateStr) : "billable";
+                      const jobs      = getJobsForCell(emp._id, col, i);
+                      const cellKey   = `${emp._id}:${dateStr || `col-${i}`}`;
+                      const calcRev   = jobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+                      const hasOverride = revOverrides[cellKey] !== undefined;
+                      const dayRev    = hasOverride ? revOverrides[cellKey] : calcRev;
+                      const isEditing = editingCell === cellKey;
+                      const dayCost   = empDailyCost(emp, dayType);
+                      const dayPnL    = dayRev - dayCost;
                       const hasActual = jobs.some((j: any) => j.status === "completed" || j.status === "in_progress");
-                      const isOff    = dayType === "offDay";
-                      const isShop   = dayType === "shopDay";
-                      const isToday  = isTodayCol(col);
-                      const isWknd   = isWeekendCol(col, i);
-                      const cellKey  = `${emp._id}:${dateStr || `col-${i}`}`;
-                      const isExpanded = expandedCells.has(cellKey);
+                      const isOff     = dayType === "offDay";
+                      const isShop    = dayType === "shopDay";
+                      const isToday   = isTodayCol(col);
+                      const isWknd    = isWeekendCol(col, i);
+                      const canEdit   = !isOff && !isShop && dayType !== "training" && dayType !== "callOut";
 
                       return (
                         <td key={i} className={cn("py-2 px-2 align-top", isToday && "bg-red-50/30")}>
                           <div className={cn(
-                            "rounded-xl text-center flex flex-col items-center gap-1 min-h-[110px] justify-center px-2 py-3",
+                            "rounded-xl text-center flex flex-col items-center gap-1 min-h-[110px] px-2 py-3",
                             isOff
-                              ? "bg-gray-50"
+                              ? "bg-gray-50 justify-center"
                               : isShop
                               ? "bg-amber-50 border border-amber-200"
                               : dayType === "training"
                               ? "bg-yellow-50 border border-yellow-200"
                               : dayType === "callOut"
                               ? "bg-purple-50 border border-purple-200"
+                              : hasOverride
+                              ? "bg-blue-50 border border-blue-300"
                               : hasActual
                               ? "bg-emerald-50 border border-emerald-200"
                               : isWknd
-                              ? "bg-gray-50"
+                              ? "bg-gray-50 justify-center"
                               : "bg-blue-50 border border-blue-100"
                           )}>
                             {isOff ? (
@@ -763,57 +796,108 @@ export function ProfitabilityPage() {
                               </>
                             ) : (
                               <>
-                                {/* Revenue */}
-                                <div className={cn("font-black text-lg leading-none",
-                                  isShop ? "text-amber-700" : dayType === "training" ? "text-yellow-700" : "text-gray-900")}>
-                                  {isShop
-                                    ? "SHOP"
-                                    : dayType === "training"
-                                    ? "TRAIN"
-                                    : dayType === "callOut"
-                                    ? "CALL"
-                                    : dayRev > 0 ? fmtCompact(dayRev) : "$0"}
-                                </div>
+                                {/* ── Revenue: inline editable ───────────── */}
+                                {isEditing ? (
+                                  <div className="w-full flex items-center justify-center gap-1">
+                                    <span className="text-xs text-gray-400">$</span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={editingVal}
+                                      autoFocus
+                                      onChange={e => setEditingVal(e.target.value)}
+                                      onBlur={() => {
+                                        const v = parseFloat(editingVal);
+                                        if (!isNaN(v) && v >= 0) saveRevOverride(cellKey, v);
+                                        setEditingCell(null);
+                                      }}
+                                      onKeyDown={e => {
+                                        if (e.key === "Enter") e.currentTarget.blur();
+                                        if (e.key === "Escape") setEditingCell(null);
+                                      }}
+                                      className="w-16 text-center font-black text-base border-b-2 border-blue-500 bg-transparent focus:outline-none"
+                                    />
+                                  </div>
+                                ) : (
+                                  <button
+                                    onClick={() => {
+                                      if (!canEdit) return;
+                                      setEditingCell(cellKey);
+                                      setEditingVal(String(dayRev));
+                                    }}
+                                    title={canEdit ? "Click to edit revenue" : undefined}
+                                    className={cn(
+                                      "font-black text-lg leading-none flex items-center gap-0.5 group",
+                                      hasOverride
+                                        ? "text-blue-700"
+                                        : isShop ? "text-amber-700"
+                                        : dayType === "training" ? "text-yellow-700"
+                                        : "text-gray-900",
+                                      canEdit && "hover:opacity-70 transition-opacity cursor-text"
+                                    )}>
+                                    {isShop
+                                      ? "SHOP"
+                                      : dayType === "training"
+                                      ? "TRAIN"
+                                      : dayType === "callOut"
+                                      ? "CALL"
+                                      : dayRev > 0 ? fmtCompact(dayRev) : "$0"}
+                                    {canEdit && (
+                                      <Pencil className="size-2.5 opacity-0 group-hover:opacity-40 transition-opacity ml-0.5 shrink-0" />
+                                    )}
+                                  </button>
+                                )}
 
-                                {/* Status badge */}
+                                {/* Status / override badge */}
                                 <div className={cn("text-[10px] font-semibold",
-                                  hasActual ? "text-emerald-600"
+                                  hasOverride ? "text-blue-500"
+                                  : hasActual ? "text-emerald-600"
                                   : isShop ? "text-amber-500"
                                   : dayType === "training" ? "text-yellow-600"
                                   : dayType === "callOut" ? "text-purple-500"
                                   : "text-blue-400")}>
-                                  {hasActual ? "actual"
+                                  {hasOverride ? "edited"
+                                    : hasActual ? "actual"
                                     : isShop ? "shop day"
                                     : dayType === "training" ? "training"
                                     : dayType === "callOut" ? "call out"
                                     : "projected"}
                                 </div>
 
-                                {/* Job count + expand */}
+                                {/* ── Job breakdown — always visible ──────── */}
                                 {jobs.length > 0 && (
-                                  <button
-                                    onClick={() => toggleExpanded(cellKey)}
-                                    className="text-[9px] text-gray-400 hover:text-gray-600 underline decoration-dotted">
-                                    {jobs.length} job{jobs.length !== 1 ? "s" : ""} {isExpanded ? "▲" : "▼"}
-                                  </button>
-                                )}
-
-                                {/* Job breakdown (expanded) */}
-                                {isExpanded && jobs.length > 0 && (
-                                  <div className="w-full text-left space-y-0.5 border-t border-gray-200 pt-1 mt-0.5">
+                                  <div className="w-full text-left space-y-0.5 border-t border-gray-200/70 pt-1 mt-0.5">
                                     {jobs.map((j: any, ji: number) => (
-                                      <div key={ji} className="flex justify-between text-[9px]">
-                                        <span className="text-gray-400 truncate max-w-[60px]">
+                                      <div key={ji} className="flex justify-between items-center gap-1 text-[9px]">
+                                        <span className={cn(
+                                          "truncate",
+                                          j.status === "completed" || j.status === "in_progress"
+                                            ? "text-emerald-600" : "text-gray-400"
+                                        )}>
                                           {j.serviceType?.replace(/_/g, " ") ?? "job"}
                                         </span>
-                                        <span className="font-semibold text-gray-600">{fmtCompact(j.revenue ?? 0)}</span>
+                                        <span className="font-bold text-gray-700 shrink-0">{fmtCompact(j.revenue ?? 0)}</span>
                                       </div>
                                     ))}
+                                    {/* Subtotal divider — only when multiple jobs */}
+                                    {jobs.length > 1 && (
+                                      <div className="flex justify-between items-center text-[9px] border-t border-gray-300/60 pt-0.5">
+                                        <span className="text-gray-400 font-semibold">total</span>
+                                        <span className="font-black text-gray-800">{fmtCompact(calcRev)}</span>
+                                      </div>
+                                    )}
+                                    {/* Show actual vs override when edited */}
+                                    {hasOverride && (
+                                      <div className="flex justify-between items-center text-[9px] border-t border-blue-200 pt-0.5">
+                                        <span className="text-blue-400">calc</span>
+                                        <span className="text-blue-400 line-through">{fmtCompact(calcRev)}</span>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
 
-                                {/* ★ P&L under cell */}
-                                <div className={cn("text-[12px] font-black leading-none mt-0.5",
+                                {/* ── P&L under cell ──────────────────────── */}
+                                <div className={cn("text-[12px] font-black leading-none mt-auto pt-1",
                                   dayPnL >= 0 ? "text-emerald-600" : "text-red-500")}>
                                   {dayPnL >= 0 ? "+" : ""}{fmtCompact(dayPnL)}
                                 </div>
