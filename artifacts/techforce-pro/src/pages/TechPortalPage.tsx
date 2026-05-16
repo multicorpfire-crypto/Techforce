@@ -1,7 +1,8 @@
-import { initials, serviceTypeLabel } from "@/lib/utils";
-import { useState, useEffect, useMemo } from "react";
+import { initials, serviceTypeLabel, cn } from "@/lib/utils";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  CalendarDays,
   CalendarOff,
   Camera,
   Check,
@@ -229,6 +230,129 @@ function JobCard({
   );
 }
 
+// ─── Mini Calendar ───────────────────────────────────────────────────────────
+
+const DOW_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+function MiniCalendar({
+  jobs, today, navigate,
+}: {
+  jobs: TechJob[];
+  today: string;
+  navigate: (path: string) => void;
+}) {
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const now   = new Date();
+  const year  = now.getFullYear();
+  const month = now.getMonth();
+
+  const firstDow    = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const jobsByDate = useMemo(() => {
+    const m = new Map<string, TechJob[]>();
+    for (const j of jobs) {
+      if (j.scheduledDate) {
+        const arr = m.get(j.scheduledDate) ?? [];
+        arr.push(j);
+        m.set(j.scheduledDate, arr);
+      }
+    }
+    return m;
+  }, [jobs]);
+
+  const cells = useMemo(() => {
+    const out: Array<{ dateStr: string; day: number } | null> = [];
+    for (let i = 0; i < firstDow; i++) out.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      out.push({
+        dateStr: `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        day: d,
+      });
+    }
+    return out;
+  }, [year, month, firstDow, daysInMonth]);
+
+  const selectedJobs = selectedDate ? (jobsByDate.get(selectedDate) ?? []) : [];
+
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-7 text-center">
+        {DOW_LABELS.map(d => (
+          <div key={d} className="text-[10px] font-semibold text-muted-foreground py-1">{d}</div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-0.5">
+        {cells.map((cell, i) => {
+          if (!cell) return <div key={i} />;
+          const { dateStr, day } = cell;
+          const isToday    = dateStr === today;
+          const hasJobs    = jobsByDate.has(dateStr);
+          const isSelected = dateStr === selectedDate;
+          const isPast     = dateStr < today;
+          const dayJobs    = jobsByDate.get(dateStr) ?? [];
+          return (
+            <button
+              key={dateStr}
+              onClick={() => hasJobs ? setSelectedDate(isSelected ? null : dateStr) : undefined}
+              className={cn(
+                "relative flex flex-col items-center justify-center pb-2.5 pt-1 rounded-lg text-xs font-medium transition-all h-9",
+                isSelected  && "bg-primary text-primary-foreground",
+                !isSelected && isToday && "ring-2 ring-primary bg-primary/10 text-primary",
+                !isSelected && !isToday && hasJobs && !isPast && "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 cursor-pointer hover:bg-emerald-100",
+                !isSelected && !isToday && hasJobs && isPast  && "bg-gray-100 dark:bg-gray-800 text-gray-500 cursor-pointer hover:bg-gray-200",
+                !isSelected && !isToday && !hasJobs && "text-muted-foreground cursor-default",
+                isPast && !hasJobs && "opacity-40",
+              )}
+            >
+              {day}
+              {hasJobs && (
+                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 flex gap-0.5">
+                  {dayJobs.slice(0, 3).map((_, ji) => (
+                    <span
+                      key={ji}
+                      className={cn(
+                        "size-1 rounded-full",
+                        isSelected ? "bg-primary-foreground" : isPast ? "bg-gray-400" : "bg-emerald-500",
+                      )}
+                    />
+                  ))}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {selectedDate && selectedJobs.length > 0 && (
+        <div className="mt-2 border-t pt-2 space-y-1.5">
+          <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+            <span>
+              {new Date(`${selectedDate}T12:00:00`).toLocaleDateString("en-US", {
+                weekday: "long", month: "short", day: "numeric",
+              })}
+            </span>
+            <button className="text-[10px] text-primary hover:underline flex items-center gap-0.5" onClick={() => navigate("/tech-jobs")}>
+              View all <ChevronRight className="size-3" />
+            </button>
+          </div>
+          {selectedJobs.map(j => (
+            <div key={j._id} className="flex items-center gap-2 text-xs p-2 rounded-lg bg-muted/40">
+              <MapPin className="size-3 text-primary shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="font-medium truncate">{j.customerName}</div>
+                <div className="text-muted-foreground truncate">
+                  {serviceTypeLabel(j.serviceType)}{j.scheduledTime ? ` · ${j.scheduledTime}` : ""}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function TechPortalPage() {
@@ -307,6 +431,26 @@ export function TechPortalPage() {
   // Completion form state
   const [compNotes, setCompNotes] = useState("");
   const [compDeficiencies, setCompDeficiencies] = useState("");
+
+  // ── Push notifications for new job assignments ─────────────────────────────
+  const prevJobIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!("Notification" in window)) return;
+    Notification.requestPermission().catch(() => {});
+  }, []);
+  useEffect(() => {
+    const currentIds = new Set(myJobs.map(j => j._id));
+    const newIds = [...currentIds].filter(id => !prevJobIds.current.has(id));
+    if (prevJobIds.current.size > 0 && newIds.length > 0) {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        new Notification("TechForce Pro — New Assignment", {
+          body: `${newIds.length} new job${newIds.length > 1 ? "s have" : " has"} been assigned to you. Check My Jobs for details.`,
+          icon: "/favicon.ico",
+        });
+      }
+    }
+    prevJobIds.current = currentIds;
+  }, [myJobs]);
 
   const completedCount = myJobs.filter(j => (statuses[j._id] ?? jobStatusToTechStatus(j.status)) === "completed").length;
 
@@ -459,66 +603,112 @@ export function TechPortalPage() {
         </div>
       )}
 
-      {/* Job Cards — Past / Today / Upcoming / Open */}
-      <div className="space-y-6">
-        {myJobs.length === 0 && (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <ClipboardList className="size-10 text-muted-foreground mx-auto mb-3" />
-              <div className="text-muted-foreground text-sm">
-                {employees.length === 0 ? "Loading…" : "No jobs assigned to you yet."}
-              </div>
-            </CardContent>
-          </Card>
-        )}
+      {/* ── Job Calendar ── */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <CalendarDays className="size-4 text-primary" />
+              {new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}
+            </span>
+            <button
+              className="text-xs text-primary hover:underline flex items-center gap-0.5"
+              onClick={() => navigate("/tech-jobs")}
+            >
+              All Jobs <ChevronRight className="size-3" />
+            </button>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <MiniCalendar jobs={myJobs} today={today} navigate={navigate} />
+        </CardContent>
+      </Card>
 
-        {/* ── Today ── */}
-        {todayJobs.length > 0 && (
-          <div className="space-y-3">
+      {/* ── Today's Jobs ── */}
+      {todayJobs.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
               <span className="size-2 rounded-full bg-primary inline-block" />
               Today — {todayJobs.length} job{todayJobs.length !== 1 ? "s" : ""}
             </h2>
-            {todayJobs.map((job, idx) => <JobCard key={job._id} job={job} idx={idx} statuses={statuses} navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs} />)}
+            <button className="text-xs text-primary hover:underline flex items-center gap-0.5 font-medium" onClick={() => navigate("/tech-jobs")}>
+              View all <ChevronRight className="size-3" />
+            </button>
           </div>
-        )}
+          {todayJobs.slice(0, 3).map(j => {
+            const st = statuses[j._id] ?? jobStatusToTechStatus(j.status);
+            return (
+              <div
+                key={j._id}
+                className="flex items-center gap-3 p-3 rounded-xl border hover:shadow-sm transition-all cursor-pointer bg-card"
+                onClick={() => navigate("/tech-jobs")}
+              >
+                <div className={`h-10 w-1 rounded-full shrink-0 ${getStatusStripColor(st)}`} />
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium text-sm truncate">{j.customerName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {serviceTypeLabel(j.serviceType)}{j.scheduledTime ? ` · ${j.scheduledTime}` : ""}
+                  </div>
+                </div>
+                <Badge className={`text-[9px] shrink-0 ${getStatusBg(st)}`}>{st.replace("-", " ")}</Badge>
+              </div>
+            );
+          })}
+          {todayJobs.length > 3 && (
+            <button className="w-full text-center text-xs text-primary hover:underline py-1" onClick={() => navigate("/tech-jobs")}>
+              +{todayJobs.length - 3} more job{todayJobs.length - 3 !== 1 ? "s" : ""} today
+            </button>
+          )}
+        </div>
+      )}
 
-        {/* ── Upcoming ── */}
-        {upcomingJobs.length > 0 && (
-          <div className="space-y-3">
-            <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-              <span className="size-2 rounded-full bg-blue-500 inline-block" />
-              Upcoming — {upcomingJobs.length} job{upcomingJobs.length !== 1 ? "s" : ""}
-            </h2>
-            {upcomingJobs.map((job, idx) => <JobCard key={job._id} job={job} idx={idx} statuses={statuses} navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs} />)}
-          </div>
-        )}
-
-        {/* ── Newly Assigned (open jobs) ── */}
-        {openJobCards.length > 0 && (
-          <div className="space-y-3">
-            <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+      {/* ── Open / Newly Assigned ── */}
+      {openJobCards.length > 0 && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20 p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
               <span className="size-2 rounded-full bg-amber-500 inline-block" />
-              Newly Assigned — {openJobCards.length}
-            </h2>
-            {openJobCards.map((job, idx) => <JobCard key={job._id} job={job} idx={idx} statuses={statuses} navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs} />)}
+              {openJobCards.length} newly assigned job{openJobCards.length !== 1 ? "s" : ""}
+            </div>
+            <div className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Tap My Jobs to view and action them</div>
           </div>
-        )}
+          <button
+            className="shrink-0 text-xs bg-amber-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-amber-700 transition-colors flex items-center gap-1"
+            onClick={() => navigate("/tech-jobs")}
+          >
+            My Jobs <ChevronRight className="size-3" />
+          </button>
+        </div>
+      )}
 
-        {/* ── Past ── */}
-        {pastJobs.length > 0 && (
-          <div className="space-y-3">
-            <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-              <span className="size-2 rounded-full bg-gray-400 inline-block" />
-              Past Jobs — {pastJobs.length}
-            </h2>
-            {pastJobs.map((job, idx) => <JobCard key={job._id} job={job} idx={idx} statuses={statuses} navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs} />)}
-          </div>
-        )}
-      </div>
+      {/* ── No jobs ── */}
+      {myJobs.length === 0 && (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <ClipboardList className="size-10 text-muted-foreground mx-auto mb-3" />
+            <div className="text-muted-foreground text-sm">
+              {employees.length === 0 ? "Loading…" : "No jobs assigned to you yet."}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Quick Links */}
       <div className="grid grid-cols-2 gap-3">
+        <Card
+          className="cursor-pointer hover:shadow-md transition-shadow col-span-2"
+          onClick={() => navigate("/tech-jobs")}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <CalendarDays className="size-5 text-primary" />
+            <div className="flex-1">
+              <div className="text-sm font-semibold">My Jobs</div>
+              <div className="text-xs text-muted-foreground">View all assigned work — past, today & upcoming</div>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </CardContent>
+        </Card>
         <Card
           className="cursor-pointer hover:shadow-md transition-shadow"
           onClick={() => navigate("/clock-history")}
