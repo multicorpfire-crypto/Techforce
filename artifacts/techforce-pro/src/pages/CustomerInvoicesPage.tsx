@@ -259,9 +259,11 @@ export function CustomerInvoicesPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const allInvoices = (useQuery(api.invoices.list) ?? []) as any[];
-  // Scope to the logged-in customer's invoices only
-  const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 0;
-  const invoices = custId > 0 ? allInvoices.filter((i: any) => i.customerId === custId) : allInvoices;
+  const allCustomers = (useQuery(api.customers.list) ?? []) as any[];
+  // Map auth numeric ID to Convex customer _id
+  const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
+  const myCust = allCustomers[custId - 1] as any | undefined;
+  const invoices = myCust?._id ? allInvoices.filter((i: any) => i.customerId === myCust._id) : allInvoices;
   const [docs, setDocs] = useState<CustomerDocument[]>([]);
     const [tab, setTab] = useState<"all" | "open" | "paid">("all");
   const [selectedInv, setSelectedInv] = useState<any | null>(null);
@@ -269,7 +271,7 @@ export function CustomerInvoicesPage() {
   const [viewingDoc, setViewingDoc] = useState<CustomerDocument | null>(null);
   const [docViewOpen, setDocViewOpen] = useState(false);
 
-  const customerId = Number(user?.id ?? 0);
+  const customerId = myCust?._id ?? null;
 
 
   function openInvoice(inv: any) {

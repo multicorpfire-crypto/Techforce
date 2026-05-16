@@ -106,8 +106,8 @@ export function AnalyticsPage() {
     }
   }, [allMonthlyData, period]);
 
-  // ── KPIs ──
-  const ytdRevenue  = periodData.reduce((s, m) => s + m.revenue, 0);
+  // ── KPIs — ytdRevenue from completed jobs to match Dashboard KPI ──
+  const ytdRevenue  = jobs.filter((j: any) => j.status === "completed").reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
   const ytdCost     = periodData.reduce((s, m) => s + m.cost, 0);
   const ytdProfit   = ytdRevenue - ytdCost;
   const ytdMargin   = ytdRevenue > 0 ? (ytdProfit / ytdRevenue) * 100 : 0;
@@ -165,15 +165,15 @@ export function AnalyticsPage() {
 
   // ── Tech performance from actual job revenue ──
   const techData = useMemo(() => {
-    const revByEmp = new Map<number, number>();
-    jobs.filter(j => j.status === "completed" && j.employeeId != null).forEach(j => {
+    const revByEmp = new Map<string, number>();
+    jobs.filter((j: any) => j.status === "completed" && j.employeeId != null).forEach((j: any) => {
       revByEmp.set(j.employeeId!, (revByEmp.get(j.employeeId!) ?? 0) + j.revenue);
     });
     return apiEmployees.map(e => {
       const hr = e.hourlyRate ?? (Number(e.salary) / 2080);
       const dailyCost = hr * (e.hoursPerDay ?? 8) * (1 + BURDEN_RATE) + DAILY_FUEL + DAILY_TOOLS;
       const monthlyCost = dailyCost * 21;
-      const revenue = revByEmp.get(e.id) ?? 0;
+      const revenue = revByEmp.get(e._id) ?? 0;
       return {
         name:       e.name.split(" ")[0],
         revenue:    Math.round(revenue),

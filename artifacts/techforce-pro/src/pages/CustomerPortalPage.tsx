@@ -66,7 +66,7 @@ import {
   type Attachment,
   type Message,
 } from "@/lib/messaging";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
 import { downloadInvoicePdf } from "@/lib/docDownload";
@@ -226,6 +226,7 @@ function ScanInvoiceDialog({ open, onClose }: { open: boolean; onClose: () => vo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageBase64, mimeType }),
       });
+      if (!resp.ok) throw new Error("unavailable");
       const result = await resp.json();
       if (result.success && result.data) {
         setScannedData(result.data);
@@ -241,7 +242,7 @@ function ScanInvoiceDialog({ open, onClose }: { open: boolean; onClose: () => vo
         setStep("upload");
       }
     } catch {
-      toast.error("Analysis failed — please try again.");
+      toast.error("AI invoice scanning is not available on this deployment.");
       setStep("upload");
     }
   }
@@ -461,17 +462,22 @@ export function CustomerPortalPage() {
   const userName = user?.name ?? "Customer";
 
   // ── Real data from Convex ──
-  const allEmployees = (useQuery(api.employees.list) ?? []) as any[];
-  const apiJobs      = (useQuery(api.jobs.list)       ?? []) as any[];
-  const apiInvoices  = (useQuery(api.invoices.list)   ?? []) as any[];
-  const staffList    = allEmployees.filter((e: any) => e.role === "admin" || e.role === "suppression_lead");
+  const allEmployees   = (useQuery(api.employees.list) ?? []) as any[];
+  const allCustomers   = (useQuery(api.customers.list) ?? []) as any[];
+  const apiJobs        = (useQuery(api.jobs.list)       ?? []) as any[];
+  const apiInvoices    = (useQuery(api.invoices.list)   ?? []) as any[];
+  const convexRequests = (useQuery(api.serviceRequests.list, {}) ?? []) as any[];
+  const createServiceRequest = useMutation(api.serviceRequests.create);
+  const staffList      = allEmployees.filter((e: any) => e.role === "admin" || e.role === "suppression_lead");
 
   // Parse numeric customer ID from auth userId (e.g. "cust-1" → 1, "1" → 1)
   const customerId = parseInt(userId.replace(/\D/g, "")) || 1;
+  // Map numeric auth ID to Convex customer document (customers are ordered by insertion)
+  const myCust = allCustomers[customerId - 1] as any | undefined;
 
-  // Derived: jobs + invoices for this customer
-  const myJobs = apiJobs.filter(j => j.customerId === customerId);
-  const myInvoices = apiInvoices.filter(inv => inv.customerId === customerId);
+  // Derived: jobs + invoices scoped to this customer via Convex _id
+  const myJobs     = myCust?._id ? apiJobs.filter((j: any)    => j.customerId    === myCust._id) : [];
+  const myInvoices = myCust?._id ? apiInvoices.filter((inv: any) => inv.customerId === myCust._id) : [];
   const upcomingJobs = myJobs
     .filter(j => j.status !== "completed")
     .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
@@ -589,18 +595,8 @@ export function CustomerPortalPage() {
 
   const locationCommsData = historyLocation ? (locationComms[historyLocation] ?? []) : [];
 
-  // ── My service requests (from real API) ──
-  const [myRequests, setMyRequests] = useState<Array<{
-    id: number; serviceType: string; location: string | null; preferredDate: string | null;
-    urgency: string; status: string; managerMessage: string | null; createdAt: string;
-  }>>([]);
-
-  function loadMyRequests() {
-    fetch(`/api/service-requests?customerId=${customerId}`)
-      .then(r => r.ok ? r.json() : []).then(setMyRequests).catch(() => {});
-  }
-
-  useEffect(() => { loadMyRequests(); }, [customerId]);
+  // ── My service requests (live from Convex) ──
+  // convexRequests is already loaded above in the hooks block
 
   const requestStatusConfig: Record<string, { label: string; color: string }> = {
     pending:    { label: "Pending",    color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" },
@@ -613,26 +609,20 @@ export function CustomerPortalPage() {
   // ── Handle service request submission ──
   async function handleServiceRequest() {
     if (!reqServiceType) return;
+    const custDocId = myCust?._id ?? allCustomers[0]?._id;
+    if (!custDocId) { toast.error("Unable to identify your account. Please reload."); return; }
     setReqSaving(true);
     try {
       const urgencyMap: Record<string, string> = { routine: "normal", soon: "normal", urgent: "urgent", emergency: "urgent" };
-      await fetch("/api/service-requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerId,
-          customerName: userName,
-          serviceType: reqServiceType,
-          description: reqNotes || null,
-          location: reqLocation || null,
-          preferredDate: reqDate || null,
-          urgency: urgencyMap[reqUrgency] ?? "normal",
-        }),
+      await createServiceRequest({
+        customerId: custDocId,
+        serviceType: reqServiceType,
+        urgency: urgencyMap[reqUrgency] ?? "normal",
+        description: reqNotes || undefined,
       });
       toast.success("Service request submitted! We'll be in touch shortly.");
       setRequestOpen(false);
       setReqLocation(""); setReqServiceType(""); setReqUrgency(""); setReqDate(""); setReqNotes("");
-      loadMyRequests();
     } catch {
       toast.error("Failed to submit request. Please try again.");
     } finally {
@@ -727,9 +717,9 @@ export function CustomerPortalPage() {
             <TabsTrigger value="requests" className="text-xs gap-1.5">
               <ClipboardList className="size-3.5" />
               My Requests
-              {myRequests.filter(r => r.status === "in-review" || r.status === "scheduled").length > 0 && (
+              {convexRequests.filter((r: any) => r.status === "in-review" || r.status === "scheduled").length > 0 && (
                 <Badge className="text-[9px] h-4 min-w-4 px-1 bg-primary">
-                  {myRequests.filter(r => r.status === "in-review" || r.status === "scheduled").length}
+                  {convexRequests.filter((r: any) => r.status === "in-review" || r.status === "scheduled").length}
                 </Badge>
               )}
             </TabsTrigger>
@@ -1299,7 +1289,7 @@ export function CustomerPortalPage() {
             </Button>
           </div>
 
-          {myRequests.length === 0 ? (
+          {convexRequests.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <ClipboardList className="size-10 text-muted-foreground mx-auto mb-3" />
@@ -1311,10 +1301,10 @@ export function CustomerPortalPage() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {myRequests.map(req => {
+              {convexRequests.map((req: any) => {
                 const cfg = requestStatusConfig[req.status] ?? { label: req.status, color: "bg-gray-100 text-gray-600" };
                 return (
-                  <Card key={req.id} className="overflow-hidden">
+                  <Card key={req._id} className="overflow-hidden">
                     <CardContent className="p-4">
                       <div className="flex items-start justify-between gap-3 flex-wrap">
                         <div className="min-w-0 flex-1">
@@ -1328,7 +1318,7 @@ export function CustomerPortalPage() {
                           <div className="flex flex-wrap gap-3 mt-1.5 text-xs text-muted-foreground">
                             {req.location && <span className="flex items-center gap-1"><MapPin className="size-3" />{req.location}</span>}
                             {req.preferredDate && <span className="flex items-center gap-1"><Calendar className="size-3" />Preferred: {req.preferredDate}</span>}
-                            <span>Submitted {new Date(req.createdAt).toLocaleDateString()}</span>
+                            <span>Submitted {new Date(req._creationTime).toLocaleDateString()}</span>
                           </div>
                           {req.managerMessage && (
                             <div className="mt-3 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2.5">

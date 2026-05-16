@@ -76,9 +76,11 @@ export function CustomerJobsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const allJobs = (useQuery(api.jobs.list) ?? []) as any[];
-  // Scope to the logged-in customer's jobs only
-  const customerId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 0;
-  const jobs = customerId > 0 ? allJobs.filter((j: any) => j.customerId === customerId) : allJobs;
+  const allCustomers = (useQuery(api.customers.list) ?? []) as any[];
+  // Map auth numeric ID to Convex customer _id
+  const customerId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
+  const myCust = allCustomers[customerId - 1] as any | undefined;
+  const jobs = myCust?._id ? allJobs.filter((j: any) => j.customerId === myCust._id) : allJobs;
     const [search, setSearch] = useState("");
   const [filterStatus, setFilter] = useState<FilterStatus>("all");
   const [sortKey, setSortKey] = useState<SortKey>("scheduledDate");
