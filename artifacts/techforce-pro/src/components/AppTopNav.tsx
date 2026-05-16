@@ -116,6 +116,7 @@ const technicianGroups: NavGroup[] = [
     label: "My Work",
     items: [
       { href: "/tech-portal",   label: "My Schedule",     icon: ClipboardList },
+      { href: "/tech-jobs",     label: "My Jobs",         icon: Briefcase },
       { href: "/tasks",         label: "Team Tasks",      icon: ListTodo },
       { href: "/licenses",      label: "My Licenses",     icon: FileBadge },
       { href: "/clock-history", label: "Clock History",   icon: Clock },

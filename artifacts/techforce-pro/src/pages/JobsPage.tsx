@@ -6,6 +6,7 @@ import { Briefcase, Filter, MapPin, Plus, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { statusColor, formatCurrency } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 
 const STATUSES = ["pending","in_progress","completed","return","reschedule"];
 const SERVICE_TYPES = [
@@ -26,6 +27,8 @@ const EMPTY_FORM = {
 };
 
 export function JobsPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [showForm, setShowForm] = useState(false);
   const navigate = useNavigate();
@@ -105,12 +108,12 @@ export function JobsPage() {
               <th className="px-4 py-3 text-left">Service</th>
               <th className="px-4 py-3 text-left">Date</th>
               <th className="px-4 py-3 text-left">Assigned To</th>
-              <th className="px-4 py-3 text-right">Revenue</th>
+              {isManager && <th className="px-4 py-3 text-right">Revenue</th>}
               <th className="px-4 py-3 text-center">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y">
-            {jobs.length === 0 && <tr><td colSpan={7} className="text-center py-12 text-gray-400">No jobs found</td></tr>}
+            {jobs.length === 0 && <tr><td colSpan={isManager ? 7 : 6} className="text-center py-12 text-gray-400">No jobs found</td></tr>}
             {jobs.map((job: any) => (
               <tr key={job._id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                 <td className="px-4 py-3 font-medium">{job.customerName}</td>
@@ -122,7 +125,7 @@ export function JobsPage() {
                 <td className="px-4 py-3 text-gray-600">{job.serviceType.replace(/_/g, " ")}</td>
                 <td className="px-4 py-3 text-gray-500">{job.scheduledDate ?? "—"}</td>
                 <td className="px-4 py-3 text-gray-500">{job.employeeName ?? "—"}</td>
-                <td className="px-4 py-3 text-right font-medium">{formatCurrency(job.revenue ?? 0)}</td>
+                {isManager && <td className="px-4 py-3 text-right font-medium">{formatCurrency(job.revenue ?? 0)}</td>}
                 <td className="px-4 py-3 text-center"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(job.status)}`}>{job.status.replace(/_/g, " ")}</span></td>
               </tr>
             ))}

@@ -53,6 +53,7 @@ import {
   TaxPage,
   AdvancedAnalyticsPage,
   NotificationsPage,
+  TechJobsPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
 
@@ -158,6 +159,7 @@ function App() {
 
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />
+              <Route path="/tech-jobs"        element={<TechJobsPage />} />
               <Route path="/supervisor"       element={<SupervisorPortalPage />} />
               <Route path="/customer-portal"           element={<CustomerPortalPage />} />
               <Route path="/customer-jobs"             element={<CustomerJobsPage />} />

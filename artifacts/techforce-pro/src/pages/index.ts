@@ -43,3 +43,4 @@ export { PayrollPage } from "./PayrollPage";
 export { TaxPage } from "./TaxPage";
 export { default as AdvancedAnalyticsPage } from "./AdvancedAnalyticsPage";
 export { default as NotificationsPage } from "./NotificationsPage";
+export { TechJobsPage } from "./TechJobsPage";

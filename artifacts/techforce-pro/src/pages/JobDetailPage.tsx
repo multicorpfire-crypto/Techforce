@@ -6,12 +6,15 @@ import { ArrowLeft, Briefcase, Save } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { statusColor, formatCurrency } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 
 const STATUSES = ["pending","in_progress","completed","return","reschedule","will_return"];
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const job = useQuery(api.jobs.get, id ? { id: id as Id<"jobs"> } : "skip") as any;
   const employees = (useQuery(api.employees.list) ?? []) as any[];
   const updateJob = useMutation(api.jobs.update);
@@ -43,7 +46,7 @@ export function JobDetailPage() {
       <div className="bg-white rounded-xl border p-6 space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div><p className="text-xs text-gray-500 mb-1">Service Type</p><p className="font-medium">{job.serviceType.replace(/_/g, " ")}</p></div>
-          <div><p className="text-xs text-gray-500 mb-1">Revenue</p><p className="font-medium">{formatCurrency(job.revenue ?? 0)}</p></div>
+          {isManager && <div><p className="text-xs text-gray-500 mb-1">Revenue</p><p className="font-medium">{formatCurrency(job.revenue ?? 0)}</p></div>}
           <div><p className="text-xs text-gray-500 mb-1">Scheduled Date</p><p className="font-medium">{job.scheduledDate ?? "—"}</p></div>
           <div><p className="text-xs text-gray-500 mb-1">Scheduled Time</p><p className="font-medium">{job.scheduledTime ?? "—"}</p></div>
           <div><p className="text-xs text-gray-500 mb-1">Priority</p><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${job.priority === "high" ? "bg-red-100 text-red-700" : job.priority === "medium" ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-600"}`}>{job.priority}</span></div>
@@ -64,7 +67,7 @@ export function JobDetailPage() {
             {employees.filter((e: any) => e.isActive).map((e: any) => <option key={e._id} value={e._id}>{e.name}</option>)}
           </select></div>
           <div><label className="text-xs text-gray-500 block mb-1">Scheduled Date</label><input type="date" value={val("scheduledDate") ?? ""} onChange={e => set("scheduledDate", e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-          <div><label className="text-xs text-gray-500 block mb-1">Revenue ($)</label><input type="number" value={val("revenue") ?? 0} onChange={e => set("revenue", Number(e.target.value))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
+          {isManager && <div><label className="text-xs text-gray-500 block mb-1">Revenue ($)</label><input type="number" value={val("revenue") ?? 0} onChange={e => set("revenue", Number(e.target.value))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>}
         </div>
         <div><label className="text-xs text-gray-500 block mb-1">Notes</label><textarea value={val("notes") ?? ""} onChange={e => set("notes", e.target.value)} rows={3} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
         {Object.keys(edits).length > 0 && <button onClick={handleSave} disabled={saving} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"><Save className="size-4" />{saving ? "Saving…" : "Save Changes"}</button>}
