@@ -25,10 +25,12 @@ type BurdenParams = {
 
 type PopupState = {
   empId: string;
+  emp: any;
   dateStr: string;
   currentType: DayType;
   jobs: any[];
   dayCost: number;
+  dayRev: number;
   x: number;
   y: number;
 } | null;
@@ -402,20 +404,20 @@ export function ProfitabilityPage() {
     return { rev, cost, pnl: rev - cost };
   });
 
-  // ── Day type popup opener ─────────────────────────────────────────────────
-  function openTypeMenu(e: React.MouseEvent, empId: string, dateStr: string, jobs: any[], dayCost: number) {
+  // ── Day / cell popup opener ───────────────────────────────────────────────
+  function openDayPopup(e: React.MouseEvent, emp: any, dateStr: string, jobs: any[], dayCost: number, dayRev: number) {
     e.stopPropagation();
     const btn = e.currentTarget as HTMLElement;
     const rect = btn.getBoundingClientRect();
-    const PW = 224, PH = 240, MARGIN = 8;
+    const PW = 288, PH = 420, MARGIN = 8;
     let x = rect.left;
     let y = rect.bottom + 6;
     if (x + PW > window.innerWidth  - MARGIN) x = window.innerWidth  - PW - MARGIN;
     if (x < MARGIN) x = MARGIN;
     if (y + PH > window.innerHeight - MARGIN) y = rect.top - PH - 6;
     if (y < MARGIN) y = MARGIN;
-    const currentType = getDayType(empId, dateStr);
-    setPopup({ empId, dateStr, currentType, jobs, dayCost, x, y });
+    const currentType = dateStr ? getDayType(emp._id, dateStr) : "billable";
+    setPopup({ empId: emp._id, emp, dateStr, currentType, jobs, dayCost, dayRev, x, y });
   }
 
   // ── Export CSV ────────────────────────────────────────────────────────────
@@ -765,30 +767,33 @@ export function ProfitabilityPage() {
 
                       return (
                         <td key={i} className={cn("py-2 px-2 align-top", isToday && "bg-red-50/30")}>
-                          <div className={cn(
-                            "rounded-xl text-center flex flex-col items-center gap-1 min-h-[110px] px-2 py-3",
-                            isOff
-                              ? "bg-gray-50 justify-center"
-                              : isShop
-                              ? "bg-amber-50 border border-amber-200"
-                              : dayType === "training"
-                              ? "bg-yellow-50 border border-yellow-200"
-                              : dayType === "callOut"
-                              ? "bg-purple-50 border border-purple-200"
-                              : hasOverride
-                              ? "bg-blue-50 border border-blue-300"
-                              : hasActual
-                              ? "bg-emerald-50 border border-emerald-200"
-                              : isWknd
-                              ? "bg-gray-50 justify-center"
-                              : "bg-blue-50 border border-blue-100"
-                          )}>
+                          <div
+                            onClick={(e) => { if (!isEditing) openDayPopup(e, emp, dateStr || `col-${i}`, jobs, dayCost, dayRev); }}
+                            className={cn(
+                              "rounded-xl text-center flex flex-col items-center gap-1 min-h-[80px] px-2 py-3",
+                              !isOff && !isWknd && "cursor-pointer",
+                              isOff
+                                ? "bg-gray-50 justify-center"
+                                : isShop
+                                ? "bg-amber-50 border border-amber-200 hover:border-amber-400 transition-colors"
+                                : dayType === "training"
+                                ? "bg-yellow-50 border border-yellow-200 hover:border-yellow-400 transition-colors"
+                                : dayType === "callOut"
+                                ? "bg-purple-50 border border-purple-200 hover:border-purple-400 transition-colors"
+                                : hasOverride
+                                ? "bg-blue-50 border border-blue-300 hover:border-blue-500 transition-colors"
+                                : hasActual
+                                ? "bg-emerald-50 border border-emerald-200 hover:border-emerald-400 transition-colors"
+                                : isWknd
+                                ? "bg-gray-50 justify-center"
+                                : "bg-blue-50 border border-blue-100 hover:border-blue-300 transition-colors"
+                            )}>
                             {isOff ? (
                               <>
                                 <span className="text-[13px] font-bold text-gray-300">OFF</span>
                                 {dateStr && (
                                   <button
-                                    onClick={(e) => openTypeMenu(e, emp._id, dateStr, jobs, dayCost)}
+                                    onClick={(e) => openDayPopup(e, emp, dateStr, jobs, dayCost, 0)}
                                     className="text-[10px] text-gray-300 hover:text-gray-500 transition-colors mt-1">
                                     change
                                   </button>
@@ -864,49 +869,11 @@ export function ProfitabilityPage() {
                                     : "projected"}
                                 </div>
 
-                                {/* ── Job breakdown — max 3 shown ─────────── */}
+                                {/* Compact job count — detail in popup */}
                                 {jobs.length > 0 && (
-                                  <div className="w-full text-left space-y-0.5 border-t border-gray-200/70 pt-1 mt-0.5 overflow-hidden">
-                                    {jobs.slice(0, 3).map((j: any, ji: number) => {
-                                      const svc = j.serviceType?.replace(/_/g, " ") ?? "job";
-                                      const notesLabel = j.notes
-                                        ? j.notes.split(" — ")[0].split(" - ")[0].slice(0, 22)
-                                        : j.locationName
-                                        ? j.locationName.slice(0, 22)
-                                        : null;
-                                      const label = notesLabel ? `${notesLabel} · ${svc}` : svc;
-                                      return (
-                                        <div key={ji} className="flex justify-between items-start gap-1 text-[9px]">
-                                          <span className={cn(
-                                            "truncate leading-tight",
-                                            j.status === "completed" || j.status === "in_progress"
-                                              ? "text-emerald-600" : "text-gray-400"
-                                          )}>
-                                            {label}
-                                          </span>
-                                          <span className="font-bold text-gray-700 shrink-0 ml-1">{fmtCompact(j.revenue ?? 0)}</span>
-                                        </div>
-                                      );
-                                    })}
-                                    {jobs.length > 3 && (
-                                      <div className="text-[9px] text-gray-400 italic">
-                                        +{jobs.length - 3} more job{jobs.length - 3 !== 1 ? "s" : ""}
-                                      </div>
-                                    )}
-                                    {/* Subtotal — only when multiple jobs */}
-                                    {jobs.length > 1 && (
-                                      <div className="flex justify-between items-center text-[9px] border-t border-gray-300/60 pt-0.5">
-                                        <span className="text-gray-400 font-semibold">total</span>
-                                        <span className="font-black text-gray-800">{fmtCompact(calcRev)}</span>
-                                      </div>
-                                    )}
-                                    {/* Override indicator */}
-                                    {hasOverride && (
-                                      <div className="flex justify-between items-center text-[9px] border-t border-blue-200 pt-0.5">
-                                        <span className="text-blue-400">calc</span>
-                                        <span className="text-blue-400 line-through">{fmtCompact(calcRev)}</span>
-                                      </div>
-                                    )}
+                                  <div className="text-[9px] text-gray-400 mt-0.5">
+                                    {jobs.length} job{jobs.length !== 1 ? "s" : ""}
+                                    {hasOverride && <span className="ml-1 text-blue-400">·edited</span>}
                                   </div>
                                 )}
 
@@ -918,15 +885,6 @@ export function ProfitabilityPage() {
                                 <div className="text-[8px] text-gray-300 -mt-0.5">
                                   {dayPnL >= 0 ? "profit" : "loss"}
                                 </div>
-
-                                {/* Day type button */}
-                                {dateStr && (
-                                  <button
-                                    onClick={(e) => openTypeMenu(e, emp._id, dateStr, jobs, dayCost)}
-                                    className="text-[10px] text-gray-400 hover:text-red-500 transition-colors mt-0.5">
-                                    · type
-                                  </button>
-                                )}
                               </>
                             )}
                           </div>
@@ -1178,52 +1136,132 @@ export function ProfitabilityPage() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════════
-          CHANGE DAY TYPE popup — fixed position, clamped to viewport
-          Rendered last so it floats above everything
+          CELL DETAIL popup — jobs, costs, P&L, day type changer
+          Fixed position, clamped to viewport
       ════════════════════════════════════════════════════════════════════════ */}
       {popup && (
         <div
           ref={popupRef}
-          className="fixed z-[9999] bg-white rounded-xl border border-gray-200 shadow-2xl w-56 overflow-hidden"
+          className="fixed z-[9999] bg-white rounded-xl border border-gray-200 shadow-2xl w-72 overflow-hidden"
           style={{ left: popup.x, top: popup.y }}
           onMouseDown={e => e.stopPropagation()}
         >
-          {/* Day cost header */}
-          <div className="px-4 py-2.5 border-b bg-gray-50">
-            <div className="text-[10px] text-gray-400 font-medium">Day cost (no jobs)</div>
-            <div className="text-sm font-black text-red-500">({fmtCompact(popup.dayCost)})</div>
-            {popup.jobs.length > 0 && (
-              <div className="text-[10px] text-gray-500 mt-0.5">
-                {popup.jobs.length} job{popup.jobs.length !== 1 ? "s" : ""} · {fmtCompact(popup.jobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0))} billable
+          {/* ── Job list ────────────────────────────────────────────────── */}
+          {popup.jobs.length > 0 ? (
+            <div className="px-4 py-3 border-b space-y-2">
+              {popup.jobs.map((j: any, ji: number) => (
+                <div key={ji} className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-gray-900 truncate">
+                      {(j.customerName ?? j.locationName ?? "Customer").split(",")[0]}
+                    </div>
+                    <div className="text-[11px] text-gray-400 capitalize">
+                      {j.serviceType?.replace(/_/g, " ") ?? "service"}
+                    </div>
+                  </div>
+                  <div className="text-sm font-black text-emerald-600 shrink-0">{fmtCompact(j.revenue ?? 0)}</div>
+                </div>
+              ))}
+              {popup.jobs.length > 1 && (
+                <div className="flex justify-between items-center pt-1 border-t border-gray-100 text-xs">
+                  <span className="text-gray-400 font-medium">Total billable</span>
+                  <span className="font-black text-gray-800">{fmtCompact(popup.dayRev)}</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="px-4 py-3 border-b text-sm text-gray-400 italic">No jobs scheduled</div>
+          )}
+
+          {/* ── Cost breakdown ──────────────────────────────────────────── */}
+          <div className="px-4 py-3 border-b space-y-2">
+            {(() => {
+              const salary      = popup.emp?.salary ?? 0;
+              const laborPerDay = salary / 260;
+              const burdenAmt   = laborPerDay * (params.burdenPct / 100);
+              return (
+                <>
+                  <div className="flex justify-between items-center text-xs text-gray-500">
+                    <span>Hourly pay (8h)</span>
+                    <span className="font-semibold text-red-500">({fmtCompact(laborPerDay)})</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs text-gray-500">
+                    <span>Burden ({params.burdenPct}%)</span>
+                    <span className="font-semibold text-red-500">({fmtCompact(burdenAmt)})</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs text-gray-500">
+                    <span className="flex items-center gap-1.5">
+                      <span className="size-2 rounded-full bg-red-400 shrink-0" />
+                      Fuel
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-gray-400">$</span>
+                      <input
+                        type="number" min="0"
+                        value={params.fuelPerDay}
+                        onChange={e => setParams(p => ({ ...p, fuelPerDay: Number(e.target.value) }))}
+                        onClick={e => e.stopPropagation()}
+                        className="w-14 text-right border rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-blue-400"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center text-xs text-gray-500">
+                    <span className="flex items-center gap-1.5">
+                      <span className="size-2 rounded-full bg-blue-400 shrink-0" />
+                      Tools
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-gray-400">$</span>
+                      <input
+                        type="number" min="0"
+                        value={params.toolsPerDay}
+                        onChange={e => setParams(p => ({ ...p, toolsPerDay: Number(e.target.value) }))}
+                        onClick={e => e.stopPropagation()}
+                        className="w-14 text-right border rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-blue-400"
+                      />
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+
+          {/* ── Day Net P&L ─────────────────────────────────────────────── */}
+          <div className="px-4 py-2.5 border-b flex justify-between items-center">
+            <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">Day Net P&amp;L</span>
+            <span className={cn("text-sm font-black",
+              (popup.dayRev - popup.dayCost) >= 0 ? "text-emerald-600" : "text-red-500")}>
+              {(popup.dayRev - popup.dayCost) >= 0 ? "+" : ""}{fmtCompact(popup.dayRev - popup.dayCost)}
+            </span>
+          </div>
+
+          {/* ── Change Day Type ─────────────────────────────────────────── */}
+          {popup.dateStr && (
+            <>
+              <div className="px-4 pt-2.5 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                Change Day Type
               </div>
-            )}
-          </div>
+              {DAY_TYPE_OPTIONS.map(opt => {
+                const isSelected = popup.currentType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => { setDayType(popup.empId, popup.dateStr, opt.value); setPopup(null); }}
+                    className={cn(
+                      "w-full text-left px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2",
+                      opt.textCls,
+                      isSelected ? opt.bgCls + " ring-1 ring-inset ring-current" : "hover:bg-gray-50"
+                    )}
+                  >
+                    <span className={cn("size-2 rounded-full flex-shrink-0", isSelected ? "bg-current" : "bg-gray-200")} />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </>
+          )}
 
-          {/* Options label */}
-          <div className="px-4 pt-2 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-            Change Day Type
-          </div>
-
-          {/* Options */}
-          {DAY_TYPE_OPTIONS.map(opt => {
-            const isSelected = popup.currentType === opt.value;
-            return (
-              <button
-                key={opt.value}
-                onClick={() => { setDayType(popup.empId, popup.dateStr, opt.value); setPopup(null); }}
-                className={cn(
-                  "w-full text-left px-4 py-2.5 text-sm font-semibold transition-colors flex items-center gap-2",
-                  opt.textCls,
-                  isSelected ? opt.bgCls + " ring-1 ring-inset ring-current" : "hover:bg-gray-50"
-                )}
-              >
-                <span className={cn("size-2 rounded-full flex-shrink-0", isSelected ? "bg-current" : "bg-gray-200")} />
-                {opt.label}
-              </button>
-            );
-          })}
-
-          {/* Close */}
+          {/* ── Close ───────────────────────────────────────────────────── */}
           <div className="border-t px-4 py-2">
             <button onClick={() => setPopup(null)}
               className="w-full text-xs text-gray-400 hover:text-gray-700 transition-colors text-center py-0.5">

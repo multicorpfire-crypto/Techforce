@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
@@ -109,6 +109,14 @@ function detectEntity(filename: string): string | null {
   return ENTITY_ALIASES[base] ?? null;
 }
 
+// ─── Editable import grid types ───────────────────────────────────────────────
+
+type EditableSheet = {
+  headers: string[];
+  rows: Record<string, string>[];
+};
+type EditedImport = Record<string, EditableSheet>;
+
 // ─── Import bundle type ───────────────────────────────────────────────────────
 
 type DataBundle = {
@@ -184,6 +192,32 @@ export function DataManagementPage() {
   const [importPreview, setImportPreview]   = useState<ImportPreview | null>(null);
   const [clearFirst, setClearFirst]         = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // ── Editable import grid state ────────────────────────────────────────────
+  const [editedImport,  setEditedImport]    = useState<EditedImport>({});
+  const [editingSheet,  setEditingSheet]    = useState<string>("");
+  const [editingCell,   setEditingCell]     = useState<{ row: number; col: string } | null>(null);
+  const [editingHeader, setEditingHeader]   = useState<string | null>(null);
+
+  // Sync editable grid when preview changes
+  useEffect(() => {
+    if (!importPreview) { setEditedImport({}); setEditingSheet(""); return; }
+    const SKIP = new Set(["fingerprint", "fileLabel", "duplicate"]);
+    const sheets: EditedImport = {};
+    for (const [key, val] of Object.entries(importPreview)) {
+      if (SKIP.has(key) || !Array.isArray(val) || !val.length) continue;
+      const hdrs = Object.keys(val[0] as Record<string, unknown>)
+        .filter(k => !["_id", "_creationTime"].includes(k));
+      sheets[key] = {
+        headers: hdrs,
+        rows: val.map(r =>
+          Object.fromEntries(hdrs.map(h => [h, String((r as Record<string,unknown>)[h] ?? "")]))
+        ),
+      };
+    }
+    setEditedImport(sheets);
+    setEditingSheet(Object.keys(sheets)[0] ?? "");
+  }, [importPreview]);
 
   const seedDemo   = useMutation(api.admin.seedDemo);
   const clearAll   = useMutation(api.admin.clearAll);
@@ -334,22 +368,74 @@ export function DataManagementPage() {
     }
   }
 
-  // ── Import: confirm ─────────────────────────────────────────────────────────
+  // ── Import: confirm (uses editedImport so in-grid changes are preserved) ──
   async function handleImport() {
     if (!importPreview) return;
     setLoading("import");
     try {
-      const { fingerprint, fileLabel, duplicate: _dup, ...data } = importPreview;
+      const data: DataBundle = {};
+      for (const [key, sheet] of Object.entries(editedImport)) {
+        (data as Record<string, unknown[]>)[key] = sheet.rows.map(row => {
+          const obj: Record<string, unknown> = {};
+          for (const h of sheet.headers) {
+            const v = row[h] ?? "";
+            const n = Number(v);
+            obj[h] = v !== "" && !isNaN(n) ? n : v;
+          }
+          return obj;
+        });
+      }
       const result = await importAll({ data: data as Parameters<typeof importAll>[0]["data"], clearFirst }) as { imported?: Record<string, number> };
       const imp = result?.imported ?? {};
       const summary = Object.entries(imp).map(([k, n]) => `${n} ${k}`).join(", ");
       toast.success(`Import complete — ${summary || "no records"}`);
-      recordImport(fingerprint, fileLabel);
+      recordImport(importPreview.fingerprint, importPreview.fileLabel);
       setImportPreview(null);
       setClearFirst(false);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import failed");
     } finally { setLoading(null); }
+  }
+
+  // ── Editable grid helpers ────────────────────────────────────────────────
+  function renameHeader(sheetKey: string, idx: number, newName: string) {
+    setEditedImport(prev => {
+      const sheet = { ...prev[sheetKey] };
+      const old = sheet.headers[idx];
+      if (!newName.trim() || newName === old) return prev;
+      sheet.headers = sheet.headers.map((h, i) => i === idx ? newName : h);
+      sheet.rows = sheet.rows.map(r => {
+        const nr = { ...r, [newName]: r[old] };
+        delete nr[old];
+        return nr;
+      });
+      return { ...prev, [sheetKey]: sheet };
+    });
+  }
+
+  function updateCell(sheetKey: string, rowIdx: number, col: string, val: string) {
+    setEditedImport(prev => {
+      const sheet = { ...prev[sheetKey] };
+      sheet.rows = sheet.rows.map((r, i) => i === rowIdx ? { ...r, [col]: val } : r);
+      return { ...prev, [sheetKey]: sheet };
+    });
+  }
+
+  function deleteRow(sheetKey: string, rowIdx: number) {
+    setEditedImport(prev => {
+      const sheet = { ...prev[sheetKey] };
+      sheet.rows = sheet.rows.filter((_, i) => i !== rowIdx);
+      return { ...prev, [sheetKey]: sheet };
+    });
+  }
+
+  function addRow(sheetKey: string) {
+    setEditedImport(prev => {
+      const sheet = { ...prev[sheetKey] };
+      const blank = Object.fromEntries(sheet.headers.map(h => [h, ""]));
+      sheet.rows = [...sheet.rows, blank];
+      return { ...prev, [sheetKey]: sheet };
+    });
   }
 
   // ─── Preview entity counts ────────────────────────────────────────────────
@@ -566,76 +652,200 @@ export function DataManagementPage() {
                 <span className="text-xs opacity-60">JSON · Excel (.xlsx) · CSV · HTML</span>
               </button>
 
-              {/* Preview */}
+              {/* ── Editable Preview ── */}
               {importPreview && (
                 <div className="space-y-4 rounded-xl border bg-muted/30 p-4">
+
                   {/* Duplicate warning */}
                   {importPreview.duplicate && (
-                    <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-3">
+                    <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
                       <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
                       <div className="text-sm">
-                        <p className="font-semibold text-amber-700 dark:text-amber-400">This file has already been imported</p>
-                        <p className="text-amber-600 dark:text-amber-500 text-xs mt-0.5">
-                          Last imported on {new Date(importPreview.duplicate.importedAt).toLocaleString()}.
-                          Importing again will create duplicate records unless you check "Clear existing data" below.
+                        <p className="font-semibold text-amber-700">This file has already been imported</p>
+                        <p className="text-amber-600 text-xs mt-0.5">
+                          Last imported {new Date(importPreview.duplicate.importedAt).toLocaleString()}.
+                          Importing again creates duplicates unless "Clear existing data" is checked.
                         </p>
                       </div>
                     </div>
                   )}
 
-                  <p className="text-sm font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="size-4 text-emerald-600" />
-                    {importPreview.fileLabel} — preview
-                  </p>
+                  {/* Header row */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-sm font-semibold flex items-center gap-1.5">
+                      <CheckCircle2 className="size-4 text-emerald-600" />
+                      {importPreview.fileLabel}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Click any cell or column header to edit before saving.
+                    </p>
+                  </div>
 
-                  {previewCounts.length > 0 ? (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {previewCounts.map(([label, count]) => (
-                        <div key={label} className="rounded-lg bg-background border p-3 text-center">
-                          <p className="text-lg font-bold">{count}</p>
-                          <p className="text-xs text-muted-foreground">{label}</p>
+                  {/* Entity tabs */}
+                  {Object.keys(editedImport).length > 0 ? (
+                    <>
+                      {Object.keys(editedImport).length > 1 && (
+                        <div className="flex gap-1.5 flex-wrap">
+                          {Object.keys(editedImport).map(key => (
+                            <button
+                              key={key}
+                              onClick={() => { setEditingSheet(key); setEditingCell(null); setEditingHeader(null); }}
+                              className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors ${
+                                editingSheet === key
+                                  ? "bg-primary text-primary-foreground border-primary"
+                                  : "bg-background border-muted-foreground/20 hover:bg-muted"
+                              }`}
+                            >
+                              {key} <span className="opacity-60">({editedImport[key].rows.length})</span>
+                            </button>
+                          ))}
                         </div>
-                      ))}
-                    </div>
+                      )}
+
+                      {/* Editable spreadsheet */}
+                      {editingSheet && editedImport[editingSheet] && (
+                        <div className="rounded-xl border overflow-auto max-h-72 bg-background">
+                          <table className="text-xs w-full border-collapse">
+                            <thead className="sticky top-0 bg-muted/80 backdrop-blur-sm z-10">
+                              <tr>
+                                <th className="px-2 py-2 text-muted-foreground/60 font-normal w-8 border-r border-b border-border text-center">#</th>
+                                {editedImport[editingSheet].headers.map((h, hi) => (
+                                  <th key={hi} className="px-1 py-1 border-b border-r border-border font-medium min-w-[90px]">
+                                    {editingHeader === `${editingSheet}:${hi}` ? (
+                                      <input
+                                        autoFocus
+                                        defaultValue={h}
+                                        onBlur={e => { renameHeader(editingSheet, hi, e.target.value); setEditingHeader(null); }}
+                                        onKeyDown={e => {
+                                          if (e.key === "Enter") e.currentTarget.blur();
+                                          if (e.key === "Escape") setEditingHeader(null);
+                                        }}
+                                        className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
+                                      />
+                                    ) : (
+                                      <button
+                                        onClick={() => setEditingHeader(`${editingSheet}:${hi}`)}
+                                        title="Click to rename column"
+                                        className="w-full text-left px-1.5 py-0.5 hover:bg-primary/10 rounded font-semibold text-foreground truncate block"
+                                      >
+                                        {h}
+                                      </button>
+                                    )}
+                                  </th>
+                                ))}
+                                <th className="px-2 py-2 border-b border-border w-8" />
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {editedImport[editingSheet].rows.map((row, ri) => (
+                                <tr key={ri} className="border-b border-border/50 hover:bg-muted/30 group">
+                                  <td className="px-2 py-1 text-muted-foreground/40 text-center border-r border-border/40 select-none">{ri + 1}</td>
+                                  {editedImport[editingSheet].headers.map((h, hi) => {
+                                    const isEditing = editingCell?.row === ri && editingCell?.col === h;
+                                    return (
+                                      <td key={hi} className="px-0.5 py-0.5 border-r border-border/40">
+                                        {isEditing ? (
+                                          <input
+                                            autoFocus
+                                            defaultValue={row[h] ?? ""}
+                                            onBlur={e => { updateCell(editingSheet, ri, h, e.target.value); setEditingCell(null); }}
+                                            onKeyDown={e => {
+                                              if (e.key === "Enter") e.currentTarget.blur();
+                                              if (e.key === "Escape") { setEditingCell(null); }
+                                              if (e.key === "Tab") {
+                                                e.preventDefault();
+                                                e.currentTarget.blur();
+                                                const next = editedImport[editingSheet].headers[hi + 1];
+                                                if (next) setEditingCell({ row: ri, col: next });
+                                                else if (ri + 1 < editedImport[editingSheet].rows.length)
+                                                  setEditingCell({ row: ri + 1, col: editedImport[editingSheet].headers[0] });
+                                              }
+                                            }}
+                                            className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none"
+                                          />
+                                        ) : (
+                                          <button
+                                            onClick={() => setEditingCell({ row: ri, col: h })}
+                                            title={row[h] || undefined}
+                                            className="w-full text-left px-1.5 py-0.5 hover:bg-primary/10 rounded truncate block max-w-[140px]"
+                                          >
+                                            {row[h] !== "" ? row[h] : <span className="text-muted-foreground/30">—</span>}
+                                          </button>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                  <td className="px-1 py-1 text-center">
+                                    <button
+                                      onClick={() => deleteRow(editingSheet, ri)}
+                                      title="Delete row"
+                                      className="opacity-0 group-hover:opacity-100 text-muted-foreground/40 hover:text-red-500 transition-all text-sm leading-none"
+                                    >×</button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Add row + row count */}
+                      {editingSheet && editedImport[editingSheet] && (
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            onClick={() => addRow(editingSheet)}
+                            className="text-xs text-muted-foreground hover:text-foreground border border-dashed border-muted-foreground/30 hover:border-muted-foreground/60 rounded-lg px-3 py-1.5 transition-colors"
+                          >
+                            + Add row
+                          </button>
+                          <span className="text-xs text-muted-foreground">
+                            {editedImport[editingSheet].rows.length} row{editedImport[editingSheet].rows.length !== 1 ? "s" : ""}
+                            {" · "}{editedImport[editingSheet].headers.length} column{editedImport[editingSheet].headers.length !== 1 ? "s" : ""}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <p className="text-sm text-muted-foreground">No recognised entity data found in this file.</p>
                   )}
 
-                  <label className="flex items-center gap-2.5 text-sm cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={clearFirst}
-                      onChange={e => setClearFirst(e.target.checked)}
-                      className="accent-red-600 size-4"
-                    />
-                    <span>
-                      <span className="font-medium text-red-600">Clear existing data</span> before importing
-                    </span>
-                  </label>
-                  {clearFirst && (
-                    <p className="text-xs text-red-500 flex items-center gap-1">
-                      <AlertTriangle className="size-3" />
-                      All current records will be deleted before the import runs. This cannot be undone.
-                    </p>
-                  )}
-
-                  <div className="flex gap-2 pt-1">
-                    <button
-                      onClick={handleImport}
-                      disabled={loading === "import" || previewCounts.length === 0}
-                      className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
-                    >
-                      {loading === "import"
-                        ? <div className="size-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                        : <Upload className="size-4" />}
-                      {loading === "import" ? "Importing…" : "Confirm Import"}
-                    </button>
-                    <button
-                      onClick={() => { setImportPreview(null); setClearFirst(false); }}
-                      className="px-4 py-2.5 rounded-lg text-sm font-medium border hover:bg-muted transition-colors"
-                    >
-                      Cancel
-                    </button>
+                  {/* Options + actions */}
+                  <div className="border-t border-border pt-3 space-y-3">
+                    <label className="flex items-center gap-2.5 text-sm cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={clearFirst}
+                        onChange={e => setClearFirst(e.target.checked)}
+                        className="accent-red-600 size-4"
+                      />
+                      <span>
+                        <span className="font-medium text-red-600">Clear existing data</span> before importing
+                      </span>
+                    </label>
+                    {clearFirst && (
+                      <p className="text-xs text-red-500 flex items-center gap-1">
+                        <AlertTriangle className="size-3" />
+                        All current records will be deleted before the import runs. This cannot be undone.
+                      </p>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleImport}
+                        disabled={loading === "import" || Object.keys(editedImport).length === 0}
+                        className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                      >
+                        {loading === "import"
+                          ? <div className="size-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                          : <Upload className="size-4" />}
+                        {loading === "import" ? "Importing…" : "Confirm Import"}
+                      </button>
+                      <button
+                        onClick={() => { setImportPreview(null); setClearFirst(false); }}
+                        className="px-4 py-2.5 rounded-lg text-sm font-medium border hover:bg-muted transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
