@@ -67,6 +67,7 @@ const managerGroups: NavGroup[] = [
     items: [
       { href: "/analytics",           label: "Analytics",          icon: PieChart },
       { href: "/advanced-analytics",  label: "Advanced Analytics", icon: LineChart },
+      { href: "/team-clock",          label: "Team Clock",         icon: Clock },
       { href: "/clock-history",       label: "Clock History",      icon: Clock },
       { href: "/catalogs",            label: "Catalogs",           icon: Box },
       { href: "/gps-tracking",        label: "GPS Tracking",       icon: Navigation },
@@ -98,6 +99,7 @@ const supervisorGroups: NavGroup[] = [
       { href: "/jobs",          label: "Jobs",              icon: Briefcase },
       { href: "/tasks",         label: "Team Tasks",        icon: ListTodo },
       { href: "/licenses",      label: "Licenses",          icon: FileBadge },
+      { href: "/team-clock",    label: "Team Clock",        icon: Clock },
       { href: "/clock-history", label: "Clock History",     icon: Clock },
       { href: "/gps-tracking",  label: "GPS Tracking",      icon: Navigation },
     ],

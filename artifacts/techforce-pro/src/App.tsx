@@ -54,6 +54,7 @@ import {
   AdvancedAnalyticsPage,
   NotificationsPage,
   TechJobsPage,
+  TeamClockPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
 
@@ -146,6 +147,7 @@ function App() {
               {/* Licenses & Clock History */}
               <Route path="/licenses"       element={<LicensesPage />} />
               <Route path="/clock-history"  element={<ClockHistoryPage />} />
+              <Route path="/team-clock"     element={<NotTech><TeamClockPage /></NotTech>} />
 
               {/* Shared task board — manager, supervisor, tech (not customer) */}
               <Route path="/tasks" element={<NotTech><TasksPage /></NotTech>} />

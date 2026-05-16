@@ -78,6 +78,7 @@ const managerMainNav = [
 const managerManageNav = [
   { href: "/employees",         label: "Employees",           icon: Users },
   { href: "/customers",         label: "Customers",           icon: Building2 },
+  { href: "/team-clock",        label: "Team Clock",          icon: Clock },
   { href: "/customer-requests", label: "Customer Requests",   icon: ClipboardCheck },
   { href: "/licenses",          label: "Licenses",            icon: FileBadge },
   { href: "/time-off",          label: "Time-Off Approvals",  icon: CalendarOff },
@@ -116,6 +117,7 @@ const supervisorNav = [
   { href: "/supervisor",    label: "Supervisor Portal", icon: Shield },
   { href: "/jobs",          label: "Jobs",              icon: Briefcase },
   { href: "/tasks",         label: "Team Tasks",        icon: ListTodo },
+  { href: "/team-clock",    label: "Team Clock",        icon: Clock },
   { href: "/licenses",      label: "Licenses",          icon: FileBadge },
   { href: "/clock-history", label: "Clock History",     icon: Clock },
   { href: "/gps-tracking",  label: "GPS Tracking",      icon: Navigation },

@@ -193,6 +193,18 @@ export default defineSchema({
     fulfilledJobId: v.optional(v.id("jobs")),
   }).index("by_customer", ["customerId"]),
 
+  timeEntries: defineTable({
+    employeeId: v.id("employees"),
+    empName: v.string(),
+    type: v.union(v.literal("in"), v.literal("out")),
+    timestamp: v.string(),
+    date: v.string(),
+    location: v.optional(v.string()),
+  })
+    .index("by_employee", ["employeeId"])
+    .index("by_date", ["date"])
+    .index("by_employee_date", ["employeeId", "date"]),
+
   conversations: defineTable({
     title: v.optional(v.string()),
   }),

@@ -20,6 +20,7 @@ import type * as openJobs from "../openJobs.js";
 import type * as recurringSchedules from "../recurringSchedules.js";
 import type * as serviceRequests from "../serviceRequests.js";
 import type * as tasks from "../tasks.js";
+import type * as timeEntries from "../timeEntries.js";
 import type * as timeoff from "../timeoff.js";
 import type * as vans from "../vans.js";
 
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   recurringSchedules: typeof recurringSchedules;
   serviceRequests: typeof serviceRequests;
   tasks: typeof tasks;
+  timeEntries: typeof timeEntries;
   timeoff: typeof timeoff;
   vans: typeof vans;
 }>;

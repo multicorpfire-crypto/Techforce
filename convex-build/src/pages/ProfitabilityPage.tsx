@@ -165,8 +165,9 @@ export function ProfitabilityPage() {
   const leaks     = (useQuery(api.dashboard.profitLeaks)      ?? []) as any[];
   const byService = (useQuery(api.dashboard.revenueByService) ?? []) as any[];
   const summary   = useQuery(api.dashboard.summary);
-  const employees = (useQuery(api.employees.list)             ?? []) as any[];
-  const rawJobs   = (useQuery(api.jobs.list, {})              ?? []) as any[];
+  const employees       = (useQuery(api.employees.list)             ?? []) as any[];
+  const rawJobs         = (useQuery(api.jobs.list, {})              ?? []) as any[];
+  const allTimeEntries  = (useQuery(api.timeEntries.listAll)         ?? []) as any[];
   // Normalise every stored date to YYYY-MM-DD so grid filters work regardless
   // of whatever format was stored in Convex (MM/DD/YYYY, ISO, etc.)
   const allJobs   = rawJobs.map((j: any) => ({
@@ -214,10 +215,36 @@ export function ProfitabilityPage() {
     return () => document.removeEventListener("mousedown", h);
   }, [popup]);
 
+  // ── Clock-hours helper ────────────────────────────────────────────────────
+  /** Returns actual hours worked from Convex clock entries for a given date, or null if none. */
+  function getActualHours(empId: string, dateStr: string): number | null {
+    if (!dateStr) return null;
+    const dayEntries = allTimeEntries.filter((e: any) =>
+      String(e.employeeId) === String(empId) && e.date === dateStr,
+    );
+    if (dayEntries.length === 0) return null;
+    const sorted = [...dayEntries].sort((a: any, b: any) => a.timestamp.localeCompare(b.timestamp));
+    let total = 0;
+    let lastIn: string | null = null;
+    for (const e of sorted) {
+      if (e.type === "in") { lastIn = e.timestamp; }
+      else if (e.type === "out" && lastIn) {
+        total += (new Date(e.timestamp).getTime() - new Date(lastIn).getTime()) / 3600000;
+        lastIn = null;
+      }
+    }
+    if (lastIn) total += (Date.now() - new Date(lastIn).getTime()) / 3600000;
+    return total > 0 ? total : null;
+  }
+
   // ── Cost helpers ──────────────────────────────────────────────────────────
-  function empDailyCostRaw(emp: any): number {
-    // Prefer hourlyRate × hoursPerDay; fall back to salary ÷ 260
-    const hrs = emp.hoursPerDay ?? 8;
+  function empDailyCostRaw(emp: any, dateStr?: string): number {
+    // Use actual clocked hours for the day when available; fall back to hoursPerDay
+    const defaultHrs = emp.hoursPerDay ?? 8;
+    const hrs = dateStr
+      ? (getActualHours(String(emp._id), dateStr) ?? defaultHrs)
+      : defaultHrs;
+    // Prefer hourlyRate × hrs; fall back to salary ÷ 260
     const laborPerDay  = emp.hourlyRate != null && emp.hourlyRate > 0
       ? emp.hourlyRate * hrs
       : (emp.salary ?? 0) / 260;
@@ -225,10 +252,10 @@ export function ProfitabilityPage() {
     return laborPerDay + burdenPerDay + params.fuelPerDay + params.toolsPerDay;
   }
 
-  function empDailyCost(emp: any, dayType: DayType): number {
+  function empDailyCost(emp: any, dayType: DayType, dateStr?: string): number {
     if (dayType === "offDay" || dayType === "callOut") return 0;
     if (dayType === "shopDay") return SHOP_DAY_COST;
-    return empDailyCostRaw(emp); // billable or training
+    return empDailyCostRaw(emp, dateStr); // billable or training
   }
 
   // ── Day type helpers ──────────────────────────────────────────────────────
@@ -426,7 +453,7 @@ export function ProfitabilityPage() {
       const dayType = ds ? getDayType(emp._id, ds) : "billable";
       const calcRev = jobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
       rev  += revOverrides[cellKey] !== undefined ? revOverrides[cellKey] : calcRev;
-      cost += empDailyCost(emp, dayType) * (period === "daily" || period === "weekly" ? 1 : period === "monthly" ? 5 : workDays / 12);
+      cost += empDailyCost(emp, dayType, ds) * (period === "daily" || period === "weekly" ? 1 : period === "monthly" ? 5 : workDays / 12);
     }
     return { rev, cost, pnl: rev - cost };
   });
@@ -783,7 +810,7 @@ export function ProfitabilityPage() {
                       const hasOverride = revOverrides[cellKey] !== undefined;
                       const dayRev    = hasOverride ? revOverrides[cellKey] : calcRev;
                       const isEditing = editingCell === cellKey;
-                      const dayCost   = empDailyCost(emp, dayType);
+                      const dayCost   = empDailyCost(emp, dayType, dateStr);
                       const dayPnL    = dayRev - dayCost;
                       const hasActual = jobs.some((j: any) => j.status === "completed" || j.status === "in_progress");
                       const isOff     = dayType === "offDay";

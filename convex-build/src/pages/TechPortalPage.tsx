@@ -35,7 +35,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -283,6 +283,9 @@ export function TechPortalPage() {
   // Status state backed by localStorage (keys are job._id strings)
   const [statuses, setStatuses] = useState<Record<string, TechStatus>>(loadStatuses);
 
+  const convexClockIn  = useMutation(api.timeEntries.clockIn);
+  const convexClockOut = useMutation(api.timeEntries.clockOut);
+
   const [clockLocation] = useState("39.2156° N, 76.8585° W — Shop, Columbia MD");
   const [clockedIn, setClockedIn] = useState(() => {
     seedClockHistoryIfNeeded();
@@ -360,12 +363,23 @@ export function TechPortalPage() {
               const newState = !clockedIn;
               setClockedIn(newState);
               const empId = user?.id ?? String(currentTech?.id ?? "1");
+              const ts = new Date().toISOString();
+              // Write to localStorage (offline support)
               const entry = addClockEntry({
                 empId,
                 empName: techName,
                 type: newState ? "in" : "out",
                 location: clockLocation,
+                timestamp: ts,
               });
+              // Write to Convex (source of truth) if we have the Convex employee ID
+              if (currentTech?._id) {
+                if (newState) {
+                  convexClockIn({ employeeId: currentTech._id, empName: techName, location: clockLocation, timestamp: ts }).catch(() => {});
+                } else {
+                  convexClockOut({ employeeId: currentTech._id, empName: techName, location: clockLocation, timestamp: ts }).catch(() => {});
+                }
+              }
               if (newState) {
                 setClockTime(new Date(entry.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
               }
