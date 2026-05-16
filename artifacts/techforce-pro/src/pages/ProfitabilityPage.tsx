@@ -364,8 +364,8 @@ export function ProfitabilityPage() {
     const burdenPerDay = laborPerDay * (params.burdenPct / 100);
     return s + (laborPerDay + burdenPerDay) * workDays;
   }, 0);
-  const periodFuelTotal  = params.fuelPerDay  * workDays * Math.max(activeEmps.length, 1);
-  const periodToolsTotal = params.toolsPerDay * workDays * Math.max(activeEmps.length, 1);
+  const periodFuelTotal  = params.fuelPerDay  * workDays * activeEmps.length;
+  const periodToolsTotal = params.toolsPerDay * workDays * activeEmps.length;
   const periodNetPL = periodRevenue - periodEmpCost - periodFuelTotal - periodToolsTotal;
 
   // ── Period-specific employee P&L for banners ──────────────────────────────
@@ -379,7 +379,7 @@ export function ProfitabilityPage() {
   // ── Annual YTD (for lower sections) ──────────────────────────────────────
   const totalRevenue = byService.reduce((s: number, r: any) => s + r.revenue, 0);
   const annualBurden = roi.reduce((s: number, r: any) => s + r.burdenCost, 0);
-  const annualOverhead = params.overheadMonthly * 12;
+  const annualOverhead = activeEmps.length > 0 ? params.overheadMonthly * 12 : 0;
   const grossProfit = totalRevenue - annualBurden - annualOverhead;
   const margin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
   const chartData = byService.map((s: any) => ({

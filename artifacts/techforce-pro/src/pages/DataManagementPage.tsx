@@ -188,7 +188,7 @@ const CSV_ENTITIES = [
 
 export function DataManagementPage() {
   const [loading, setLoading]               = useState<string | null>(null);
-  const [confirmClear, setConfirmClear]     = useState(false);
+  const [confirmClear, setConfirmClear]     = useState<0 | 1 | 2>(0);
   const [importPreview, setImportPreview]   = useState<ImportPreview | null>(null);
   const [clearFirst, setClearFirst]         = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -242,8 +242,16 @@ export function DataManagementPage() {
     setLoading("clear");
     try {
       await clearAll({});
+      // Also wipe P&L localStorage so the P&L page shows zeroes immediately
+      try {
+        localStorage.removeItem("pl-day-overrides");
+        localStorage.removeItem("pl-rev-overrides");
+        localStorage.removeItem("pl-week-start");
+        localStorage.removeItem("pl-period");
+        localStorage.removeItem(IMPORT_LOG_KEY);
+      } catch {}
       toast.success("All data cleared successfully");
-      setConfirmClear(false);
+      setConfirmClear(0);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to clear data");
     } finally { setLoading(null); }
@@ -519,17 +527,47 @@ export function DataManagementPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {!confirmClear ? (
+              {confirmClear === 0 && (
                 <button
-                  onClick={() => setConfirmClear(true)}
+                  onClick={() => setConfirmClear(1)}
                   className="flex items-center gap-2 bg-red-600 text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
                 >
                   <Trash2 className="size-4" /> Clear All Data
                 </button>
-              ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-sm text-red-600 font-medium flex items-center gap-1.5">
-                    <AlertTriangle className="size-4" /> Are you sure? This is permanent and irreversible.
+              )}
+
+              {confirmClear === 1 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                    <AlertTriangle className="size-4 shrink-0" /> Step 1 of 2 — Are you sure?
+                  </p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                    This will permanently delete <strong>all employees, customers, jobs, invoices, vans, and every other record</strong>. Your P&L settings will also be reset. This cannot be undone.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setConfirmClear(2)}
+                      className="flex items-center gap-2 bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-amber-700 transition-colors"
+                    >
+                      <AlertTriangle className="size-3.5" /> Yes, I understand — continue
+                    </button>
+                    <button
+                      onClick={() => setConfirmClear(0)}
+                      className="px-4 py-2 rounded-lg text-sm font-medium border hover:bg-muted transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {confirmClear === 2 && (
+                <div className="rounded-lg border border-red-400 bg-red-50 dark:bg-red-950/30 dark:border-red-800 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-red-700 dark:text-red-400 flex items-center gap-2">
+                    <AlertTriangle className="size-4 shrink-0" /> Step 2 of 2 — Final confirmation
+                  </p>
+                  <p className="text-xs text-red-600 dark:text-red-400">
+                    <strong>Last chance.</strong> Every record in the database will be permanently erased. There is no backup or undo.
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -537,10 +575,13 @@ export function DataManagementPage() {
                       disabled={loading === "clear"}
                       className="flex items-center gap-2 bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-800 disabled:opacity-50 transition-colors"
                     >
-                      {loading === "clear" ? "Clearing…" : "Yes, delete everything"}
+                      {loading === "clear"
+                        ? <div className="size-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        : <Trash2 className="size-3.5" />}
+                      {loading === "clear" ? "Clearing…" : "Permanently delete everything"}
                     </button>
                     <button
-                      onClick={() => setConfirmClear(false)}
+                      onClick={() => setConfirmClear(0)}
                       className="px-4 py-2 rounded-lg text-sm font-medium border hover:bg-muted transition-colors"
                     >
                       Cancel
