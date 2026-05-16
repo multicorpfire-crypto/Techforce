@@ -12,7 +12,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   Legend,
@@ -33,10 +33,8 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import {
-  getInvoices, getEmployees, getJobs, getReturnJobs, getRescheduleJobs,
-  type ApiInvoice, type ApiEmployee, type ApiJob,
-} from "@/lib/api";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -75,25 +73,12 @@ function initials(name: string) {
 
 export function ReportsPage() {
   const [activePeriod, setActivePeriod] = useState<"YTD" | "Q1" | "Q2" | "Q3" | "Q4">("YTD");
-  const [invoices,    setInvoices]    = useState<ApiInvoice[]>([]);
-  const [employees,   setEmployees]   = useState<ApiEmployee[]>([]);
-  const [jobs,        setJobs]        = useState<ApiJob[]>([]);
-  const [returnJobs,  setReturnJobs]  = useState<ApiJob[]>([]);
-  const [reschedJobs, setReschedJobs] = useState<ApiJob[]>([]);
-  const [loading,     setLoading]     = useState(true);
-
-  useEffect(() => {
-    Promise.all([getInvoices(), getEmployees(), getJobs(), getReturnJobs(), getRescheduleJobs()])
-      .then(([invs, emps, jbs, rets, rescs]) => {
-        setInvoices(invs);
-        setEmployees(emps);
-        setJobs(jbs);
-        setReturnJobs(rets);
-        setReschedJobs(rescs);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+  const invoices    = (useQuery(api.invoices.list)   ?? []) as any[];
+  const employees   = (useQuery(api.employees.list) ?? []) as any[];
+  const rawJobs     = (useQuery(api.jobs.list)       ?? []) as any[];
+  const jobs        = rawJobs;
+  const returnJobs  = rawJobs.filter((j: any) => j.status === "non_compliant");
+  const reschedJobs = rawJobs.filter((j: any) => j.status === "reschedule_needed");
 
   // ── Monthly P&L from real invoices ──────────────────────────────────────
   const allMonthlyData = useMemo(() => {
@@ -271,13 +256,7 @@ export function ReportsPage() {
   }
 
   // ── Loading state ───────────────────────────────────────────────────────
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">
-        Loading reports…
-      </div>
-    );
-  }
+  // data false handled by Convex
 
   return (
     <div className="space-y-6">

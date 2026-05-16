@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { getJobs, type ApiJob } from "@/lib/api";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import {
   loadNCNotices,
   acknowledgeNCNotice,
@@ -31,20 +32,9 @@ export function CustomerNonCompliancePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [notices, setNotices] = useState<NCNotice[]>([]);
-  const [ncJobs, setNcJobs] = useState<ApiJob[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const customerId = Number(user?.id ?? 0);
-    const all = loadNCNotices();
-    const mine = all.filter(n => n.customerId === customerId);
-    setNotices(mine.sort((a, b) => b.sentAt.localeCompare(a.sentAt)));
-
-    getJobs({ customerId: String(customerId) })
-      .then(jobs => setNcJobs(jobs.filter(j => j.status === "non_compliant")))
-      .catch(() => setNcJobs([]))
-      .finally(() => setLoading(false));
-  }, [user?.id]);
+  const allJobs = (useQuery(api.jobs.list) ?? []) as any[];
+  const ncJobs = allJobs.filter((j: any) => j.status === "non_compliant");
+  
 
   function handleAcknowledge(id: string) {
     acknowledgeNCNotice(id);
@@ -102,7 +92,7 @@ export function CustomerNonCompliancePage() {
       </div>
 
       {/* Non-compliant jobs from API */}
-      {!loading && ncJobs.length > 0 && (
+      {ncJobs.length > 0 && (
         <Card className="border-destructive/30">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2 text-destructive">

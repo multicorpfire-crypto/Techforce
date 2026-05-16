@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   BarChart3, DollarSign, TrendingUp, TrendingDown, Activity,
   Download, Users, AlertCircle, CheckCircle2, Clock, FileText,
@@ -12,7 +12,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getInvoices, getEmployees, getJobs, type ApiInvoice, type ApiEmployee, type ApiJob } from "@/lib/api";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -54,21 +56,9 @@ const BURDEN_RATE = 0.30;
 
 export function AnalyticsPage() {
   const [period, setPeriod] = useState<"ytd" | "q1" | "q2" | "q3" | "q4">("ytd");
-  const [invoices,     setInvoices]     = useState<ApiInvoice[]>([]);
-  const [apiEmployees, setApiEmployees] = useState<ApiEmployee[]>([]);
-  const [jobs,         setJobs]         = useState<ApiJob[]>([]);
-  const [loading,      setLoading]      = useState(true);
-
-  useEffect(() => {
-    Promise.all([getInvoices(), getEmployees(), getJobs()])
-      .then(([invs, emps, jbs]) => {
-        setInvoices(invs);
-        setApiEmployees(emps);
-        setJobs(jbs);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+  const invoices     = (useQuery(api.invoices.list)   ?? []) as any[];
+  const apiEmployees = (useQuery(api.employees.list) ?? []) as any[];
+  const jobs         = (useQuery(api.jobs.list)       ?? []) as any[];
 
   // ── Monthly data computed from real invoices ──
   const allMonthlyData = useMemo(() => {
@@ -214,7 +204,7 @@ export function AnalyticsPage() {
     a.click();
   }
 
-  if (loading) {
+  if (!invoices.length && !apiEmployees.length && !jobs.length) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground gap-2 text-sm">
         <Activity className="size-5 animate-pulse" /> Loading analytics…

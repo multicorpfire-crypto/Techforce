@@ -1,3 +1,4 @@
+import { serviceTypeLabel } from "@/lib/utils";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { downloadDocument } from "@/lib/docDownload";
 import { toast } from "sonner";
@@ -65,16 +66,9 @@ import {
   type Attachment,
   type Message,
 } from "@/lib/messaging";
-import {
-  getEmployees,
-  getJobs,
-  getInvoices,
-  createJob,
-  serviceTypeLabel,
-  type ApiEmployee,
-  type ApiJob,
-  type ApiInvoice,
-} from "@/lib/api";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+
 import { downloadInvoicePdf } from "@/lib/docDownload";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -466,32 +460,22 @@ export function CustomerPortalPage() {
   const userId   = user?.id ?? "cust-1";
   const userName = user?.name ?? "Customer";
 
-  // ── Real API data ──
-  const [staffList, setStaffList] = useState<ApiEmployee[]>([]);
-  const [apiJobs, setApiJobs] = useState<ApiJob[]>([]);
-  const [apiInvoices, setApiInvoices] = useState<ApiInvoice[]>([]);
-  const [loadingApi, setLoadingApi] = useState(true);
+  // ── Real data from Convex ──
+  const allEmployees = (useQuery(api.employees.list) ?? []) as any[];
+  const apiJobs      = (useQuery(api.jobs.list)       ?? []) as any[];
+  const apiInvoices  = (useQuery(api.invoices.list)   ?? []) as any[];
+  const staffList    = allEmployees.filter((e: any) => e.role === "admin" || e.role === "suppression_lead");
 
   // Parse numeric customer ID from auth userId (e.g. "cust-1" → 1, "1" → 1)
   const customerId = parseInt(userId.replace(/\D/g, "")) || 1;
 
-  useEffect(() => {
-    Promise.all([
-      getEmployees().then(emps =>
-        setStaffList(emps.filter(e => e.role === "admin" || e.role === "suppression_lead"))
-      ),
-      getJobs().then(setApiJobs),
-      getInvoices().then(setApiInvoices),
-    ]).finally(() => setLoadingApi(false));
-  }, []);
-
   // Derived: jobs + invoices for this customer
   const myJobs = apiJobs.filter(j => j.customerId === customerId);
   const myInvoices = apiInvoices.filter(inv => inv.customerId === customerId);
-  const upcomingApiJobs = myJobs
+  const upcominganys = myJobs
     .filter(j => j.status !== "completed")
     .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
-  const completedApiJobs = myJobs.filter(j => j.status === "completed");
+  const completedanys = myJobs.filter(j => j.status === "completed");
   const unpaidInvoices = myInvoices.filter(inv => inv.status !== "paid");
   const totalOutstanding = unpaidInvoices.reduce((s, inv) => s + inv.totalAmount, 0);
 
@@ -508,7 +492,7 @@ export function CustomerPortalPage() {
     id: String(e.id),
     name: e.name,
     role: e.role === "admin" ? "Manager" : "Supervisor",
-    subtitle: e.role.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
+    subtitle: e.role.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()),
   }));
 
   // ── Overview state ──
@@ -693,16 +677,16 @@ export function CustomerPortalPage() {
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Open Balance</div>
           <div className="text-xl font-extrabold text-amber-600">
-            {loadingApi ? "—" : `$${totalOutstanding.toLocaleString()}`}
+            {false ? "—" : `$${totalOutstanding.toLocaleString()}`}
           </div>
           <div className="text-[10px] text-muted-foreground">{unpaidInvoices.length} unpaid invoice{unpaidInvoices.length !== 1 ? "s" : ""}</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Scheduled Jobs</div>
           <div className="text-xl font-extrabold text-primary">
-            {loadingApi ? "—" : upcomingApiJobs.length}
+            {false ? "—" : upcominganys.length}
           </div>
-          <div className="text-[10px] text-muted-foreground">{completedApiJobs.length} completed YTD</div>
+          <div className="text-[10px] text-muted-foreground">{completedanys.length} completed YTD</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Contract Status</div>
@@ -763,7 +747,7 @@ export function CustomerPortalPage() {
                     <Calendar className="size-4 text-primary" /> Upcoming Services
                   </CardTitle>
                   <CardDescription>
-                    {loadingApi ? "Loading…" : `${upcomingApiJobs.length} scheduled job${upcomingApiJobs.length !== 1 ? "s" : ""}`}
+                    {false ? "Loading…" : `${upcominganys.length} scheduled job${upcominganys.length !== 1 ? "s" : ""}`}
                   </CardDescription>
                 </div>
                 <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setRequestOpen(true)}>
@@ -772,9 +756,9 @@ export function CustomerPortalPage() {
               </div>
             </CardHeader>
             <CardContent>
-              {loadingApi ? (
+              {false ? (
                 <p className="text-sm text-muted-foreground text-center py-4">Loading jobs…</p>
-              ) : upcomingApiJobs.length === 0 ? (
+              ) : upcominganys.length === 0 ? (
                 <div className="text-center py-6">
                   <Calendar className="size-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">No upcoming scheduled services.</p>
@@ -784,7 +768,7 @@ export function CustomerPortalPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {upcomingApiJobs.map(job => {
+                  {upcominganys.map(job => {
                     const statusColor = job.status === "completed" ? "bg-emerald-600" : job.status === "in-progress" || job.status === "in_progress" ? "bg-blue-600" : job.status === "return" || job.status === "will_return" ? "bg-amber-600" : "bg-gray-500";
                     const statusLabel = job.status === "completed" ? "Completed" : job.status === "in-progress" || job.status === "in_progress" ? "In Progress" : job.status === "return" || job.status === "will_return" ? "Return Visit" : "Pending";
                     return (
@@ -1070,13 +1054,13 @@ export function CustomerPortalPage() {
                     <Receipt className="size-4 text-primary" /> Your Invoices
                   </CardTitle>
                   <CardDescription>
-                    {loadingApi ? "Loading…" : `${myInvoices.length} invoice${myInvoices.length !== 1 ? "s" : ""} · $${totalOutstanding.toLocaleString()} outstanding`}
+                    {false ? "Loading…" : `${myInvoices.length} invoice${myInvoices.length !== 1 ? "s" : ""} · $${totalOutstanding.toLocaleString()} outstanding`}
                   </CardDescription>
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-              {loadingApi ? (
+              {false ? (
                 <p className="text-sm text-muted-foreground text-center py-4">Loading invoices…</p>
               ) : myInvoices.length === 0 ? (
                 <div className="text-center py-8">
@@ -1339,7 +1323,7 @@ export function CustomerPortalPage() {
                       <div className="flex items-start justify-between gap-3 flex-wrap">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-semibold">{req.serviceType.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}</p>
+                            <p className="text-sm font-semibold">{req.serviceType.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())}</p>
                             <Badge variant="secondary" className={`text-[10px] ${cfg.color}`}>{cfg.label}</Badge>
                             {req.urgency === "urgent" && (
                               <Badge variant="secondary" className="text-[10px] bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">Urgent</Badge>

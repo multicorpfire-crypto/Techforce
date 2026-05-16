@@ -1,3 +1,4 @@
+import { initials, serviceTypeLabel } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -34,7 +35,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import { getJobs, getOpenJobs, getEmployees, initials, serviceTypeLabel, type ApiJob, type ApiEmployee, type ApiOpenJob } from "@/lib/api";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
 import {
@@ -119,11 +122,11 @@ function getStatusStripColor(status: TechStatus) {
   return map[status];
 }
 
-// ─── Synthesize ApiJob from ApiOpenJob ───────────────────────────────────
+// ─── Synthesize any from any ───────────────────────────────────
 
-function openJobToApiJob(oj: ApiOpenJob, empId: number): ApiJob {
+function openJobToany(oj: any, empId: any): any {
   return {
-    id: -(oj.id),            // negative IDs for open jobs to avoid collision
+    id: -(Number(oj.id) || 0),            // negative IDs for open jobs to avoid collision
     customerId: 0,
     employeeId: empId,
     serviceType: oj.certRequired ?? "inspection",
@@ -154,38 +157,31 @@ export function TechPortalPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [employees, setEmployees] = useState<ApiEmployee[]>([]);
-  const [jobs,      setJobs]      = useState<ApiJob[]>([]);
-  const [openJobs,  setOpenJobs]  = useState<ApiOpenJob[]>([]);
-  const [todayOff, setTodayOff]   = useState<{ id: number; employeeName: string; type: string }[]>([]);
+  const employees = (useQuery(api.employees.list)  ?? []) as any[];
+  const jobs      = (useQuery(api.jobs.list)        ?? []) as any[];
+  const openJobs  = (useQuery(api.openJobs.list)    ?? []) as any[];
+  const timeoffs  = (useQuery(api.timeoff.list)     ?? []) as any[];
+  const today     = new Date().toISOString().slice(0, 10);
+  const todayOff  = timeoffs.filter((t: any) => t.status === "approved" && t.startDate <= today && t.endDate >= today);
 
-  useEffect(() => {
-    getEmployees().then(setEmployees).catch(() => {});
-    getJobs().then(setJobs).catch(() => {});
-    getOpenJobs().then(setOpenJobs).catch(() => {});
-    const today = new Date().toISOString().slice(0, 10);
-    fetch(`/api/time-off?status=approved&date=${today}`)
-      .then(r => r.ok ? r.json() : []).then(setTodayOff).catch(() => {});
-  }, []);
-
-  const currentTech = employees.find(e => String(e.id) === user?.id) ?? employees[0];
+  const currentTech = employees.find(e => String(e._id ?? e.id) === user?.id) ?? employees[0];
 
   // Filter regular jobs assigned to this tech
-  const regularJobs: ApiJob[] = (() => {
+  const regularJobs: any[] = (() => {
     if (!currentTech) return [];
-    const filtered = jobs.filter(j => j.employeeId === currentTech.id);
+    const filtered = jobs.filter(j => String(j.employeeId) === String(currentTech._id ?? currentTech.id));
     return filtered;
   })();
 
   // Use API-based open job assignments (assignedEmployeeId is set by the API)
-  const assignedOpenJobs: ApiJob[] = currentTech
+  const assignedOpenJobs: any[] = currentTech
     ? openJobs
-        .filter(oj => oj.assignedEmployeeId === currentTech.id)
-        .map(oj => openJobToApiJob(oj, currentTech.id))
+        .filter(oj => String(oj.assignedEmployeeId) === String(currentTech._id ?? currentTech.id))
+        .map(oj => openJobToany(oj, currentTech.id))
     : [];
 
   // Combine regular jobs + assigned open jobs; fallback to first 4 jobs if none
-  const myJobs: ApiJob[] = (() => {
+  const myJobs: any[] = (() => {
     const combined = [...regularJobs, ...assignedOpenJobs];
     if (combined.length > 0) return combined;
     // Fallback: show first few jobs so the tech portal isn't empty in demo
@@ -210,7 +206,7 @@ export function TechPortalPage() {
     }
     return "—";
   });
-  const [completingJob, setCompletingJob] = useState<ApiJob | null>(null);
+  const [completingJob, setCompletingJob] = useState<any | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
 
   // Completion form state
@@ -225,7 +221,7 @@ export function TechPortalPage() {
     saveStatuses(updated);
   }
 
-  function advanceStatus(job: ApiJob) {
+  function advanceStatus(job: any) {
     const current = statuses[String(job.id)] ?? jobStatusToTechStatus(job.status);
     const idx = STATUS_ORDER.indexOf(current);
     if (idx >= STATUS_ORDER.length - 1) return;

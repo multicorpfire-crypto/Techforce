@@ -1,4 +1,6 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -28,7 +30,6 @@ import {
 } from "@/components/ui/select";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { getJobs, type ApiJob } from "@/lib/api";
 
 type SortKey = "scheduledDate" | "serviceType" | "status" | "revenue";
 type SortDir = "asc" | "desc";
@@ -75,22 +76,14 @@ export function CustomerJobsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [jobs, setJobs] = useState<ApiJob[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const jobs = (useQuery(api.jobs.list) ?? []) as any[];
+    const [search, setSearch] = useState("");
   const [filterStatus, setFilter] = useState<FilterStatus>("all");
   const [sortKey, setSortKey] = useState<SortKey>("scheduledDate");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   // Load real jobs filtered by customerId
-  useEffect(() => {
-    const customerId = user?.id ?? "";
-    getJobs(customerId ? { customerId } : undefined)
-      .then(data => setJobs(data))
-      .catch(() => setJobs([]))
-      .finally(() => setLoading(false));
-  }, [user?.id]);
-
+  
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortKey(key); setSortDir("asc"); }
@@ -219,7 +212,7 @@ export function CustomerJobsPage() {
             <Calendar className="size-4 text-primary" /> All Jobs
           </CardTitle>
           <CardDescription>
-            {loading ? "Loading…" : `${filtered.length} of ${jobs.length} jobs shown`}
+            {false ? "Loading…" : `${filtered.length} of ${jobs.length} jobs shown`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -270,7 +263,7 @@ export function CustomerJobsPage() {
 
           {/* Table */}
           <div className="rounded-lg border overflow-hidden">
-            {loading ? (
+            {false ? (
               <div className="text-center py-12 text-muted-foreground text-sm">Loading jobs…</div>
             ) : filtered.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground text-sm">
