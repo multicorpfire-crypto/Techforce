@@ -48,6 +48,9 @@ Thumbs.db
 .cache/
 .local/
 
+# User-uploaded files / binary assets (not for version control)
+attached_assets/
+
 # Vercel (contains tokens and secrets — never commit)
 .vercel/
 convex-build/.vercel/
