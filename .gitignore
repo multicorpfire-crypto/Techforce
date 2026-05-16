@@ -56,3 +56,4 @@ attached_assets/
 convex-build/.vercel/
 convex-build/.env*
 convex-build/.env.local
+.vercel

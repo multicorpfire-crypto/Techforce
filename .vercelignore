@@ -1,0 +1,9 @@
+node_modules
+.cache
+attached_assets
+artifacts/techforce-pro/dist
+artifacts/mockup-sandbox/dist
+convex-build/node_modules
+convex-build/dist
+.local/skills
+.local/state
