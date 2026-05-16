@@ -1,4 +1,44 @@
-import type { ApiJob, ApiInvoice, ApiEmployee, ApiCustomer } from "./api";
+// Minimal interfaces accepted by each analytics function.
+// These are intentionally narrow — only the fields each function actually reads —
+// so both the old REST-API shape and Convex document shape satisfy them without casts.
+
+export interface AnalyticsJob {
+  /** Stable identifier (numeric for REST, string for Convex). */
+  id?: string | number;
+  status?: string;
+  dueDate?: string | null;
+  serviceType?: string;
+  /** Employee identifier matching AnalyticsEmployee.id. */
+  employeeId?: string | number | null;
+  /** Customer identifier matching AnalyticsCustomer.id. */
+  customerId?: string | number;
+  revenue?: number;
+}
+
+export interface AnalyticsEmployee {
+  /** Stable identifier used to join jobs/invoices. */
+  id: string | number;
+  name: string;
+  utilizationPct?: number;
+}
+
+export interface AnalyticsCustomer {
+  /** Stable identifier used to join jobs/invoices. */
+  id: string | number;
+  name: string;
+}
+
+export interface AnalyticsInvoice {
+  /** Invoice-level job identifier matching AnalyticsJob.id. */
+  jobId?: string | number | null;
+  /** Customer identifier matching AnalyticsCustomer.id. */
+  customerId?: string | number;
+  /** Technician identifier matching AnalyticsEmployee.id. */
+  techId?: string | number | null;
+  totalAmount?: number;
+  /** ISO date string; used for monthly bucketing. */
+  generatedAt?: string | null;
+}
 
 export interface AnalyticsMetric {
   label: string;
@@ -46,7 +86,7 @@ export interface RevenueAnalytics {
   topCustomers: Array<{ name: string; revenue: number }>;
 }
 
-export function calculateJobMetrics(jobs: ApiJob[]): JobMetrics {
+export function calculateJobMetrics(jobs: AnalyticsJob[]): JobMetrics {
   const completed = jobs.filter(j => j.status === "completed").length;
   const total = jobs.length;
   const completionRate = total > 0 ? (completed / total) * 100 : 0;
@@ -69,18 +109,23 @@ export function calculateJobMetrics(jobs: ApiJob[]): JobMetrics {
   };
 }
 
-export function calculateEmployeePerformance(employee: ApiEmployee, jobs: ApiJob[], invoices: ApiInvoice[]): EmployeePerformance {
-  const empJobs = jobs.filter(j => j.employeeId === employee.id);
-  const empInvoices = invoices.filter(i => i.techId === employee.id);
+export function calculateEmployeePerformance(
+  employee: AnalyticsEmployee,
+  jobs: AnalyticsJob[],
+  invoices: AnalyticsInvoice[],
+): EmployeePerformance {
+  const empId = employee.id;
+  const empJobs = jobs.filter(j => j.employeeId != null && String(j.employeeId) === String(empId));
+  const empInvoices = invoices.filter(i => i.techId != null && String(i.techId) === String(empId));
   const completedJobs = empJobs.filter(j => j.status === "completed").length;
 
-  const totalRevenue = empInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+  const totalRevenue = empInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount ?? 0), 0);
   const avgRating = 4.5;
   const utilization = employee.utilizationPct ? Number(employee.utilizationPct) : 0;
   const efficiency = (completedJobs / (empJobs.length || 1)) * 100;
 
   return {
-    employeeId: String(employee.id),
+    employeeId: String(empId),
     name: employee.name,
     jobsCompleted: completedJobs,
     averageRating: avgRating,
@@ -90,12 +135,17 @@ export function calculateEmployeePerformance(employee: ApiEmployee, jobs: ApiJob
   };
 }
 
-export function calculateCustomerMetrics(customer: ApiCustomer, jobs: ApiJob[], invoices: ApiInvoice[]): CustomerMetrics {
-  const custJobs = jobs.filter(j => j.customerId === customer.id);
-  const custInvoices = invoices.filter(i => i.customerId === customer.id);
+export function calculateCustomerMetrics(
+  customer: AnalyticsCustomer,
+  jobs: AnalyticsJob[],
+  invoices: AnalyticsInvoice[],
+): CustomerMetrics {
+  const custId = customer.id;
+  const custJobs = jobs.filter(j => j.customerId != null && String(j.customerId) === String(custId));
+  const custInvoices = invoices.filter(i => i.customerId != null && String(i.customerId) === String(custId));
   const completedJobs = custJobs.filter(j => j.status === "completed").length;
 
-  const totalRevenue = custInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+  const totalRevenue = custInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount ?? 0), 0);
   const avgResponseTime = 24;
   const satisfactionScore = 4.3;
 
@@ -106,7 +156,7 @@ export function calculateCustomerMetrics(customer: ApiCustomer, jobs: ApiJob[], 
     "low";
 
   return {
-    customerId: String(customer.id),
+    customerId: String(custId),
     name: customer.name,
     totalRevenue,
     jobsCompleted: completedJobs,
@@ -116,13 +166,19 @@ export function calculateCustomerMetrics(customer: ApiCustomer, jobs: ApiJob[], 
   };
 }
 
-export function calculateRevenueAnalytics(jobs: ApiJob[], invoices: ApiInvoice[]): RevenueAnalytics {
-  const totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+export function calculateRevenueAnalytics(
+  jobs: AnalyticsJob[],
+  invoices: AnalyticsInvoice[],
+): RevenueAnalytics {
+  const totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount ?? 0), 0);
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthlyInvoices = invoices.filter(inv => new Date(inv.generatedAt ?? now) >= monthStart);
-  const monthlyRevenue = monthlyInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+  const monthlyInvoices = invoices.filter(inv => {
+    if (!inv.generatedAt) return false;
+    return new Date(inv.generatedAt) >= monthStart;
+  });
+  const monthlyRevenue = monthlyInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount ?? 0), 0);
 
   const completedJobs = jobs.filter(j => j.status === "completed").length;
   const averageJobValue = completedJobs > 0 ? totalRevenue / completedJobs : 0;
@@ -131,11 +187,13 @@ export function calculateRevenueAnalytics(jobs: ApiJob[], invoices: ApiInvoice[]
 
   const serviceRevenue = new Map<string, { revenue: number; count: number }>();
   invoices.forEach(inv => {
-    const job = jobs.find(j => j.id === inv.jobId);
+    const job = inv.jobId != null
+      ? jobs.find(j => j.id != null && String(j.id) === String(inv.jobId))
+      : undefined;
     const service = job?.serviceType ?? "Unknown";
     const current = serviceRevenue.get(service) ?? { revenue: 0, count: 0 };
     serviceRevenue.set(service, {
-      revenue: current.revenue + Number(inv.totalAmount || 0),
+      revenue: current.revenue + Number(inv.totalAmount ?? 0),
       count: current.count + 1,
     });
   });
@@ -145,17 +203,18 @@ export function calculateRevenueAnalytics(jobs: ApiJob[], invoices: ApiInvoice[]
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5);
 
-  const custRevenue = new Map<number, number>();
+  const custRevenue = new Map<string, number>();
   invoices.forEach(inv => {
-    const current = custRevenue.get(inv.customerId) ?? 0;
-    custRevenue.set(inv.customerId, current + Number(inv.totalAmount || 0));
+    if (inv.customerId == null) return;
+    const key = String(inv.customerId);
+    custRevenue.set(key, (custRevenue.get(key) ?? 0) + Number(inv.totalAmount ?? 0));
   });
 
   const topCustomers = Array.from(custRevenue.entries())
-    .map(([custId, revenue]) => ({ customerId: custId, revenue }))
+    .map(([custId, revenue]) => ({ custId, revenue }))
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5)
-    .map(item => ({ name: `Customer ${item.customerId}`, revenue: item.revenue }));
+    .map(item => ({ name: `Customer ${item.custId}`, revenue: item.revenue }));
 
   return {
     totalRevenue,
@@ -170,7 +229,7 @@ export function calculateRevenueAnalytics(jobs: ApiJob[], invoices: ApiInvoice[]
 export function generatePerformanceInsights(
   metrics: JobMetrics,
   employees: EmployeePerformance[],
-  customers: CustomerMetrics[]
+  customers: CustomerMetrics[],
 ): string[] {
   const insights: string[] = [];
 
