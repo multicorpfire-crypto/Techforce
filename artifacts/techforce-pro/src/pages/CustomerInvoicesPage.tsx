@@ -383,9 +383,7 @@ export function CustomerInvoicesPage() {
           <CardDescription>Click any invoice to view the full breakdown and download it</CardDescription>
         </CardHeader>
         <CardContent>
-          {false ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">Loading invoices…</div>
-          ) : displayed.length === 0 ? (
+          {displayed.length === 0 ? (
             <div className="py-12 text-center">
               <ReceiptText className="size-10 mx-auto mb-3 text-muted-foreground/40" />
               <p className="font-semibold text-muted-foreground">No invoices yet</p>

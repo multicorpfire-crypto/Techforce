@@ -221,11 +221,7 @@ export function TaxPage() {
         </div>
       </div>
 
-      {false ? (
-        <div className="flex items-center justify-center py-24 text-muted-foreground text-sm gap-2">
-          <Receipt className="size-5 animate-pulse" /> Loading tax data…
-        </div>
-      ) : (
+      { (
         <>
           {/* KPI Cards */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

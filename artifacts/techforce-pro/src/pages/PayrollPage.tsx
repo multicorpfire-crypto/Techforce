@@ -738,8 +738,8 @@ export function PayrollPage() {
         </Select>
 
         <Button variant="outline" onClick={handleRefresh} disabled={false} className="gap-2">
-          <RefreshCw className={`size-4 ${false ? "animate-spin" : ""}`} />
-          {false ? "Loading…" : "Refresh"}
+          <RefreshCw className={`size-4 ${""}`} />
+          {"Refresh"}
         </Button>
 
         <Button variant="outline" onClick={() => exportPayrollCsv(displayRows, period)} className="gap-2" disabled={displayRows.length === 0}>
@@ -815,12 +815,7 @@ export function PayrollPage() {
       </div>
 
       {/* Employee Cards */}
-      {false ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
-          <RefreshCw className="size-5 animate-spin" />
-          <span>Loading payroll data…</span>
-        </div>
-      ) : displayRows.length === 0 ? (
+      {displayRows.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center text-muted-foreground text-sm">
             No employees found. Add employees to generate payroll reports.

@@ -212,7 +212,7 @@ export function CustomerJobsPage() {
             <Calendar className="size-4 text-primary" /> All Jobs
           </CardTitle>
           <CardDescription>
-            {false ? "Loading…" : `${filtered.length} of ${jobs.length} jobs shown`}
+            {`${filtered.length} of ${jobs.length} jobs shown`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -263,9 +263,7 @@ export function CustomerJobsPage() {
 
           {/* Table */}
           <div className="rounded-lg border overflow-hidden">
-            {false ? (
-              <div className="text-center py-12 text-muted-foreground text-sm">Loading jobs…</div>
-            ) : filtered.length === 0 ? (
+            {filtered.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground text-sm">
                 {jobs.length === 0 ? "No jobs on record for your account." : "No jobs match your filters."}
               </div>

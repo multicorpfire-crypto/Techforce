@@ -383,9 +383,7 @@ export function CalendarPage() {
         </div>
       </div>
 
-      {false ? (
-        <div className="text-center py-20 text-muted-foreground text-sm">Loading calendar…</div>
-      ) : view === "month" ? (
+      {view === "month" ? (
         <div className="flex gap-4">
           {/* Calendar Grid */}
           <div className="flex-1 rounded-xl border border-border bg-card overflow-hidden">

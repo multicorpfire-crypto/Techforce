@@ -472,10 +472,10 @@ export function CustomerPortalPage() {
   // Derived: jobs + invoices for this customer
   const myJobs = apiJobs.filter(j => j.customerId === customerId);
   const myInvoices = apiInvoices.filter(inv => inv.customerId === customerId);
-  const upcominganys = myJobs
+  const upcomingJobs = myJobs
     .filter(j => j.status !== "completed")
     .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
-  const completedanys = myJobs.filter(j => j.status === "completed");
+  const completedJobs = myJobs.filter(j => j.status === "completed");
   const unpaidInvoices = myInvoices.filter(inv => inv.status !== "paid");
   const totalOutstanding = unpaidInvoices.reduce((s, inv) => s + inv.totalAmount, 0);
 
@@ -677,16 +677,16 @@ export function CustomerPortalPage() {
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Open Balance</div>
           <div className="text-xl font-extrabold text-amber-600">
-            {false ? "—" : `$${totalOutstanding.toLocaleString()}`}
+            {`$${totalOutstanding.toLocaleString()}`}
           </div>
           <div className="text-[10px] text-muted-foreground">{unpaidInvoices.length} unpaid invoice{unpaidInvoices.length !== 1 ? "s" : ""}</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Scheduled Jobs</div>
           <div className="text-xl font-extrabold text-primary">
-            {false ? "—" : upcominganys.length}
+            {upcomingJobs.length}
           </div>
-          <div className="text-[10px] text-muted-foreground">{completedanys.length} completed YTD</div>
+          <div className="text-[10px] text-muted-foreground">{completedJobs.length} completed YTD</div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Contract Status</div>
@@ -747,7 +747,7 @@ export function CustomerPortalPage() {
                     <Calendar className="size-4 text-primary" /> Upcoming Services
                   </CardTitle>
                   <CardDescription>
-                    {false ? "Loading…" : `${upcominganys.length} scheduled job${upcominganys.length !== 1 ? "s" : ""}`}
+                    {`${upcomingJobs.length} scheduled job${upcomingJobs.length !== 1 ? "s" : ""}`}
                   </CardDescription>
                 </div>
                 <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setRequestOpen(true)}>
@@ -756,9 +756,7 @@ export function CustomerPortalPage() {
               </div>
             </CardHeader>
             <CardContent>
-              {false ? (
-                <p className="text-sm text-muted-foreground text-center py-4">Loading jobs…</p>
-              ) : upcominganys.length === 0 ? (
+              {upcomingJobs.length === 0 ? (
                 <div className="text-center py-6">
                   <Calendar className="size-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">No upcoming scheduled services.</p>
@@ -768,7 +766,7 @@ export function CustomerPortalPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {upcominganys.map(job => {
+                  {upcomingJobs.map(job => {
                     const statusColor = job.status === "completed" ? "bg-emerald-600" : job.status === "in-progress" || job.status === "in_progress" ? "bg-blue-600" : job.status === "return" || job.status === "will_return" ? "bg-amber-600" : "bg-gray-500";
                     const statusLabel = job.status === "completed" ? "Completed" : job.status === "in-progress" || job.status === "in_progress" ? "In Progress" : job.status === "return" || job.status === "will_return" ? "Return Visit" : "Pending";
                     return (
@@ -1054,15 +1052,13 @@ export function CustomerPortalPage() {
                     <Receipt className="size-4 text-primary" /> Your Invoices
                   </CardTitle>
                   <CardDescription>
-                    {false ? "Loading…" : `${myInvoices.length} invoice${myInvoices.length !== 1 ? "s" : ""} · $${totalOutstanding.toLocaleString()} outstanding`}
+                    {`${myInvoices.length} invoice${myInvoices.length !== 1 ? "s" : ""} · $${totalOutstanding.toLocaleString()} outstanding`}
                   </CardDescription>
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-              {false ? (
-                <p className="text-sm text-muted-foreground text-center py-4">Loading invoices…</p>
-              ) : myInvoices.length === 0 ? (
+              {myInvoices.length === 0 ? (
                 <div className="text-center py-8">
                   <Receipt className="size-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">No invoices on file yet.</p>
