@@ -5,24 +5,23 @@ const SHOP_DAY_RATE = 275; // $/day flat cost when tech is in shop
 export const summary = query({
   args: {},
   handler: async (ctx) => {
-    const [employees, jobs, openJobs, invoices] = await Promise.all([
+    const [employees, jobs, openJobs] = await Promise.all([
       ctx.db.query("employees").collect(),
       ctx.db.query("jobs").collect(),
       ctx.db.query("openJobs").collect(),
-      ctx.db.query("invoices").collect(),
     ]);
 
     const activeEmps = employees.filter((e: any) => e.isActive);
     const completedJobs = jobs.filter((j: any) => j.status === "completed");
     const revenueYtd = completedJobs.reduce((sum: number, j: any) => sum + (j.revenue ?? 0), 0);
-    const shopDayCostYtd = activeEmps.reduce((sum: number, e: any) => sum + e.shopDaysUsedYtd * SHOP_DAY_RATE, 0);
+    const shopDayCostYtd = activeEmps.reduce((sum: number, e: any) => sum + (e.shopDaysUsedYtd ?? 0) * SHOP_DAY_RATE, 0);
     const avgUtil = activeEmps.length > 0
-      ? activeEmps.reduce((sum: number, e: any) => sum + e.utilizationPct, 0) / activeEmps.length
+      ? activeEmps.reduce((sum: number, e: any) => sum + (e.utilizationPct ?? 0), 0) / activeEmps.length
       : 0;
     const returnCount = jobs.filter((j: any) => j.status === "return" || j.status === "will_return").length;
     const rescheduleCount = jobs.filter((j: any) => j.status === "reschedule").length;
     const projectedSavings = activeEmps.reduce((sum: number, e: any) => {
-      const excess = Math.max(0, e.shopDaysUsedYtd - e.allowedShopDays);
+      const excess = Math.max(0, (e.shopDaysUsedYtd ?? 0) - (e.allowedShopDays ?? 0));
       return sum + excess * SHOP_DAY_RATE;
     }, 0);
 
@@ -35,40 +34,107 @@ export const summary = query({
       returnJobCount: returnCount,
       rescheduleJobCount: rescheduleCount,
       projectedAnnualSavings: projectedSavings,
+      totalShopDaysUsed: activeEmps.reduce((s: number, e: any) => s + (e.shopDaysUsedYtd ?? 0), 0),
+      totalShopDaysAllowed: activeEmps.reduce((s: number, e: any) => s + (e.allowedShopDays ?? 0), 0),
     };
   },
 });
 
+// Returns rows shaped for ProfitabilityPage: name, revenue, burdenCost, grossProfit, margin, utilization
+export const employeeROI = query({
+  args: {},
+  handler: async (ctx) => {
+    const [employees, jobs] = await Promise.all([
+      ctx.db.query("employees").collect(),
+      ctx.db.query("jobs").collect(),
+    ]);
+    const completedJobs = jobs.filter((j: any) => j.status === "completed");
+    const workingDaysYtd = Math.round((new Date().getMonth() + 1) * 21.67);
+
+    return employees.filter((e: any) => e.isActive).map((e: any) => {
+      const empJobs = completedJobs.filter((j: any) => j.employeeId === e._id);
+      const revenue = empJobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+      const dailyBurden = ((e.salary ?? 0) * 1.3 + 10000) / 260;
+      const burdenCost = Math.round(dailyBurden * workingDaysYtd + (e.shopDaysUsedYtd ?? 0) * SHOP_DAY_RATE);
+      const grossProfit = revenue - burdenCost;
+      const margin = revenue > 0 ? Math.round((grossProfit / revenue) * 1000) / 10 : 0;
+
+      return {
+        employeeId: e._id,
+        name: e.name ?? "Unknown",
+        role: e.role,
+        revenue,
+        burdenCost,
+        grossProfit,
+        margin,
+        utilization: e.utilizationPct ?? 0,
+        shopDaysUsed: e.shopDaysUsedYtd ?? 0,
+        shopDaysAllowed: e.allowedShopDays ?? 0,
+        jobCount: empJobs.length,
+      };
+    });
+  },
+});
+
+// Returns rows shaped for ProfitabilityPage: title, description, impact
 export const profitLeaks = query({
   args: {},
   handler: async (ctx) => {
     const employees = await ctx.db.query("employees").collect();
-    const leaks: any[] = [];
+    const leaks: { title: string; description: string; impact: number; severity: string }[] = [];
+
     for (const e of employees) {
       if (!e.isActive) continue;
-      if (e.utilizationPct < 80) {
-        const dailyBurden = (e.salary * 1.3 + 10000) / 260;
-        const lostDays = Math.round((80 - e.utilizationPct) / 100 * 260);
+      const name = e.name ?? "Unknown";
+      const util = e.utilizationPct ?? 0;
+      const shopUsed = e.shopDaysUsedYtd ?? 0;
+      const shopAllowed = e.allowedShopDays ?? 0;
+
+      if (util < 80) {
+        const dailyBurden = ((e.salary ?? 0) * 1.3 + 10000) / 260;
+        const lostDays = Math.round((80 - util) / 100 * 260);
         leaks.push({
-          employeeId: e._id,
-          employeeName: e.name,
-          message: `Utilization at ${e.utilizationPct}% — below 80% target`,
-          severity: e.utilizationPct < 60 ? "high" : "medium",
-          dollarAmount: Math.round(lostDays * dailyBurden),
+          title: `${name} — low utilization`,
+          description: `Utilization at ${util}% — below the 80% target. Estimated ${lostDays} billable days lost YTD.`,
+          impact: Math.round(lostDays * dailyBurden),
+          severity: util < 60 ? "high" : "medium",
         });
       }
-      if (e.shopDaysUsedYtd > e.allowedShopDays) {
-        const excess = e.shopDaysUsedYtd - e.allowedShopDays;
+      if (shopUsed > shopAllowed) {
+        const excess = shopUsed - shopAllowed;
         leaks.push({
-          employeeId: e._id,
-          employeeName: e.name,
-          message: `${excess} excess shop days over allowance`,
+          title: `${name} — excess shop days`,
+          description: `${excess} shop day${excess !== 1 ? "s" : ""} over the ${shopAllowed}-day annual allowance.`,
+          impact: excess * SHOP_DAY_RATE,
           severity: excess > 5 ? "high" : "medium",
-          dollarAmount: excess * 275,
         });
       }
     }
     return leaks;
+  },
+});
+
+// Returns rows with jobCount and avgRevenue for ProfitabilityPage service chart
+export const revenueByService = query({
+  args: {},
+  handler: async (ctx) => {
+    const jobs = await ctx.db.query("jobs").collect();
+    const completed = jobs.filter((j: any) => j.status === "completed");
+
+    const grouped: Record<string, { revenue: number; count: number }> = {};
+    for (const j of completed) {
+      const key = j.serviceType ?? "other";
+      if (!grouped[key]) grouped[key] = { revenue: 0, count: 0 };
+      grouped[key].revenue += j.revenue ?? 0;
+      grouped[key].count += 1;
+    }
+
+    return Object.entries(grouped).map(([serviceType, { revenue, count }]) => ({
+      serviceType,
+      revenue,
+      jobCount: count,
+      avgRevenue: count > 0 ? Math.round(revenue / count) : 0,
+    })).sort((a, b) => b.revenue - a.revenue);
   },
 });
 
@@ -88,60 +154,16 @@ export const teamCalendar = query({
       if (!emp) continue;
       entries.push({
         employeeId: job.employeeId,
-        employeeName: emp.name,
-        certification: emp.certifications[0] ?? "any",
+        employeeName: emp.name ?? "Unknown",
+        certification: emp.certifications?.[0] ?? "any",
         date: job.scheduledDate,
         type: "job",
-        revenue: job.revenue,
+        revenue: job.revenue ?? 0,
         jobId: job._id,
         customerName: custMap[job.customerId]?.name ?? null,
         status: job.status,
       });
     }
     return entries;
-  },
-});
-
-export const employeeROI = query({
-  args: {},
-  handler: async (ctx) => {
-    const [employees, jobs] = await Promise.all([
-      ctx.db.query("employees").collect(),
-      ctx.db.query("jobs").collect(),
-    ]);
-    const completedJobs = jobs.filter((j: any) => j.status === "completed");
-    return employees.filter((e: any) => e.isActive).map((e: any) => {
-      const empJobs = completedJobs.filter((j: any) => j.employeeId === e._id);
-      const revenueYtd = empJobs.reduce((s: number, j: any) => s + j.revenue, 0);
-      const dailyBurden = (e.salary * 1.3 + 10000) / 260;
-      const workingDaysYtd = Math.round((new Date().getMonth() + 1) * 21.67);
-      const salaryCostYtd = Math.round(dailyBurden * workingDaysYtd);
-      const shopDayCost = e.shopDaysUsedYtd * 275;
-      return {
-        employeeId: e._id,
-        employeeName: e.name,
-        role: e.role,
-        revenueYtd,
-        salaryCostYtd,
-        shopDayCost,
-        netProfit: revenueYtd - salaryCostYtd - shopDayCost,
-        utilizationPct: e.utilizationPct,
-        shopDaysUsed: e.shopDaysUsedYtd,
-        shopDaysAllowed: e.allowedShopDays,
-      };
-    });
-  },
-});
-
-export const revenueByService = query({
-  args: {},
-  handler: async (ctx) => {
-    const jobs = await ctx.db.query("jobs").collect();
-    const completed = jobs.filter((j: any) => j.status === "completed");
-    const grouped: Record<string, number> = {};
-    for (const j of completed) {
-      grouped[j.serviceType] = (grouped[j.serviceType] ?? 0) + j.revenue;
-    }
-    return Object.entries(grouped).map(([serviceType, revenue]) => ({ serviceType, revenue }));
   },
 });
