@@ -29,6 +29,8 @@ export const create = mutation({
     trainingDaysUsedYtd: v.optional(v.number()),
     utilizationPct: v.optional(v.number()),
     isActive: v.optional(v.boolean()),
+    hourlyRate: v.optional(v.number()),
+    hoursPerDay: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("employees", {
@@ -44,6 +46,8 @@ export const create = mutation({
       trainingDaysUsedYtd: args.trainingDaysUsedYtd ?? 0,
       utilizationPct: args.utilizationPct ?? 0,
       isActive: args.isActive ?? true,
+      hourlyRate: args.hourlyRate,
+      hoursPerDay: args.hoursPerDay ?? 8,
     });
   },
 });
@@ -63,6 +67,8 @@ export const update = mutation({
     trainingDaysUsedYtd: v.optional(v.number()),
     utilizationPct: v.optional(v.number()),
     isActive: v.optional(v.boolean()),
+    hourlyRate: v.optional(v.number()),
+    hoursPerDay: v.optional(v.number()),
   },
   handler: async (ctx, { id, ...fields }) => {
     const patch: Record<string, unknown> = {};

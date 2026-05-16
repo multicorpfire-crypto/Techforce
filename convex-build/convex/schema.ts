@@ -15,6 +15,8 @@ export default defineSchema({
     trainingDaysUsedYtd: v.number(),
     utilizationPct: v.number(),
     isActive: v.boolean(),
+    hourlyRate: v.optional(v.number()),
+    hoursPerDay: v.optional(v.number()),
   }),
 
   customers: defineTable({

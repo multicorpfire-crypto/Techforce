@@ -216,8 +216,11 @@ export function ProfitabilityPage() {
 
   // ── Cost helpers ──────────────────────────────────────────────────────────
   function empDailyCostRaw(emp: any): number {
-    const salary = emp.salary ?? 0;
-    const laborPerDay  = salary / 260;
+    // Prefer hourlyRate × hoursPerDay; fall back to salary ÷ 260
+    const hrs = emp.hoursPerDay ?? 8;
+    const laborPerDay  = emp.hourlyRate != null && emp.hourlyRate > 0
+      ? emp.hourlyRate * hrs
+      : (emp.salary ?? 0) / 260;
     const burdenPerDay = laborPerDay * (params.burdenPct / 100);
     return laborPerDay + burdenPerDay + params.fuelPerDay + params.toolsPerDay;
   }
@@ -382,7 +385,9 @@ export function ProfitabilityPage() {
   const workDays = workingDaysInPeriod();
 
   const periodEmpCost = activeEmps.reduce((s: number, emp: any) => {
-    const laborPerDay = (emp.salary ?? 0) / 260;
+    const hrs = emp.hoursPerDay ?? 8;
+    const laborPerDay = emp.hourlyRate != null && emp.hourlyRate > 0
+      ? emp.hourlyRate * hrs : (emp.salary ?? 0) / 260;
     const burdenPerDay = laborPerDay * (params.burdenPct / 100);
     return s + (laborPerDay + burdenPerDay) * workDays;
   }, 0);
@@ -987,12 +992,13 @@ export function ProfitabilityPage() {
                 {/* Wage cost row */}
                 <tr className="border-t border-gray-200 bg-gray-50/50">
                   <td className="py-2 px-4 text-[10px] text-gray-500 sticky left-0 bg-gray-50/50">
-                    Wage Cost <span className="text-gray-400">(hourly × 8 hrs)</span>
+                    Wage Cost <span className="text-gray-400">(hourly × hrs/day)</span>
                   </td>
                   {columns.map((col, i) => {
                     const isWknd = isWeekendCol(col, i);
                     const wageCost = isWknd ? 0 : activeEmps.reduce((s: number, emp: any) => {
-                      return s + (emp.salary ?? 0) / 260;
+                      const hrs = emp.hoursPerDay ?? 8;
+                      return s + (emp.hourlyRate != null && emp.hourlyRate > 0 ? emp.hourlyRate * hrs : (emp.salary ?? 0) / 260);
                     }, 0);
                     return (
                       <td key={i} className="py-2 px-3 text-center text-[10px]">
@@ -1003,7 +1009,10 @@ export function ProfitabilityPage() {
                     );
                   })}
                   <td colSpan={3} className="py-2 px-4 text-right text-[10px] text-red-400 font-semibold">
-                    ({fmtCompact(activeEmps.reduce((s: number, emp: any) => s + (emp.salary ?? 0) / 260, 0) * workDays)})
+                    ({fmtCompact(activeEmps.reduce((s: number, emp: any) => {
+                      const hrs = emp.hoursPerDay ?? 8;
+                      return s + (emp.hourlyRate != null && emp.hourlyRate > 0 ? emp.hourlyRate * hrs : (emp.salary ?? 0) / 260);
+                    }, 0) * workDays)})
                   </td>
                 </tr>
               </tfoot>
@@ -1198,8 +1207,11 @@ export function ProfitabilityPage() {
           {/* ── Cost breakdown ──────────────────────────────────────────── */}
           <div className="px-4 py-3 border-b space-y-2">
             {(() => {
-              const salary      = popup.emp?.salary ?? 0;
-              const laborPerDay = salary / 260;
+              const emp         = popup.emp;
+              const hrs         = emp?.hoursPerDay ?? 8;
+              const laborPerDay = emp?.hourlyRate != null && emp.hourlyRate > 0
+                ? emp.hourlyRate * hrs
+                : (emp?.salary ?? 0) / 260;
               const burdenAmt   = laborPerDay * (params.burdenPct / 100);
               return (
                 <>
