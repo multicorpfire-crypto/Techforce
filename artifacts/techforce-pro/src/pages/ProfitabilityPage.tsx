@@ -864,29 +864,43 @@ export function ProfitabilityPage() {
                                     : "projected"}
                                 </div>
 
-                                {/* ── Job breakdown — always visible ──────── */}
+                                {/* ── Job breakdown — max 3 shown ─────────── */}
                                 {jobs.length > 0 && (
-                                  <div className="w-full text-left space-y-0.5 border-t border-gray-200/70 pt-1 mt-0.5">
-                                    {jobs.map((j: any, ji: number) => (
-                                      <div key={ji} className="flex justify-between items-center gap-1 text-[9px]">
-                                        <span className={cn(
-                                          "truncate",
-                                          j.status === "completed" || j.status === "in_progress"
-                                            ? "text-emerald-600" : "text-gray-400"
-                                        )}>
-                                          {j.serviceType?.replace(/_/g, " ") ?? "job"}
-                                        </span>
-                                        <span className="font-bold text-gray-700 shrink-0">{fmtCompact(j.revenue ?? 0)}</span>
+                                  <div className="w-full text-left space-y-0.5 border-t border-gray-200/70 pt-1 mt-0.5 overflow-hidden">
+                                    {jobs.slice(0, 3).map((j: any, ji: number) => {
+                                      const svc = j.serviceType?.replace(/_/g, " ") ?? "job";
+                                      const notesLabel = j.notes
+                                        ? j.notes.split(" — ")[0].split(" - ")[0].slice(0, 22)
+                                        : j.locationName
+                                        ? j.locationName.slice(0, 22)
+                                        : null;
+                                      const label = notesLabel ? `${notesLabel} · ${svc}` : svc;
+                                      return (
+                                        <div key={ji} className="flex justify-between items-start gap-1 text-[9px]">
+                                          <span className={cn(
+                                            "truncate leading-tight",
+                                            j.status === "completed" || j.status === "in_progress"
+                                              ? "text-emerald-600" : "text-gray-400"
+                                          )}>
+                                            {label}
+                                          </span>
+                                          <span className="font-bold text-gray-700 shrink-0 ml-1">{fmtCompact(j.revenue ?? 0)}</span>
+                                        </div>
+                                      );
+                                    })}
+                                    {jobs.length > 3 && (
+                                      <div className="text-[9px] text-gray-400 italic">
+                                        +{jobs.length - 3} more job{jobs.length - 3 !== 1 ? "s" : ""}
                                       </div>
-                                    ))}
-                                    {/* Subtotal divider — only when multiple jobs */}
+                                    )}
+                                    {/* Subtotal — only when multiple jobs */}
                                     {jobs.length > 1 && (
                                       <div className="flex justify-between items-center text-[9px] border-t border-gray-300/60 pt-0.5">
                                         <span className="text-gray-400 font-semibold">total</span>
                                         <span className="font-black text-gray-800">{fmtCompact(calcRev)}</span>
                                       </div>
                                     )}
-                                    {/* Show actual vs override when edited */}
+                                    {/* Override indicator */}
                                     {hasOverride && (
                                       <div className="flex justify-between items-center text-[9px] border-t border-blue-200 pt-0.5">
                                         <span className="text-blue-400">calc</span>
