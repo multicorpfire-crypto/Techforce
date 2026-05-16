@@ -127,6 +127,50 @@ export const exportAll = query({
   },
 });
 
+const normalizeKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function normRow(row: any): Record<string, any> {
+  if (!row || typeof row !== "object") return {};
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(row)) out[normalizeKey(k)] = v;
+  return out;
+}
+
+function pick(norm: Record<string, any>, ...aliases: string[]): any {
+  for (const a of aliases) {
+    const v = norm[normalizeKey(a)];
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return undefined;
+}
+
+const truthy = (v: any) =>
+  v === true || v === 1 || v === "1" ||
+  (typeof v === "string" && ["true", "yes", "y", "active"].includes(v.toLowerCase()));
+const falsy = (v: any) =>
+  v === false || v === 0 || v === "0" ||
+  (typeof v === "string" && ["false", "no", "n", "inactive"].includes(v.toLowerCase()));
+
+function parseArrayish(v: any): string[] {
+  if (Array.isArray(v)) return v.map(String);
+  if (typeof v === "string" && v.trim()) {
+    return v.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function normalizeRole(v: any): string {
+  const s = String(v ?? "").toLowerCase().trim();
+  if (!s) return "extinguisher_tech";
+  if (s.includes("manager") || s.includes("admin")) return "manager";
+  if (s.includes("super")) return "supervisor";
+  if (s.includes("sprink")) return "sprinkler_tech";
+  if (s.includes("suppress")) return "suppression_tech";
+  if (s.includes("helper") || s.includes("apprentice")) return "helper";
+  if (s.includes("ext") || s.includes("fire ext") || s === "tech" || s === "technician") return "extinguisher_tech";
+  return s.replace(/[\s-]+/g, "_");
+}
+
 export const importAll = mutation({
   args: {
     data: v.object({
@@ -158,21 +202,23 @@ export const importAll = mutation({
     const jobIdMap = new Map<string, Id<"jobs">>();
 
     if (data.employees?.length) {
-      for (const e of data.employees) {
-        const oldId = String(e._id ?? e.id ?? "");
+      for (const raw of data.employees) {
+        const e = normRow(raw);
+        const oldId = String(pick(e, "_id", "id", "employeeId", "empId", "employeeNumber") ?? "");
+        const activeRaw = pick(e, "isActive", "active", "status");
         const newId = await ctx.db.insert("employees", {
-          name: String(e.name ?? "Unknown"),
-          role: String(e.role ?? "extinguisher_tech"),
-          salary: Number(e.salary ?? 50000),
-          billableRate: Number(e.billableRate ?? 800),
-          homeZip: String(e.homeZip ?? "00000"),
-          certifications: Array.isArray(e.certifications) ? e.certifications : [],
-          allowedShopDays: Number(e.allowedShopDays ?? 5),
-          shopDaysUsedYtd: Number(e.shopDaysUsedYtd ?? 0),
-          allowedTrainingDays: Number(e.allowedTrainingDays ?? 3),
-          trainingDaysUsedYtd: Number(e.trainingDaysUsedYtd ?? 0),
-          utilizationPct: Number(e.utilizationPct ?? 0),
-          isActive: e.isActive !== false,
+          name: String(pick(e, "name", "fullName", "employeeName", "tech", "technician", "firstName") ?? "Unknown"),
+          role: normalizeRole(pick(e, "role", "position", "title", "jobTitle", "type")),
+          salary: Number(pick(e, "salary", "annualSalary", "pay", "wage", "compensation") ?? 50000),
+          billableRate: Number(pick(e, "billableRate", "rate", "hourlyRate", "billRate", "billing") ?? 800),
+          homeZip: String(pick(e, "homeZip", "zip", "zipCode", "postalCode", "postal") ?? "00000"),
+          certifications: parseArrayish(pick(e, "certifications", "certs", "certification", "licenses", "license")),
+          allowedShopDays: Number(pick(e, "allowedShopDays", "shopDaysAllowed", "shopAllowance") ?? 5),
+          shopDaysUsedYtd: Number(pick(e, "shopDaysUsedYtd", "shopDaysUsed", "shopUsed") ?? 0),
+          allowedTrainingDays: Number(pick(e, "allowedTrainingDays", "trainingDaysAllowed", "trainingAllowance") ?? 3),
+          trainingDaysUsedYtd: Number(pick(e, "trainingDaysUsedYtd", "trainingDaysUsed", "trainingUsed") ?? 0),
+          utilizationPct: Number(pick(e, "utilizationPct", "utilization", "util", "utilizationPercent") ?? 0),
+          isActive: falsy(activeRaw) ? false : true,
         });
         if (oldId) empIdMap.set(oldId, newId);
       }
@@ -180,17 +226,19 @@ export const importAll = mutation({
     }
 
     if (data.customers?.length) {
-      for (const c of data.customers) {
-        const oldId = String(c._id ?? c.id ?? "");
+      for (const raw of data.customers) {
+        const c = normRow(raw);
+        const oldId = String(pick(c, "_id", "id", "customerId", "customerNumber", "accountNumber") ?? "");
+        const activeRaw = pick(c, "isActive", "active", "status");
         const newId = await ctx.db.insert("customers", {
-          name: String(c.name ?? "Unknown"),
-          facilityType: String(c.facilityType ?? "commercial"),
-          address: String(c.address ?? ""),
-          contactName: String(c.contactName ?? ""),
-          contactPhone: String(c.contactPhone ?? ""),
-          contactEmail: c.contactEmail ? String(c.contactEmail) : undefined,
-          inspectionFrequency: String(c.inspectionFrequency ?? "annual"),
-          isActive: c.isActive !== false,
+          name: String(pick(c, "name", "customerName", "company", "companyName", "businessName", "client", "clientName", "account") ?? "Unknown"),
+          facilityType: String(pick(c, "facilityType", "type", "category", "industry") ?? "commercial"),
+          address: String(pick(c, "address", "streetAddress", "street", "addr", "fullAddress", "location") ?? ""),
+          contactName: String(pick(c, "contactName", "contact", "primaryContact", "contactPerson") ?? ""),
+          contactPhone: String(pick(c, "contactPhone", "phone", "telephone", "tel", "phoneNumber", "mobile") ?? ""),
+          contactEmail: (() => { const v = pick(c, "contactEmail", "email", "emailAddress"); return v ? String(v) : undefined; })(),
+          inspectionFrequency: String(pick(c, "inspectionFrequency", "frequency", "inspectionInterval", "interval") ?? "annual"),
+          isActive: falsy(activeRaw) ? false : true,
         });
         if (oldId) custIdMap.set(oldId, newId);
       }
@@ -215,27 +263,40 @@ export const importAll = mutation({
     }
 
     if (data.jobs?.length) {
-      for (const j of data.jobs) {
-        const oldCustId = String(j.customerId ?? "");
-        const newCustId = custIdMap.get(oldCustId) ?? j.customerId;
+      for (const raw of data.jobs) {
+        const j = normRow(raw);
+        const oldCustId = String(pick(j, "customerId", "custId", "clientId") ?? "");
+        const custName = pick(j, "customerName", "customer", "client", "clientName", "company", "account") as string | undefined;
+        const nameKey = custName ? `name:${String(custName).trim().toLowerCase()}` : "";
+        let newCustId: Id<"customers"> | undefined =
+          (oldCustId ? custIdMap.get(oldCustId) : undefined) ??
+          (nameKey ? custIdMap.get(nameKey) : undefined);
+        if (!newCustId && custName) {
+          newCustId = await ctx.db.insert("customers", {
+            name: String(custName), facilityType: "commercial", address: "", contactName: "", contactPhone: "",
+            inspectionFrequency: "annual", isActive: true,
+          });
+          custIdMap.set(nameKey, newCustId);
+          if (oldCustId) custIdMap.set(oldCustId, newCustId);
+        }
         if (!newCustId) continue;
-        const oldEmpId = j.employeeId ? String(j.employeeId) : null;
+        const oldEmpId = pick(j, "employeeId", "empId", "techId", "technicianId", "assignedTo", "tech") ? String(pick(j, "employeeId", "empId", "techId", "technicianId", "assignedTo", "tech")) : null;
         const newEmpId = oldEmpId ? (empIdMap.get(oldEmpId) ?? undefined) : undefined;
-        const oldJobId = String(j._id ?? j.id ?? "");
+        const oldJobId = String(pick(j, "_id", "id", "jobId", "jobNumber", "workOrder", "workOrderNumber") ?? "");
         const newJobId = await ctx.db.insert("jobs", {
           customerId: newCustId as Id<"customers">,
           employeeId: newEmpId as Id<"employees"> | undefined,
-          serviceType: String(j.serviceType ?? "extinguisher_inspection"),
-          status: String(j.status ?? "pending"),
-          priority: String(j.priority ?? "medium"),
-          scheduledDate: j.scheduledDate ? String(j.scheduledDate) : undefined,
-          dueDate: j.dueDate ? String(j.dueDate) : undefined,
-          revenue: Number(j.revenue ?? 0),
-          quantity: Number(j.quantity ?? 1),
-          notes: j.notes ? String(j.notes) : undefined,
-          certificationRequired: String(j.certificationRequired ?? "any"),
-          requiresFollowUp: j.requiresFollowUp === true,
-          followUpConfirmed: j.followUpConfirmed === true,
+          serviceType: String(pick(j, "serviceType", "service", "type", "category", "workType") ?? "extinguisher_inspection"),
+          status: String(pick(j, "status", "state", "jobStatus") ?? "pending"),
+          priority: String(pick(j, "priority", "urgency") ?? "medium"),
+          scheduledDate: (() => { const v = pick(j, "scheduledDate", "date", "scheduled", "serviceDate", "appointmentDate", "startDate"); return v ? String(v) : undefined; })(),
+          dueDate: (() => { const v = pick(j, "dueDate", "due", "deadline", "endDate"); return v ? String(v) : undefined; })(),
+          revenue: Number(pick(j, "revenue", "amount", "total", "totalAmount", "price", "value", "sales") ?? 0),
+          quantity: Number(pick(j, "quantity", "qty", "units", "count") ?? 1),
+          notes: (() => { const v = pick(j, "notes", "description", "comments", "memo", "details"); return v ? String(v) : undefined; })(),
+          certificationRequired: String(pick(j, "certificationRequired", "certRequired", "certification") ?? "any"),
+          requiresFollowUp: truthy(pick(j, "requiresFollowUp", "followUp", "needsFollowUp")),
+          followUpConfirmed: truthy(pick(j, "followUpConfirmed", "followUpDone")),
         });
         if (oldJobId) jobIdMap.set(oldJobId, newJobId);
       }
@@ -258,22 +319,28 @@ export const importAll = mutation({
     }
 
     if (data.invoices?.length) {
-      for (const inv of data.invoices) {
-        const oldCustId = String(inv.customerId ?? "");
-        const newCustId = custIdMap.get(oldCustId) ?? inv.customerId;
+      for (const raw of data.invoices) {
+        const inv = normRow(raw);
+        const oldCustId = String(pick(inv, "customerId", "custId", "clientId") ?? "");
+        const custName = pick(inv, "customerName", "customer", "client", "clientName", "company", "account") as string | undefined;
+        const nameKey = custName ? `name:${String(custName).trim().toLowerCase()}` : "";
+        const newCustId: Id<"customers"> | undefined =
+          (oldCustId ? custIdMap.get(oldCustId) : undefined) ??
+          (nameKey ? custIdMap.get(nameKey) : undefined);
         if (!newCustId) continue;
-        const oldTechId = inv.techId ? String(inv.techId) : null;
+        const oldTechId = pick(inv, "techId", "employeeId", "technicianId", "tech") ? String(pick(inv, "techId", "employeeId", "technicianId", "tech")) : null;
         const newTechId = oldTechId ? (empIdMap.get(oldTechId) ?? undefined) : undefined;
-        const oldJobId = inv.jobId ? String(inv.jobId) : null;
+        const oldJobId = pick(inv, "jobId", "workOrderId", "job") ? String(pick(inv, "jobId", "workOrderId", "job")) : null;
         const newJobId = oldJobId ? (jobIdMap.get(oldJobId) ?? undefined) : undefined;
+        const lineItemsRaw = pick(inv, "lineItems", "items", "lines");
         await ctx.db.insert("invoices", {
-          invoiceNumber: String(inv.invoiceNumber ?? `INV-IMP-${Date.now()}`),
+          invoiceNumber: String(pick(inv, "invoiceNumber", "invoiceNo", "number", "invoice", "invoiceId") ?? `INV-IMP-${Date.now()}`),
           customerId: newCustId as Id<"customers">,
           jobId: newJobId as Id<"jobs"> | undefined,
           techId: newTechId as Id<"employees"> | undefined,
-          lineItems: Array.isArray(inv.lineItems) ? inv.lineItems : [],
-          totalAmount: Number(inv.totalAmount ?? 0),
-          status: String(inv.status ?? "draft"),
+          lineItems: Array.isArray(lineItemsRaw) ? lineItemsRaw : [],
+          totalAmount: Number(pick(inv, "totalAmount", "total", "amount", "amountDue", "grandTotal", "balance") ?? 0),
+          status: String(pick(inv, "status", "state", "paymentStatus") ?? "draft"),
         });
       }
       counts.invoices = data.invoices.length;
