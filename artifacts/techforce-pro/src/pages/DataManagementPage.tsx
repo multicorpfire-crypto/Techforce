@@ -74,6 +74,138 @@ function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
+// ─── ServiceFusion HTML parser ────────────────────────────────────────────────
+
+function isServiceFusionReport(html: string): boolean {
+  return html.includes("rateTable") && html.includes("customerName");
+}
+
+function cleanAmount(raw: string): number {
+  const n = parseFloat(raw.replace(/[$*,\s]/g, ""));
+  return isNaN(n) ? 0 : n;
+}
+
+function mapSFStatus(sfStatus: string): { status: string; invoiceStatus: string } {
+  switch (sfStatus.toLowerCase().trim()) {
+    case "invoiced":     return { status: "completed",   invoiceStatus: "sent"  };
+    case "completed":    return { status: "completed",   invoiceStatus: "draft" };
+    case "scheduled":    return { status: "scheduled",   invoiceStatus: "none"  };
+    case "in progress":  return { status: "in_progress", invoiceStatus: "none"  };
+    case "cancelled":
+    case "canceled":     return { status: "cancelled",   invoiceStatus: "none"  };
+    default:             return { status: "pending",     invoiceStatus: "none"  };
+  }
+}
+
+function parseServiceFusionSalesByTech(html: string): DataBundle {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+
+  // Tech name lives in .customerName td
+  const techName = doc.querySelector("table.customerName td")?.textContent?.trim() ?? "Unknown Tech";
+  const empId = `sf_emp_${techName.toLowerCase().replace(/\W+/g, "_")}`;
+
+  const employees: Record<string, unknown>[] = [{
+    _id: empId, name: techName,
+    role: "extinguisher_tech", salary: 50000, billableRate: 800,
+    homeZip: "00000", certifications: [], allowedShopDays: 5,
+    shopDaysUsedYtd: 0, allowedTrainingDays: 3, trainingDaysUsedYtd: 0,
+    utilizationPct: 0, isActive: true,
+  }];
+
+  const rateTable = doc.querySelector("table.rateTable");
+  if (!rateTable) return { employees };
+
+  // tbody rows only (skips the two thead header rows automatically)
+  const tbodyRows = Array.from(rateTable.querySelectorAll("tbody tr"));
+
+  const custMap = new Map<string, string>(); // name → syntheticId
+  const customers: Record<string, unknown>[] = [];
+  const jobs: Record<string, unknown>[] = [];
+
+  const dateRe = /^\d{2}\/\d{2}\/\d{4}$/;
+
+  let i = 0;
+  while (i < tbodyRows.length) {
+    const cells = Array.from(tbodyRows[i].querySelectorAll("td"))
+      .map(td => td.textContent?.replace(/\s+/g, " ").trim() ?? "");
+
+    // Job info row: position 1 is a date like 01/02/2026
+    if (cells.length >= 7 && dateRe.test(cells[1])) {
+      const jobNumber    = cells[0];
+      const date         = cells[1];
+      const time         = cells[2];
+      const sfStatus     = cells[3];
+      const jobCategory  = cells[5];
+      const customerName = cells[6];
+      const jobDetails   = (cells[7] ?? "").replace(/\n/g, " ").trim();
+
+      // Register customer
+      if (!custMap.has(customerName)) {
+        const custId = `sf_cust_${customerName.toLowerCase().replace(/\W+/g, "_")}`;
+        custMap.set(customerName, custId);
+        customers.push({
+          _id: custId, name: customerName,
+          facilityType: "commercial", address: "",
+          contactName: "", contactPhone: "",
+          inspectionFrequency: "annual", isActive: true,
+        });
+      }
+      const custId = custMap.get(customerName)!;
+      const { status, invoiceStatus } = mapSFStatus(sfStatus);
+
+      // Look ahead for the financial row (first row where cell[0] starts with $)
+      let revenue = 0;
+      let j = i + 1;
+      while (j < tbodyRows.length) {
+        const fc = Array.from(tbodyRows[j].querySelectorAll("td"))
+          .map(td => td.textContent?.replace(/\s+/g, " ").trim() ?? "");
+        if (fc[0]?.startsWith("$")) {
+          // col 6 = Job Total
+          revenue = cleanAmount(fc[6] ?? "0");
+          i = j + 1;
+          break;
+        }
+        // If we hit the next job info row without finding financials, stop
+        if (fc.length >= 7 && dateRe.test(fc[1])) { i = j; break; }
+        j++;
+      }
+      if (j >= tbodyRows.length) i = j;
+
+      jobs.push({
+        // Foreign keys (resolved by importAll via custIdMap / empIdMap)
+        customerId:  custId,
+        employeeId:  empId,
+        // Display-friendly fields (visible in the editable grid)
+        customer:    customerName,
+        tech:        techName,
+        // Core job fields
+        scheduledDate: date,
+        dueDate:       date,
+        time,
+        serviceType:   jobCategory || "extinguisher_inspection",
+        status,
+        invoiceStatus,
+        priority:      "medium",
+        revenue,
+        quantity:      1,
+        notes:         jobDetails || undefined,
+        certificationRequired: "any",
+        requiresFollowUp:  false,
+        followUpConfirmed: false,
+        sfJobNumber:   jobNumber,
+        sfStatus,
+      });
+    } else {
+      i++;
+    }
+  }
+
+  return { employees, customers, jobs };
+}
+
+// ─── Generic HTML table parser (fallback) ─────────────────────────────────────
+
 function parseHtmlTable(html: string): Record<string, unknown>[] {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, "text/html");
@@ -330,6 +462,20 @@ export function DataManagementPage() {
   }
 
   function parseHtmlFile(text: string, filename: string) {
+    // ServiceFusion "Sales Revenue By Tech" HTML — specialized two-row-per-job parser
+    if (isServiceFusionReport(text)) {
+      const bundle = parseServiceFusionSalesByTech(text);
+      const totalJobs = bundle.jobs?.length ?? 0;
+      const totalCusts = bundle.customers?.length ?? 0;
+      if (!totalJobs) {
+        toast.error("ServiceFusion report parsed but no job rows found. Check the file format.");
+        return;
+      }
+      toast.success(`ServiceFusion report detected — ${totalJobs} jobs, ${totalCusts} customers extracted`);
+      setImportPreview(buildPreview(bundle, makeFingerprint(text), filename));
+      return;
+    }
+    // Generic HTML table fallback
     const entity = detectEntity(filename);
     const rows = parseHtmlTable(text);
     if (!rows.length) { toast.error("No table found in HTML file"); return; }
