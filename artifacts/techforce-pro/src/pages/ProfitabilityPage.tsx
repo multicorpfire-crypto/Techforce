@@ -88,6 +88,21 @@ function sameMonth(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 }
 
+/** Normalise any stored date string to YYYY-MM-DD so grid filters always match. */
+function normJobDate(d: any): string | undefined {
+  if (!d) return undefined;
+  const s = String(d).trim();
+  if (!s) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (mdy) return `${mdy[3]}-${mdy[1].padStart(2, "0")}-${mdy[2].padStart(2, "0")}`;
+  const mdyDash = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  if (mdyDash) return `${mdyDash[3]}-${mdyDash[1].padStart(2, "0")}-${mdyDash[2].padStart(2, "0")}`;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  try { const dt = new Date(s); if (!isNaN(dt.getTime())) return dt.toISOString().slice(0, 10); } catch { /* */ }
+  return s;
+}
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function ParamInput({ label, value, onChange, prefix = "", suffix = "" }: {
@@ -151,7 +166,14 @@ export function ProfitabilityPage() {
   const byService = (useQuery(api.dashboard.revenueByService) ?? []) as any[];
   const summary   = useQuery(api.dashboard.summary);
   const employees = (useQuery(api.employees.list)             ?? []) as any[];
-  const allJobs   = (useQuery(api.jobs.list, {})              ?? []) as any[];
+  const rawJobs   = (useQuery(api.jobs.list, {})              ?? []) as any[];
+  // Normalise every stored date to YYYY-MM-DD so grid filters work regardless
+  // of whatever format was stored in Convex (MM/DD/YYYY, ISO, etc.)
+  const allJobs   = rawJobs.map((j: any) => ({
+    ...j,
+    scheduledDate: normJobDate(j.scheduledDate),
+    revenue: Number(j.revenue) || 0,
+  }));
 
   // ── UI state ──────────────────────────────────────────────────────────────
   const [params, setParams]           = useState<BurdenParams>(DEFAULT_PARAMS);
@@ -351,7 +373,7 @@ export function ProfitabilityPage() {
   }
 
   // ── Active employees ──────────────────────────────────────────────────────
-  const activeEmps = employees.filter((e: any) => e.isActive);
+  const activeEmps = employees.filter((e: any) => e.isActive !== false);
 
   // ── Period-aware KPIs (whole-page state from selected period) ─────────────
   const periodLabel = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", annual: "Annual" }[period];
