@@ -1,8 +1,3 @@
-/**
- * Advanced Notifications System
- * Manages real-time notifications, alerts, and user messaging
- */
-
 export type NotificationLevel = "info" | "success" | "warning" | "error";
 export type NotificationCategory = "job" | "schedule" | "customer" | "invoice" | "system" | "alert";
 
@@ -26,9 +21,6 @@ export interface NotificationPreference {
   sms: boolean;
 }
 
-/**
- * Create notification instance
- */
 export function createNotification(
   category: NotificationCategory,
   type: NotificationLevel,
@@ -50,157 +42,106 @@ export function createNotification(
   };
 }
 
-/**
- * Generate smart notifications based on business events
- */
-export function generateSmartNotifications(type: string, data: any): Notification[] {
+type SmartNotificationEvent =
+  | { type: "job-completed";    jobId: number; customerName: string; revenue: string | number }
+  | { type: "job-overdue";      jobId: number; dueDate: string }
+  | { type: "schedule-conflict"; employeeName: string; date: string }
+  | { type: "customer-inactive"; customerName: string; customerId: number; daysSinceJob: number }
+  | { type: "invoice-unpaid";   invoiceNumber: string; invoiceId: number; daysOverdue: number; amount: string | number }
+  | { type: "low-inventory";    itemName: string; quantity: number }
+  | { type: "crew-available";   crewName: string };
+
+export function generateSmartNotifications(event: SmartNotificationEvent): Notification[] {
   const notifications: Notification[] = [];
 
-  switch (type) {
+  switch (event.type) {
     case "job-completed":
-      notifications.push(
-        createNotification(
-          "job",
-          "success",
-          "Job Completed",
-          `Job #${data.jobId} for ${data.customerName} has been completed successfully.`,
-          `/jobs/${data.jobId}`,
-          "View Job"
-        )
-      );
-      if (Number(data.revenue) > 1500) {
-        notifications.push(
-          createNotification(
-            "alert",
-            "success",
-            "High-Value Job Completed",
-            `High-value job completed worth $${data.revenue}. Revenue milestone reached!`,
-            `/invoices`,
-            "View Invoices"
-          )
-        );
+      notifications.push(createNotification(
+        "job", "success", "Job Completed",
+        `Job #${event.jobId} for ${event.customerName} has been completed successfully.`,
+        `/jobs/${event.jobId}`, "View Job"
+      ));
+      if (Number(event.revenue) > 1500) {
+        notifications.push(createNotification(
+          "alert", "success", "High-Value Job Completed",
+          `High-value job completed worth $${event.revenue}. Revenue milestone reached!`,
+          "/invoices", "View Invoices"
+        ));
       }
       break;
 
     case "job-overdue":
-      notifications.push(
-        createNotification(
-          "job",
-          "error",
-          "Job Overdue",
-          `Job #${data.jobId} is now overdue (due: ${data.dueDate})`,
-          `/jobs/${data.jobId}`,
-          "Take Action"
-        )
-      );
+      notifications.push(createNotification(
+        "job", "error", "Job Overdue",
+        `Job #${event.jobId} is now overdue (due: ${event.dueDate})`,
+        `/jobs/${event.jobId}`, "Take Action"
+      ));
       break;
 
     case "schedule-conflict":
-      notifications.push(
-        createNotification(
-          "schedule",
-          "warning",
-          "Schedule Conflict",
-          `Employee ${data.employeeName} has overlapping jobs scheduled for ${data.date}`,
-          `/schedule`,
-          "Review Schedule"
-        )
-      );
+      notifications.push(createNotification(
+        "schedule", "warning", "Schedule Conflict",
+        `Employee ${event.employeeName} has overlapping jobs scheduled for ${event.date}`,
+        "/schedule", "Review Schedule"
+      ));
       break;
 
     case "customer-inactive":
-      notifications.push(
-        createNotification(
-          "customer",
-          "warning",
-          "Inactive Customer",
-          `Customer ${data.customerName} hasn't had any jobs in ${data.daysSinceJob} days`,
-          `/customers/${data.customerId}`,
-          "Reach Out"
-        )
-      );
+      notifications.push(createNotification(
+        "customer", "warning", "Inactive Customer",
+        `Customer ${event.customerName} hasn't had any jobs in ${event.daysSinceJob} days`,
+        `/customers/${event.customerId}`, "Reach Out"
+      ));
       break;
 
     case "invoice-unpaid":
-      notifications.push(
-        createNotification(
-          "invoice",
-          "warning",
-          "Invoice Overdue",
-          `Invoice #${data.invoiceNumber} is now ${data.daysOverdue} days overdue ($${data.amount})`,
-          `/invoices/${data.invoiceId}`,
-          "Send Reminder"
-        )
-      );
+      notifications.push(createNotification(
+        "invoice", "warning", "Invoice Overdue",
+        `Invoice #${event.invoiceNumber} is now ${event.daysOverdue} days overdue ($${event.amount})`,
+        `/invoices/${event.invoiceId}`, "Send Reminder"
+      ));
       break;
 
     case "low-inventory":
-      notifications.push(
-        createNotification(
-          "system",
-          "warning",
-          "Low Inventory Alert",
-          `${data.itemName} inventory is running low (${data.quantity} units remaining)`,
-          `/inventory`,
-          "Reorder"
-        )
-      );
+      notifications.push(createNotification(
+        "system", "warning", "Low Inventory Alert",
+        `${event.itemName} inventory is running low (${event.quantity} units remaining)`,
+        "/inventory", "Reorder"
+      ));
       break;
 
     case "crew-available":
-      notifications.push(
-        createNotification(
-          "job",
-          "info",
-          "Crew Available",
-          `Team ${data.crewName} is now available for assignments`,
-          `/jobs`,
-          "Assign Jobs"
-        )
-      );
+      notifications.push(createNotification(
+        "job", "info", "Crew Available",
+        `Team ${event.crewName} is now available for assignments`,
+        "/jobs", "Assign Jobs"
+      ));
       break;
   }
 
   return notifications;
 }
 
-/**
- * Get notification icon class based on type and level
- */
 export function getNotificationIcon(level: NotificationLevel): string {
   switch (level) {
-    case "success":
-      return "CheckCircle2";
-    case "error":
-      return "AlertCircle";
-    case "warning":
-      return "AlertTriangle";
+    case "success": return "CheckCircle2";
+    case "error":   return "AlertCircle";
+    case "warning": return "AlertTriangle";
     case "info":
-    default:
-      return "Info";
+    default:        return "Info";
   }
 }
 
-/**
- * Get notification color class
- */
 export function getNotificationColor(level: NotificationLevel): string {
   switch (level) {
-    case "success":
-      return "text-emerald-600 dark:text-emerald-400";
-    case "error":
-      return "text-red-600 dark:text-red-400";
-    case "warning":
-      return "text-amber-600 dark:text-amber-400";
+    case "success": return "text-emerald-600 dark:text-emerald-400";
+    case "error":   return "text-red-600 dark:text-red-400";
+    case "warning": return "text-amber-600 dark:text-amber-400";
     case "info":
-    default:
-      return "text-blue-600 dark:text-blue-400";
+    default:        return "text-blue-600 dark:text-blue-400";
   }
 }
 
-/**
- * Format notification timestamp
- */
 export function formatNotificationTime(date: Date): string {
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
@@ -212,13 +153,9 @@ export function formatNotificationTime(date: Date): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
-  
   return date.toLocaleDateString();
 }
 
-/**
- * Filter notifications by category and read status
- */
 export function filterNotifications(
   notifications: Notification[],
   category?: NotificationCategory,
@@ -231,9 +168,6 @@ export function filterNotifications(
   });
 }
 
-/**
- * Get notification summary
- */
 export function getNotificationSummary(notifications: Notification[]): {
   total: number;
   unread: number;
@@ -243,14 +177,12 @@ export function getNotificationSummary(notifications: Notification[]): {
   const summary = {
     total: notifications.length,
     unread: notifications.filter(n => !n.read).length,
-    byLevel: { info: 0, success: 0, warning: 0, error: 0 },
-    byCategory: { job: 0, schedule: 0, customer: 0, invoice: 0, system: 0, alert: 0 },
+    byLevel: { info: 0, success: 0, warning: 0, error: 0 } as Record<NotificationLevel, number>,
+    byCategory: { job: 0, schedule: 0, customer: 0, invoice: 0, system: 0, alert: 0 } as Record<NotificationCategory, number>,
   };
-
   notifications.forEach(n => {
     summary.byLevel[n.type]++;
     summary.byCategory[n.category]++;
   });
-
   return summary;
 }

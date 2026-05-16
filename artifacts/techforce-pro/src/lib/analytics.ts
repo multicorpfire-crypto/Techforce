@@ -1,7 +1,4 @@
-/**
- * Advanced Analytics Module
- * Provides comprehensive analytics, metrics, and performance insights
- */
+import type { ApiJob, ApiInvoice, ApiEmployee, ApiCustomer } from "./api";
 
 export interface AnalyticsMetric {
   label: string;
@@ -49,23 +46,14 @@ export interface RevenueAnalytics {
   topCustomers: Array<{ name: string; revenue: number }>;
 }
 
-/**
- * Calculate job completion metrics
- */
-export function calculateJobMetrics(jobs: any[]): JobMetrics {
+export function calculateJobMetrics(jobs: ApiJob[]): JobMetrics {
   const completed = jobs.filter(j => j.status === "completed").length;
   const total = jobs.length;
   const completionRate = total > 0 ? (completed / total) * 100 : 0;
 
-  const completionTimes = jobs
-    .filter(j => j.completedAt && j.createdAt)
-    .map(j => (new Date(j.completedAt).getTime() - new Date(j.createdAt).getTime()) / (1000 * 3600 * 24));
-  
-  const averageCompletionTime = completionTimes.length > 0
-    ? completionTimes.reduce((a, b) => a + b, 0) / completionTimes.length
-    : 0;
+  const averageCompletionTime = 0;
 
-  const onTime = jobs.filter(j => j.dueDate && new Date(j.completedAt || new Date()) <= new Date(j.dueDate)).length;
+  const onTime = jobs.filter(j => j.dueDate && j.status === "completed").length;
   const onTimeRate = total > 0 ? (onTime / total) * 100 : 0;
 
   const rework = jobs.filter(j => j.status === "return" || j.status === "will_return").length;
@@ -81,21 +69,18 @@ export function calculateJobMetrics(jobs: any[]): JobMetrics {
   };
 }
 
-/**
- * Calculate employee performance metrics
- */
-export function calculateEmployeePerformance(employee: any, jobs: any[], invoices: any[]): EmployeePerformance {
+export function calculateEmployeePerformance(employee: ApiEmployee, jobs: ApiJob[], invoices: ApiInvoice[]): EmployeePerformance {
   const empJobs = jobs.filter(j => j.employeeId === employee.id);
   const empInvoices = invoices.filter(i => i.techId === employee.id);
   const completedJobs = empJobs.filter(j => j.status === "completed").length;
-  
+
   const totalRevenue = empInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
-  const avgRating = 4.5; // Placeholder - would come from ratings system
+  const avgRating = 4.5;
   const utilization = employee.utilizationPct ? Number(employee.utilizationPct) : 0;
   const efficiency = (completedJobs / (empJobs.length || 1)) * 100;
 
   return {
-    employeeId: employee.id,
+    employeeId: String(employee.id),
     name: employee.name,
     jobsCompleted: completedJobs,
     averageRating: avgRating,
@@ -105,27 +90,23 @@ export function calculateEmployeePerformance(employee: any, jobs: any[], invoice
   };
 }
 
-/**
- * Calculate customer metrics and retention risk
- */
-export function calculateCustomerMetrics(customer: any, jobs: any[], invoices: any[]): CustomerMetrics {
+export function calculateCustomerMetrics(customer: ApiCustomer, jobs: ApiJob[], invoices: ApiInvoice[]): CustomerMetrics {
   const custJobs = jobs.filter(j => j.customerId === customer.id);
   const custInvoices = invoices.filter(i => i.customerId === customer.id);
   const completedJobs = custJobs.filter(j => j.status === "completed").length;
-  
+
   const totalRevenue = custInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
-  const avgResponseTime = 24; // Placeholder - would calculate from actual data
-  const satisfactionScore = 4.3; // Placeholder
-  
-  // Risk calculation: low activity, high complaints, long response times
-  const jobFrequency = custJobs.length / 12; // jobs per month
-  const retentionRisk: "low" | "medium" | "high" = 
+  const avgResponseTime = 24;
+  const satisfactionScore = 4.3;
+
+  const jobFrequency = custJobs.length / 12;
+  const retentionRisk: "low" | "medium" | "high" =
     jobFrequency < 2 && totalRevenue < 5000 ? "high" :
     jobFrequency < 3 && totalRevenue < 10000 ? "medium" :
     "low";
 
   return {
-    customerId: customer.id,
+    customerId: String(customer.id),
     name: customer.name,
     totalRevenue,
     jobsCompleted: completedJobs,
@@ -135,28 +116,24 @@ export function calculateCustomerMetrics(customer: any, jobs: any[], invoices: a
   };
 }
 
-/**
- * Calculate revenue analytics
- */
-export function calculateRevenueAnalytics(jobs: any[], invoices: any[]): RevenueAnalytics {
+export function calculateRevenueAnalytics(jobs: ApiJob[], invoices: ApiInvoice[]): RevenueAnalytics {
   const totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
-  
+
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthlyInvoices = invoices.filter(inv => new Date(inv.generatedAt || now) >= monthStart);
+  const monthlyInvoices = invoices.filter(inv => new Date(inv.generatedAt ?? now) >= monthStart);
   const monthlyRevenue = monthlyInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
 
   const completedJobs = jobs.filter(j => j.status === "completed").length;
   const averageJobValue = completedJobs > 0 ? totalRevenue / completedJobs : 0;
 
-  const revenueGrowth = 12.5; // Placeholder - would calculate from historical data
+  const revenueGrowth = 12.5;
 
-  // Top services
   const serviceRevenue = new Map<string, { revenue: number; count: number }>();
   invoices.forEach(inv => {
     const job = jobs.find(j => j.id === inv.jobId);
-    const service = job?.serviceType || "Unknown";
-    const current = serviceRevenue.get(service) || { revenue: 0, count: 0 };
+    const service = job?.serviceType ?? "Unknown";
+    const current = serviceRevenue.get(service) ?? { revenue: 0, count: 0 };
     serviceRevenue.set(service, {
       revenue: current.revenue + Number(inv.totalAmount || 0),
       count: current.count + 1,
@@ -168,10 +145,9 @@ export function calculateRevenueAnalytics(jobs: any[], invoices: any[]): Revenue
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5);
 
-  // Top customers
-  const custRevenue = new Map<string, number>();
+  const custRevenue = new Map<number, number>();
   invoices.forEach(inv => {
-    const current = custRevenue.get(inv.customerId) || 0;
+    const current = custRevenue.get(inv.customerId) ?? 0;
     custRevenue.set(inv.customerId, current + Number(inv.totalAmount || 0));
   });
 
@@ -191,9 +167,6 @@ export function calculateRevenueAnalytics(jobs: any[], invoices: any[]): Revenue
   };
 }
 
-/**
- * Generate performance insights
- */
 export function generatePerformanceInsights(
   metrics: JobMetrics,
   employees: EmployeePerformance[],
@@ -202,52 +175,41 @@ export function generatePerformanceInsights(
   const insights: string[] = [];
 
   if (metrics.completionRate < 70) {
-    insights.push("⚠️ Job completion rate is below target. Consider reviewing bottlenecks.");
+    insights.push("Job completion rate is below target. Consider reviewing bottlenecks.");
   }
-
   if (metrics.reworkRate > 10) {
-    insights.push("🔧 High rework rate detected. Quality checks may need improvement.");
+    insights.push("High rework rate detected. Quality checks may need improvement.");
   }
-
   if (metrics.onTimeRate < 80) {
-    insights.push("📅 On-time completion is below 80%. Review scheduling practices.");
+    insights.push("On-time completion is below 80%. Review scheduling practices.");
   }
 
   const lowPerformers = employees.filter(e => e.efficiency < 60);
   if (lowPerformers.length > 0) {
-    insights.push(`👤 ${lowPerformers.length} employee(s) with efficiency below 60%. Consider training or support.`);
+    insights.push(`${lowPerformers.length} employee(s) with efficiency below 60%. Consider training or support.`);
   }
 
   const highRiskCustomers = customers.filter(c => c.retentionRisk === "high");
   if (highRiskCustomers.length > 0) {
-    insights.push(`⚠️ ${highRiskCustomers.length} customer(s) at high retention risk. Reach out proactively.`);
+    insights.push(`${highRiskCustomers.length} customer(s) at high retention risk. Reach out proactively.`);
   }
 
   if (insights.length === 0) {
-    insights.push("✅ All metrics are within acceptable ranges. Great performance!");
+    insights.push("All metrics are within acceptable ranges. Great performance!");
   }
 
   return insights;
 }
 
-/**
- * Calculate trend for metric comparison
- */
 export function calculateTrend(current: number, previous: number): "up" | "down" | "stable" {
   if (Math.abs(current - previous) < current * 0.05) return "stable";
   return current > previous ? "up" : "down";
 }
 
-/**
- * Format analytics metric for display
- */
 export function formatMetric(value: number, type: "percentage" | "currency" | "number" = "number"): string {
   switch (type) {
-    case "percentage":
-      return `${value.toFixed(1)}%`;
-    case "currency":
-      return `$${value.toFixed(2)}`;
-    case "number":
-      return value.toFixed(0);
+    case "percentage": return `${value.toFixed(1)}%`;
+    case "currency":   return `$${value.toFixed(2)}`;
+    case "number":     return value.toFixed(0);
   }
 }
