@@ -2,14 +2,15 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { ConvexInvoice, ConvexCustomer, ConvexEmployee } from "@/lib/convex-types";
 import { FileText, Plus, X, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, statusColor } from "@/lib/utils";
 
 export function InvoicesPage() {
-  const invoices = (useQuery(api.invoices.list, {}) ?? []) as any[];
-  const customers = (useQuery(api.customers.list) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const invoices = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
+  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
   const [showForm, setShowForm] = useState(false);
@@ -32,7 +33,7 @@ export function InvoicesPage() {
     catch (e) { toast.error(String(e)); }
   }
 
-  const totals = { draft: invoices.filter((i: any) => i.status === "draft").reduce((s: number, i: any) => s + i.totalAmount, 0), sent: invoices.filter((i: any) => i.status === "sent").reduce((s: number, i: any) => s + i.totalAmount, 0), paid: invoices.filter((i: any) => i.status === "paid").reduce((s: number, i: any) => s + i.totalAmount, 0) };
+  const totals = { draft: invoices.filter(i => i.status === "draft").reduce((s, i) => s + i.totalAmount, 0), sent: invoices.filter(i => i.status === "sent").reduce((s, i) => s + i.totalAmount, 0), paid: invoices.filter(i => i.status === "paid").reduce((s, i) => s + i.totalAmount, 0) };
 
   return (
     <div className="space-y-5">
@@ -62,7 +63,7 @@ export function InvoicesPage() {
           </tr></thead>
           <tbody className="divide-y">
             {invoices.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices yet</td></tr>}
-            {invoices.map((inv: any) => (
+            {invoices.map(inv => (
               <>
                 <tr key={inv._id} className="hover:bg-gray-50">
                   <td className="px-4 py-3 font-mono text-xs font-medium">{inv.invoiceNumber}</td>
@@ -84,7 +85,7 @@ export function InvoicesPage() {
                   <tr key={`${inv._id}-detail`} className="bg-gray-50">
                     <td colSpan={6} className="px-6 py-3">
                       <div className="text-xs space-y-1">
-                        {inv.lineItems?.map((li: any, i: number) => (
+                        {inv.lineItems?.map((li: { service: string; quantity: number; rate: number; total: number }, i: number) => (
                           <div key={i} className="flex gap-4"><span className="font-medium">{li.service}</span><span>{li.quantity} × {formatCurrency(li.rate)}</span><span className="font-semibold">{formatCurrency(li.total)}</span></div>
                         ))}
                       </div>
@@ -104,7 +105,7 @@ export function InvoicesPage() {
             <div className="space-y-3">
               <div><label className="text-xs font-medium text-gray-600 block mb-1">Customer *</label>
               <select value={form.customerId} onChange={e => setForm(f => ({...f, customerId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                <option value="">Select…</option>{customers.map((c: any) => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
+                <option value="">Select…</option>{customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
               <div><label className="text-xs font-medium text-gray-600 block mb-1">Service *</label><input value={form.service} onChange={e => setForm(f => ({...f, service: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="text-xs font-medium text-gray-600 block mb-1">Quantity</label><input type="number" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
@@ -112,7 +113,7 @@ export function InvoicesPage() {
               </div>
               <div><label className="text-xs font-medium text-gray-600 block mb-1">Technician</label>
               <select value={form.techId} onChange={e => setForm(f => ({...f, techId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                <option value="">None</option>{employees.map((e: any) => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
+                <option value="">None</option>{employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
               <div className="bg-gray-50 rounded-lg p-3 text-sm"><span className="font-medium">Total: {formatCurrency(form.quantity * form.rate)}</span></div>
             </div>
             <div className="flex gap-2 mt-5">

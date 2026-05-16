@@ -261,14 +261,15 @@ export function CustomerInvoicesPage() {
   const { user } = useAuth();
   const allInvoices = (useQuery(api.invoices.list) ?? []) as ConvexInvoice[];
   const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  // Map auth numeric ID to Convex customer _id
+  // Sort by creation time for deterministic ordering, then index by numeric auth ID
   const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
-  const myCust: ConvexCustomer | undefined = allCustomers[custId - 1];
+  const sortedCustomers = [...allCustomers].sort((a, b) => a._creationTime - b._creationTime);
+  const myCust: ConvexCustomer | undefined = sortedCustomers[custId - 1];
   // Never fall back to showing all invoices — show nothing while loading or if lookup fails
   const invoices = myCust ? allInvoices.filter(i => i.customerId === myCust._id) : [];
   const [docs, setDocs] = useState<CustomerDocument[]>([]);
     const [tab, setTab] = useState<"all" | "open" | "paid">("all");
-  const [selectedInv, setSelectedInv] = useState<any | null>(null);
+  const [selectedInv, setSelectedInv] = useState<ConvexInvoice | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [viewingDoc, setViewingDoc] = useState<CustomerDocument | null>(null);
   const [docViewOpen, setDocViewOpen] = useState(false);
@@ -276,7 +277,7 @@ export function CustomerInvoicesPage() {
   const customerId = myCust?._id ?? null;
 
 
-  function openInvoice(inv: any) {
+  function openInvoice(inv: ConvexInvoice) {
     setSelectedInv(inv);
     setDetailOpen(true);
     // Mark the corresponding document as viewed

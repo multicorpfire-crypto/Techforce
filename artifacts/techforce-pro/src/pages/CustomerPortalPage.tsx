@@ -473,8 +473,9 @@ export function CustomerPortalPage() {
 
   // Parse numeric customer ID from auth userId (e.g. "cust-1" → 1, "1" → 1)
   const customerId = parseInt(userId.replace(/\D/g, "")) || 1;
-  // Map numeric auth ID to Convex customer document (customers are ordered by insertion)
-  const myCust: ConvexCustomer | undefined = allCustomers[customerId - 1];
+  // Sort by creation time for deterministic ordering, then index by numeric auth ID
+  const sortedCustomers = [...allCustomers].sort((a, b) => a._creationTime - b._creationTime);
+  const myCust: ConvexCustomer | undefined = sortedCustomers[customerId - 1];
 
   // Derived: jobs + invoices scoped to this customer — never fall back to all data while loading
   const myJobs     = myCust ? apiJobs.filter(j     => j.customerId    === myCust._id) : [];

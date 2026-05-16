@@ -22,3 +22,9 @@ export type ConvexEmployee = Doc<"employees">;
 export type ConvexServiceRequest = Doc<"serviceRequests"> & {
   customerName: string;
 };
+
+/** Recurring schedule document as returned by api.recurringSchedules.list. */
+export type ConvexRecurringSchedule = Doc<"recurringSchedules">;
+
+/** Time-off request document as returned by api.timeoff.list. */
+export type ConvexTimeOff = Doc<"timeOffRequests">;

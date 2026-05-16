@@ -35,9 +35,10 @@ export function CustomerNonCompliancePage() {
   const [notices, setNotices] = useState<NCNotice[]>([]);
   const rawJobs = (useQuery(api.jobs.list) ?? []) as ConvexJob[];
   const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  // Map auth numeric ID to Convex customer _id
+  // Sort by creation time for deterministic ordering, then index by numeric auth ID
   const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
-  const myCust: ConvexCustomer | undefined = allCustomers[custId - 1];
+  const sortedCustomers = [...allCustomers].sort((a, b) => a._creationTime - b._creationTime);
+  const myCust: ConvexCustomer | undefined = sortedCustomers[custId - 1];
   // Never fall back to showing all jobs — show nothing while loading or if lookup fails
   const allJobs = myCust ? rawJobs.filter(j => j.customerId === myCust._id) : [];
   const ncJobs = allJobs.filter(j => j.status === "non_compliant");

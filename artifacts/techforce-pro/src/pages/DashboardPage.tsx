@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { ConvexJob, ConvexInvoice, ConvexEmployee, ConvexCustomer } from "@/lib/convex-types";
 import {
   AlertTriangle, ArrowRight, CalendarOff, Clock,
   DollarSign, Flame, TrendingDown, TrendingUp, Users, Wrench, Zap,
@@ -28,26 +29,26 @@ export function DashboardPage() {
   });
 
   const summary = useQuery(api.dashboard.summary);
-  const employees = useQuery(api.employees.list) ?? [];
-  const jobs = useQuery(api.jobs.list, {}) ?? [];
-  const invoices = useQuery(api.invoices.list, {}) ?? [];
-  const leaks = useQuery(api.dashboard.profitLeaks) ?? [];
-  const customers = useQuery(api.customers.list) ?? [];
+  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const jobs = (useQuery(api.jobs.list, {}) ?? []) as ConvexJob[];
+  const invoices = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
+  const leaks = (useQuery(api.dashboard.profitLeaks) ?? []) as { title: string; description: string; impact?: number }[];
+  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   const createJob = useMutation(api.jobs.create);
 
   const loading = summary === undefined;
 
-  const completedJobs = (jobs as any[]).filter((j: any) => j.status === "completed").length;
-  const activeJobs    = (jobs as any[]).filter((j: any) => j.status === "in-progress" || j.status === "in_progress").length;
-  const pendingJobs   = (jobs as any[]).filter((j: any) => j.status === "pending").length;
-  const issueJobs     = (jobs as any[]).filter((j: any) => j.status === "return" || j.status === "will_return" || j.status === "reschedule").length;
-  const totalJobs     = (jobs as any[]).length || 1;
+  const completedJobs = jobs.filter(j => j.status === "completed").length;
+  const activeJobs    = jobs.filter(j => j.status === "in-progress" || j.status === "in_progress").length;
+  const pendingJobs   = jobs.filter(j => j.status === "pending").length;
+  const issueJobs     = jobs.filter(j => j.status === "return" || j.status === "will_return" || j.status === "reschedule").length;
+  const totalJobs     = jobs.length || 1;
 
-  const pendingInvoices = (invoices as any[]).filter((inv: any) => inv.status === "draft" || inv.status === "pending");
-  const overdueInvoices = (invoices as any[]).filter((inv: any) => inv.status === "overdue");
-  const pendingInvoiceTotal = pendingInvoices.reduce((s: number, inv: any) => s + (inv.totalAmount ?? 0), 0);
+  const pendingInvoices = invoices.filter(inv => inv.status === "draft" || inv.status === "pending");
+  const overdueInvoices = invoices.filter(inv => inv.status === "overdue");
+  const pendingInvoiceTotal = pendingInvoices.reduce((s, inv) => s + (inv.totalAmount ?? 0), 0);
 
-  const activeEmployees = (employees as any[]).filter((e: any) => e.isActive);
+  const activeEmployees = employees.filter(e => e.isActive);
 
   const stats = [
     {
@@ -80,7 +81,7 @@ export function DashboardPage() {
     if (!emergencyForm.customerId) return;
     setEmergencySaving(true);
     try {
-      const custId = (customers as any[]).find((c: any) => c._id === emergencyForm.customerId)?._id;
+      const custId = customers.find(c => c._id === emergencyForm.customerId)?._id;
       if (!custId) { toast.error("Customer not found"); return; }
       await createJob({
         customerId: custId,
@@ -140,7 +141,7 @@ export function DashboardPage() {
                   onChange={e => setEmergencyForm(f => ({ ...f, customerId: e.target.value }))}
                 >
                   <option value="">Select customer</option>
-                  {(customers as any[]).map((c: any) => (
+                  {customers.map(c => (
                     <option key={c._id} value={c._id}>{c.name}</option>
                   ))}
                 </select>
@@ -153,7 +154,7 @@ export function DashboardPage() {
                   onChange={e => setEmergencyForm(f => ({ ...f, employeeId: e.target.value }))}
                 >
                   <option value="">Auto — Nearest Available</option>
-                  {activeEmployees.map((e: any) => (
+                  {activeEmployees.map(e => (
                     <option key={e._id} value={e._id}>{e.name}</option>
                   ))}
                 </select>
@@ -285,14 +286,14 @@ export function DashboardPage() {
           </div>
           <div className="rounded-lg border p-3 text-center">
             <div className="text-xs text-gray-500 mb-1">Total</div>
-            <div className="text-xl font-extrabold">{loading ? "—" : (invoices as any[]).length}</div>
-            <div className="text-[10px] text-gray-400">${loading ? "—" : (invoices as any[]).reduce((s: number, inv: any) => s + (inv.totalAmount ?? 0), 0).toLocaleString()} billed</div>
+            <div className="text-xl font-extrabold">{loading ? "—" : invoices.length}</div>
+            <div className="text-[10px] text-gray-400">${loading ? "—" : invoices.reduce((s, inv) => s + (inv.totalAmount ?? 0), 0).toLocaleString()} billed</div>
           </div>
         </div>
       </div>
 
       {/* Profit Leak Alerts */}
-      {(leaks as any[]).length > 0 && (
+      {leaks.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-5">
           <div className="flex items-center gap-2 mb-3">
             <AlertTriangle className="size-4 text-red-600" />
@@ -302,7 +303,7 @@ export function DashboardPage() {
             </button>
           </div>
           <div className="space-y-2">
-            {(leaks as any[]).map((leak: any, i: number) => (
+            {leaks.map((leak, i) => (
               <div
                 key={i}
                 className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 py-2 border-b border-red-200/50 last:border-0 text-sm cursor-pointer"
@@ -338,7 +339,7 @@ export function DashboardPage() {
           {activeEmployees.length === 0 && (
             <p className="text-sm text-gray-400 col-span-3 text-center py-4">No employees — load demo data</p>
           )}
-          {activeEmployees.map((emp: any) => {
+          {activeEmployees.map(emp => {
             const pct = emp.allowedShopDays > 0 ? (emp.shopDaysUsedYtd / emp.allowedShopDays) * 100 : 0;
             const remaining = emp.allowedShopDays - emp.shopDaysUsedYtd;
             const isWarning = pct >= 80;
@@ -393,10 +394,10 @@ export function DashboardPage() {
           </button>
         </div>
         <div className="divide-y">
-          {(jobs as any[]).length === 0 && (
+          {jobs.length === 0 && (
             <p className="text-center text-sm text-gray-400 py-8">No jobs yet — load demo data</p>
           )}
-          {[...(jobs as any[])].sort((a, b) => (b._creationTime ?? 0) - (a._creationTime ?? 0)).slice(0, 6).map((job: any) => (
+          {[...jobs].sort((a, b) => (b._creationTime ?? 0) - (a._creationTime ?? 0)).slice(0, 6).map(job => (
             <div key={job._id} className="px-5 py-3 flex items-center justify-between hover:bg-gray-50 transition-colors cursor-pointer" onClick={() => navigate("/jobs")}>
               <div>
                 <p className="text-sm font-medium text-gray-900">{job.customerName ?? "Unknown"}</p>

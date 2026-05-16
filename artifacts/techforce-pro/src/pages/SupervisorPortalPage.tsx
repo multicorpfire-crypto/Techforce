@@ -50,6 +50,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { ConvexEmployee, ConvexJob, ConvexTimeOff } from "@/lib/convex-types";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
@@ -83,15 +84,15 @@ const operationalAlerts = [
 // ─── Component ────────────────────────────────────────────────────────────
 
 export function SupervisorPortalPage() {
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
-  const jobs      = (useQuery(api.jobs.list)       ?? []) as any[];
-  const timeoffs  = (useQuery(api.timeoff.list)    ?? []) as any[];
+  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const jobs      = (useQuery(api.jobs.list)       ?? []) as ConvexJob[];
+  const timeoffs  = (useQuery(api.timeoff.list)    ?? []) as ConvexTimeOff[];
   const today     = new Date().toISOString().slice(0, 10);
-  const todayOff  = timeoffs.filter((t: any) => t.status === "approved" && t.startDate <= today && t.endDate >= today);
+  const todayOff  = timeoffs.filter(t => t.status === "approved" && (t.requestedDate ?? "") <= today && (t.endDate ?? today) >= today);
 
   const navigate = useNavigate();
 
-  const pendingCount: number = timeoffs.filter((t: any) => t.status === "pending").length;
+  const pendingCount: number = timeoffs.filter(t => t.status === "pending").length;
 
 
   // Read live data on render

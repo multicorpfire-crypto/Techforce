@@ -2,17 +2,19 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { ConvexRecurringSchedule, ConvexCustomer, ConvexEmployee } from "@/lib/convex-types";
 import { RefreshCw, Plus, X, Pause, Play } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 
 const SERVICE_TYPES = ["Kitchen Suppression","Sprinkler Inspection","Fire Extinguisher","Backflow Testing","Alarm Inspection"];
-const INTERVALS = ["monthly","quarterly","biannual","annual","custom"];
+const INTERVALS = ["monthly","quarterly","biannual","annual","custom"] as const;
+type IntervalType = typeof INTERVALS[number];
 
 export function RecurringJobsPage() {
-  const schedules = (useQuery(api.recurringSchedules.list) ?? []) as any[];
-  const customers = (useQuery(api.customers.list) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const schedules = (useQuery(api.recurringSchedules.list) ?? []) as ConvexRecurringSchedule[];
+  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ customerId: "", employeeId: "", serviceType: SERVICE_TYPES[0], intervalType: "quarterly", customDays: "", startDate: "", revenue: 0, notes: "" });
 
@@ -24,21 +26,21 @@ export function RecurringJobsPage() {
   async function handleCreate() {
     if (!form.customerId || !form.startDate) { toast.error("Customer and start date required"); return; }
     try {
-      await create({ customerId: form.customerId as Id<"customers">, employeeId: form.employeeId ? form.employeeId as Id<"employees"> : undefined, serviceType: form.serviceType, intervalType: form.intervalType as any, customDays: form.customDays ? Number(form.customDays) : undefined, startDate: form.startDate, revenue: form.revenue, notes: form.notes || undefined });
+      await create({ customerId: form.customerId as Id<"customers">, employeeId: form.employeeId ? form.employeeId as Id<"employees"> : undefined, serviceType: form.serviceType, intervalType: form.intervalType as IntervalType, customDays: form.customDays ? Number(form.customDays) : undefined, startDate: form.startDate, revenue: form.revenue, notes: form.notes || undefined });
       toast.success("Schedule created");
       setShowForm(false);
     } catch (e) { toast.error(String(e)); }
   }
 
-  const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c.name]));
-  const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e.name]));
+  const custMap = Object.fromEntries(customers.map(c => [c._id, c.name]));
+  const empMap = Object.fromEntries(employees.map(e => [e._id, e.name]));
 
   const statusColor: Record<string,string> = { active:"bg-green-100 text-green-700", paused:"bg-yellow-100 text-yellow-700", completed:"bg-gray-100 text-gray-600" };
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <div><h1 className="text-2xl font-bold flex items-center gap-2"><RefreshCw className="size-6" /> Recurring Schedules</h1><p className="text-sm text-gray-500">{schedules.filter((s: any) => s.status === "active").length} active</p></div>
+        <div><h1 className="text-2xl font-bold flex items-center gap-2"><RefreshCw className="size-6" /> Recurring Schedules</h1><p className="text-sm text-gray-500">{schedules.filter(s => s.status === "active").length} active</p></div>
         <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700"><Plus className="size-4" /> New Schedule</button>
       </div>
 
@@ -57,7 +59,7 @@ export function RecurringJobsPage() {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {schedules.map((s: any) => (
+            {schedules.map(s => (
               <tr key={s._id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 font-medium">{custMap[s.customerId] ?? "—"}</td>
                 <td className="px-4 py-3 text-gray-600">{s.serviceType}</td>
@@ -83,8 +85,8 @@ export function RecurringJobsPage() {
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between"><h2 className="text-lg font-bold">New Recurring Schedule</h2><button onClick={() => setShowForm(false)}><X className="size-5" /></button></div>
-            <div><label className="text-xs font-medium text-gray-600">Customer *</label><select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.customerId} onChange={e => setForm(f => ({...f, customerId: e.target.value}))}><option value="">Select customer</option>{customers.map((c: any) => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
-            <div><label className="text-xs font-medium text-gray-600">Technician</label><select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.employeeId} onChange={e => setForm(f => ({...f, employeeId: e.target.value}))}><option value="">Unassigned</option>{employees.map((e: any) => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
+            <div><label className="text-xs font-medium text-gray-600">Customer *</label><select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.customerId} onChange={e => setForm(f => ({...f, customerId: e.target.value}))}><option value="">Select customer</option>{customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
+            <div><label className="text-xs font-medium text-gray-600">Technician</label><select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.employeeId} onChange={e => setForm(f => ({...f, employeeId: e.target.value}))}><option value="">Unassigned</option>{employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
             <div><label className="text-xs font-medium text-gray-600">Service Type</label><select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.serviceType} onChange={e => setForm(f => ({...f, serviceType: e.target.value}))}>{SERVICE_TYPES.map(s => <option key={s}>{s}</option>)}</select></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-gray-600">Interval</label><select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.intervalType} onChange={e => setForm(f => ({...f, intervalType: e.target.value}))}>{INTERVALS.map(i => <option key={i}>{i}</option>)}</select></div>
