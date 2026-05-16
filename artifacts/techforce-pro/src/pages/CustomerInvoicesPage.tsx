@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ConvexInvoice, ConvexCustomer } from "@/lib/convex-types";
+import type { ConvexInvoice, ConvexCustomer, InvoiceLineItem } from "@/lib/convex-types";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download,
   Eye, FileCheck, FileText, Image, ReceiptText, Send, Sparkles,
@@ -64,7 +64,7 @@ function StatusBadge({ status }: { status: string }) {
 
 // ─── Invoice Detail Dialog ─────────────────────────────────────────────────────
 
-function InvoiceDetailDialog({ inv, open, onClose }: { inv: any | null; open: boolean; onClose: () => void }) {
+function InvoiceDetailDialog({ inv, open, onClose }: { inv: ConvexInvoice | null; open: boolean; onClose: () => void }) {
   if (!inv) return null;
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
@@ -79,7 +79,7 @@ function InvoiceDetailDialog({ inv, open, onClose }: { inv: any | null; open: bo
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
             {([
               ["Invoice #", inv.invoiceNumber],
-              ["Date", fmtDate(inv.generatedAt)],
+              ["Date", fmtDate(new Date(inv._creationTime).toISOString().slice(0, 10))],
               ["Status", <StatusBadge key="s" status={inv.status} />],
               ["Service Provider", "Multicorp Fire Protection Services"],
               ["Technician", inv.techName ?? "—"],
@@ -119,7 +119,7 @@ function InvoiceDetailDialog({ inv, open, onClose }: { inv: any | null; open: bo
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
-                  {inv.lineItems.map((l: any, i: number) => (
+                  {inv.lineItems.map((l: InvoiceLineItem, i: number) => (
                     <tr key={i} className="hover:bg-muted/20">
                       <td className="px-3 py-2.5 font-medium">{l.service}</td>
                       <td className="px-3 py-2.5 text-center text-xs">{l.quantity}</td>
@@ -303,8 +303,8 @@ export function CustomerInvoicesPage() {
     return true;
   });
 
-  const totalDue = invoices.filter(i => i.status === "sent" || i.status === "overdue").reduce((s: number, i: any) => s + i.totalAmount, 0);
-  const totalPaid = invoices.filter(i => i.status === "paid").reduce((s: number, i: any) => s + i.totalAmount, 0);
+  const totalDue = invoices.filter(i => i.status === "sent" || i.status === "overdue").reduce((s, i) => s + i.totalAmount, 0);
+  const totalPaid = invoices.filter(i => i.status === "paid").reduce((s, i) => s + i.totalAmount, 0);
   const overdueCount = invoices.filter(i => i.status === "overdue").length;
   const unviewedDocs = docs.filter(d => !d.viewed).length;
 
@@ -429,7 +429,7 @@ export function CustomerInvoicesPage() {
                         {isUnread && <Badge className="text-[9px] px-1.5 bg-primary shrink-0">New</Badge>}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {fmtDate(inv.generatedAt)}
+                        {fmtDate(new Date(inv._creationTime).toISOString().slice(0, 10))}
                         {inv.lineItems.length > 0 && ` · ${inv.lineItems[0].service}`}
                         {inv.lineItems.length > 1 && ` +${inv.lineItems.length - 1} more`}
                       </div>

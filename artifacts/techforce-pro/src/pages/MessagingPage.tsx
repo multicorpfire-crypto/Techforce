@@ -3,6 +3,7 @@ import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Bot, Send, Plus, MessageSquare, Loader2, User, ChevronRight, Sparkles } from "lucide-react";
+import type { ConvexConversation } from "@/lib/convex-types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -39,7 +40,7 @@ function ConversationList({
   onSelect,
   onNew,
 }: {
-  conversations: any[];
+  conversations: ConvexConversation[];
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;

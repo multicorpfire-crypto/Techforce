@@ -1,4 +1,4 @@
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 
 /** Job document as returned by api.jobs.list (includes joined names). */
 export type ConvexJob = Doc<"jobs"> & {
@@ -34,6 +34,27 @@ export type ConvexTimeOff = Doc<"timeOffRequests">;
 export type ConvexOpenJob = Doc<"openJobs"> & {
   coTechnicianNames?: string[];
 };
+
+/** Appointment document as returned by api.appointments.list. */
+export type ConvexAppointment = Doc<"appointments">;
+
+/** A single line-item inside an invoice. */
+export interface InvoiceLineItem {
+  service: string;
+  quantity: number;
+  rate: number;
+  total: number;
+}
+
+/** Van document from the vans table. */
+export type ConvexVan = Doc<"vans">;
+
+/** Conversation document. */
+export interface ConvexConversation {
+  _id: Id<"conversations">;
+  _creationTime: number;
+  title?: string;
+}
 
 /**
  * A job card item shown in the tech portal — either a real ConvexJob or a

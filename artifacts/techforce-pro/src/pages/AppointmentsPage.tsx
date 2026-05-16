@@ -4,12 +4,13 @@ import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CalendarDays, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import type { ConvexAppointment } from "@/lib/convex-types";
 
 const TYPES = ["meeting","inspection","training","site_visit","other"];
 
 export function AppointmentsPage() {
   const { user } = useAuth();
-  const appointments = (useQuery(api.appointments.list) ?? []) as any[];
+  const appointments = (useQuery(api.appointments.list) ?? []) as ConvexAppointment[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", description: "", date: "", startTime: "09:00", endTime: "", type: "meeting", participants: "", location: "", notes: "" });
 
@@ -27,12 +28,12 @@ export function AppointmentsPage() {
   }
 
   const today = new Date().toISOString().slice(0,10);
-  const upcoming = [...appointments].filter((a: any) => a.date >= today).sort((a: any, b: any) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
-  const past = [...appointments].filter((a: any) => a.date < today).sort((a: any, b: any) => b.date.localeCompare(a.date));
+  const upcoming = [...appointments].filter(a => a.date >= today).sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  const past = [...appointments].filter(a => a.date < today).sort((a, b) => b.date.localeCompare(a.date));
 
   const typeColor: Record<string,string> = { meeting:"bg-blue-100 text-blue-700", inspection:"bg-orange-100 text-orange-700", training:"bg-purple-100 text-purple-700", site_visit:"bg-green-100 text-green-700", other:"bg-gray-100 text-gray-600" };
 
-  function ApptCard({ appt }: { appt: any }) {
+  function ApptCard({ appt }: { appt: ConvexAppointment }) {
     return (
       <div className="bg-white rounded-xl border p-4 flex items-start gap-4">
         <div className="shrink-0 text-center bg-gray-50 rounded-lg px-3 py-2 min-w-[56px]">
@@ -66,14 +67,14 @@ export function AppointmentsPage() {
       {upcoming.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Upcoming</h2>
-          {upcoming.map((a: any) => <ApptCard key={a._id} appt={a} />)}
+          {upcoming.map(a => <ApptCard key={a._id} appt={a} />)}
         </div>
       )}
 
       {past.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Past</h2>
-          {past.slice(0,5).map((a: any) => <ApptCard key={a._id} appt={a} />)}
+          {past.slice(0,5).map(a => <ApptCard key={a._id} appt={a} />)}
         </div>
       )}
 
