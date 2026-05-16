@@ -17,7 +17,7 @@ title = "TechForce Pro — Full Source Code"
 id = "jUyL20I937ItXfuoSA5Ca"
 uri = "file://techforce-pro-full.zip"
 type = "unspecified"
-title = "TechForce Pro — Full Project (140.9 MB)"
+title = "TechForce Pro — Full Project (no node_modules)"
 
 [[outputs]]
 id = "RFZj3Z_TtuQD9nbTxFMzd"
