@@ -10,6 +10,21 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 
 const router = Router();
 
+// ─── Per-IP rate limiter for the stateless /chat endpoint ────────────────────
+const chatRateLimit = new Map<string, { count: number; resetAt: number }>();
+
+function allowChatRequest(ip: string, maxPerWindow = 60, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const entry = chatRateLimit.get(ip);
+  if (!entry || entry.resetAt < now) {
+    chatRateLimit.set(ip, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxPerWindow) return false;
+  entry.count++;
+  return true;
+}
+
 const SYSTEM_PROMPT = `You are TechForce AI — an intelligent assistant for Multicorp Fire Protection Services, a commercial fire protection company based in Columbia, MD. You act as a personalized secretary for managers and supervisors.
 
 You help with:
@@ -248,6 +263,13 @@ router.post("/chat", async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+
+  const clientIp = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "unknown";
+  if (!allowChatRequest(clientIp)) {
+    res.write(`data: ${JSON.stringify({ error: "Too many requests. Please wait a moment before trying again." })}\n\n`);
+    res.end();
+    return;
+  }
 
   try {
     const { messages } = req.body as { messages: Array<{ role: string; content: string }> };

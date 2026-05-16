@@ -54,15 +54,24 @@ const BLANK = {
   contactPhone: "", contactEmail: "", inspectionFrequency: "annual", isActive: true,
 };
 
+type CustomerLocation = {
+  _id: string;
+  name: string;
+  address: string;
+  isPrimary: boolean;
+  contactName?: string | null;
+  contactPhone?: string | null;
+};
+
 function CustomerLocations({ customerId }: { customerId: Id<"customers"> }) {
-  const locations = (useQuery(api.customers.listLocations, { customerId }) ?? []) as any[];
+  const locations = (useQuery(api.customers.listLocations, { customerId }) ?? []) as CustomerLocation[];
   return (
     <div className="border-t bg-gray-50 px-5 py-3">
       <p className="text-xs font-semibold text-gray-500 uppercase mb-2">
         Service Locations ({locations.length})
       </p>
       <div className="space-y-1">
-        {locations.map((loc: any) => (
+        {locations.map((loc) => (
           <div key={loc._id} className="flex items-center gap-2 text-sm">
             <MapPin className="size-3 text-gray-400 shrink-0" />
             <span className="font-medium">{loc.name}</span>
