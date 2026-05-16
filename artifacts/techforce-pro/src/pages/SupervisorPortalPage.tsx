@@ -64,22 +64,7 @@ function readLiveStatuses(): Record<string, TechStatus> {
   try { return JSON.parse(localStorage.getItem("tfpro_job_statuses") ?? "{}"); } catch { return {}; }
 }
 
-// Simulated GPS coordinates per employee index
-const GPS_COORDS = [
-  "39.2048° N, 76.8611° W",
-  "39.1812° N, 76.6685° W",
-  "39.2679° N, 76.7984° W",
-  "39.1367° N, 76.8234° W",
-  "39.2123° N, 76.8456° W",
-  "39.2534° N, 76.8123° W",
-];
-
-// Operational cert alerts (static)
-const operationalAlerts = [
-  { tech: "Derek Williams", message: "Sprinkler certification expires in 60 days — schedule renewal training", severity: "medium" as const },
-  { tech: "James Rodriguez", message: "Extinguisher cert expires in 10 days — CRITICAL action required", severity: "high" as const },
-  { tech: "Kevin Park", message: "3 jobs rescheduled this month — review route planning", severity: "medium" as const },
-];
+const GPS_FALLBACK = "39.2156° N, 76.8585° W";
 
 // ─── Component ────────────────────────────────────────────────────────────
 
@@ -87,6 +72,7 @@ export function SupervisorPortalPage() {
   const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
   const jobs      = (useQuery(api.jobs.list)       ?? []) as ConvexJob[];
   const timeoffs  = (useQuery(api.timeoff.list)    ?? []) as ConvexTimeOff[];
+  const vans      = (useQuery(api.vans.list)        ?? []) as any[];
   const today     = new Date().toISOString().slice(0, 10);
   const todayOff  = timeoffs.filter(t => t.status === "approved" && (t.requestedDate ?? "") <= today && (t.endDate ?? today) >= today);
 
@@ -99,6 +85,10 @@ export function SupervisorPortalPage() {
   const liveStatuses = readLiveStatuses();
 
   // Derive live tech tracker from real employees + jobs + localStorage
+  const vanByEmpId = Object.fromEntries(
+    vans.filter((v: any) => v.assignedEmployeeId).map((v: any) => [String(v.assignedEmployeeId), v])
+  );
+
   const liveTechData = employees.map((emp, idx) => {
     const myJobs = jobs.filter(j => String(j.employeeId) === String(emp._id ?? emp.id));
     const completedJobs = myJobs.filter(j => (liveStatuses[String(j.id)] ?? j.status) === "completed");
@@ -139,9 +129,9 @@ export function SupervisorPortalPage() {
       address: activeJob?.customerAddress ?? "9693 Gerwig Lane, Columbia MD 21046",
       progress,
       eta,
-      gps: GPS_COORDS[idx] ?? "39.2156° N, 76.8585° W",
-      vehicle: `Truck #${101 + idx}`,
-      speed: techStatus === "en-route" ? `${32 + idx * 3} mph` : "0 mph (parked)",
+      gps: (() => { const v = vanByEmpId[String(emp._id ?? "")]; return v?.lat ? `${Number(v.lat).toFixed(4)}° N, ${Math.abs(Number(v.lng)).toFixed(4)}° W` : GPS_FALLBACK; })(),
+      vehicle: vanByEmpId[String(emp._id ?? "")]?.name ?? `Van ${idx + 1}`,
+      speed: (() => { const v = vanByEmpId[String(emp._id ?? "")]; return v?.speed != null ? `${Math.round(Number(v.speed))} mph` : (techStatus === "en-route" ? "moving" : "0 mph"); })(),
       jobsDone: completedJobs.length,
       totalJobs: myJobs.length,
     };
@@ -583,37 +573,6 @@ export function SupervisorPortalPage() {
         </Card>
       )}
 
-      {/* Operational Alerts */}
-      {operationalAlerts.length > 0 && (
-        <Card className="border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle className="size-4 text-amber-600" />
-              <span className="text-sm font-bold text-amber-700 dark:text-amber-400">Operational Alerts</span>
-            </div>
-            <div className="space-y-2">
-              {operationalAlerts.map((alert, i: number) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between py-2 border-b border-amber-200/50 last:border-0 cursor-pointer hover:bg-amber-100/30 rounded px-2 -mx-2 transition-colors"
-                  onClick={() => navigate("/employees")}
-                >
-                  <span className="text-sm">
-                    <strong className="text-amber-700 dark:text-amber-400">{alert.tech}:</strong>{" "}
-                    <span className="text-muted-foreground">{alert.message}</span>
-                  </span>
-                  <Badge
-                    variant={alert.severity === "high" ? "destructive" : "secondary"}
-                    className="text-[10px] shrink-0 ml-2"
-                  >
-                    {alert.severity}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Reassign Job Dialog */}
       <Dialog open={reassignOpen} onOpenChange={setReassignOpen}>

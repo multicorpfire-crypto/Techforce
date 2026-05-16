@@ -1,5 +1,5 @@
 import { serviceTypeLabel } from "@/lib/utils";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { downloadDocument } from "@/lib/docDownload";
 import { toast } from "sonner";
 import {
@@ -76,41 +76,6 @@ import { useAuth } from "@/contexts/AuthContext";
 
 // ─── Static customer data ─────────────────────────────────────────────────
 
-const customerLocations = [
-  { id: "L-001", name: "Wilde Lake High School",    address: "5460 Trumpeter Rd, Columbia, MD",           lastService: "Apr 15, 2026", nextService: "Oct 15, 2026", status: "current" },
-  { id: "L-002", name: "Oakland Mills Middle",       address: "9540 Kilimanjaro Rd, Columbia, MD",         lastService: "Apr 16, 2026", nextService: "Oct 16, 2026", status: "current" },
-  { id: "L-003", name: "Talbott Springs Elementary", address: "9550 Basket Ring Rd, Columbia, MD",         lastService: "Mar 22, 2026", nextService: "Sep 22, 2026", status: "current" },
-  { id: "L-004", name: "Harper's Choice Middle",    address: "5450 Beaverkill Rd, Columbia, MD",           lastService: "May 1, 2026",  nextService: "Nov 1, 2026",  status: "current" },
-  { id: "L-005", name: "Hammond High School",        address: "8800 Guilford Rd, Columbia, MD",            lastService: "Feb 10, 2026", nextService: "Aug 10, 2026", status: "due-soon" },
-  { id: "L-006", name: "Admin Building",             address: "10910 Clarksville Pike, Ellicott City, MD", lastService: "Jan 20, 2026", nextService: "Jul 20, 2026", status: "overdue" },
-];
-
-const upcomingServices = [
-  { id: "S-001", location: "Hammond High School",   type: "Extinguisher Annual + Suppression", date: "Jun 18, 2026", tech: "Marcus Taylor",  status: "scheduled", time: "8:00 AM – 12:00 PM" },
-  { id: "S-002", location: "Admin Building",         type: "Full Fire Safety Inspection",       date: "Jun 25, 2026", tech: "Sarah Johnson",  status: "scheduled", time: "9:00 AM – 2:00 PM"  },
-  { id: "S-003", location: "Wilde Lake High School", type: "Sprinkler System Test",             date: "Jul 10, 2026", tech: "TBD",            status: "pending",   time: "7:00 AM – 11:00 AM" },
-];
-
-const pastInspections = [
-  { id: "I-001", locationId: "L-003", location: "Talbott Springs Elementary", type: "Extinguisher Annual",         date: "Mar 22, 2026", tech: "Kevin Park",    result: "pass", units: 24, deficiencies: 0, certFile: "cert_talbott_2026.pdf",   invoiceId: "INV-2026-003", invoiceAmt: "$1,200", reportFile: "report_talbott_2026.pdf", managerNote: "All 24 extinguishers serviced and tagged. Zero deficiencies — great compliance record! Certificate valid through March 2027." },
-  { id: "I-002", locationId: "L-004", location: "Harper's Choice Middle",     type: "Suppression + Extinguisher", date: "May 1, 2026",  tech: "Sarah Johnson", result: "pass", units: 18, deficiencies: 1, certFile: "cert_harpers_2026.pdf",   invoiceId: "INV-2026-007", invoiceAmt: "$2,850", reportFile: "report_harpers_2026.pdf", managerNote: "1 extinguisher requires follow-up replacement within 30 days. All suppression systems passed." },
-  { id: "I-003", locationId: "L-001", location: "Wilde Lake High School",     type: "Full Fire Safety",           date: "Apr 15, 2026", tech: "Angela Davis",  result: "pass", units: 32, deficiencies: 2, certFile: "cert_wildelake_2026.pdf", invoiceId: "INV-2026-005", invoiceAmt: "$3,400", reportFile: "report_wildelake_2026.pdf", managerNote: "2 exit lights need bulb replacement within 60 days — non-urgent. Certificate issued and emailed separately." },
-  { id: "I-004", locationId: "L-002", location: "Oakland Mills Middle",       type: "Extinguisher Annual",         date: "Apr 16, 2026", tech: "Marcus Taylor", result: "pass", units: 20, deficiencies: 0, certFile: "cert_oakland_2026.pdf",   invoiceId: "INV-2026-006", invoiceAmt: "$1,800", reportFile: "report_oakland_2026.pdf", managerNote: "Clean inspection — all 20 units pass. No deficiencies. See you next April!" },
-  { id: "I-005", locationId: "L-005", location: "Hammond High School",        type: "Suppression Inspection",      date: "Feb 10, 2026", tech: "Angela Davis",  result: "fail", units: 14, deficiencies: 3, certFile: "",                         invoiceId: "INV-2026-002", invoiceAmt: "$2,100", reportFile: "report_hammond_2026.pdf", managerNote: "3 deficiencies require corrective action before next inspection. Re-inspection needed within 30 days." },
-];
-
-const locationComms: Record<string, { date: string; from: string; subject: string; body: string; attachments: string[] }[]> = {
-  "L-001": [
-    { date: "Apr 15, 2026", from: "James Rodriguez (Manager)", subject: "Inspection Complete — Wilde Lake", body: "Wilde Lake full fire safety inspection complete. 2 exit lights need bulb replacement within 60 days — non-urgent. Certificate issued and emailed separately.", attachments: ["cert_wildelake_2026.pdf"] },
-  ],
-  "L-003": [
-    { date: "Mar 22, 2026", from: "James Rodriguez (Manager)", subject: "Talbott Springs — Annual complete", body: "All 24 extinguishers serviced and tagged. Zero deficiencies — great compliance record! Certificate is valid through March 2027.", attachments: ["cert_talbott_2026.pdf", "inspection_report_talbott.pdf"] },
-  ],
-  "L-005": [
-    { date: "Feb 10, 2026", from: "James Rodriguez (Manager)", subject: "Hammond High — Follow-up Required", body: "The suppression system at Hammond High School has 3 deficiencies that require corrective action before your next inspection. A re-inspection is needed within 30 days. Please contact our office to schedule.", attachments: [] },
-    { date: "Feb 12, 2026", from: "James Rodriguez (Manager)", subject: "Hammond re-inspection scheduled for Mar 5", body: "We've scheduled the return visit for March 5, 2026. Derek Williams will be on-site at 9 AM. Please ensure the boiler room is accessible.", attachments: [] },
-  ],
-};
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
@@ -486,6 +451,10 @@ export function CustomerPortalPage() {
     api.serviceRequests.list,
     myCust ? { customerId: myCust._id } : "skip",
   ) ?? []) as ConvexServiceRequest[];
+  const myLocations = (useQuery(
+    api.customers.listLocations,
+    myCust ? { customerId: myCust._id } : "skip",
+  ) ?? []) as Array<{ _id: string; name: string; address: string; contactName?: string; contactPhone?: string; isPrimary: boolean; _creationTime: number }>;
   const createServiceRequest = useMutation(api.serviceRequests.create);
   const staffList = allEmployees.filter(e => e.role === "admin" || e.role === "suppression_lead");
 
@@ -496,6 +465,30 @@ export function CustomerPortalPage() {
     .filter(j => j.status !== "completed")
     .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
   const completedJobs = myJobs.filter(j => j.status === "completed");
+
+  const locationStats = useMemo(() => {
+    const stats: Record<string, { lastDate: string; nextDate: string; status: string }> = {};
+    const fmtD = (d: string | null) =>
+      d ? new Date(d + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "N/A";
+    const isDone = (s: string) => ["completed","complete","done","closed","invoiced","paid"].includes((s ?? "").toLowerCase().trim());
+    for (const loc of myLocations) {
+      const lJobs = myJobs.filter(j => String(j.locationId) === String(loc._id) || j.locationName === loc.name);
+      const done = lJobs.filter(j => isDone(j.status)).sort((a, b) => (b.scheduledDate ?? "").localeCompare(a.scheduledDate ?? ""));
+      const upcoming = lJobs.filter(j => !isDone(j.status) && j.scheduledDate).sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
+      const lastDate = done[0]?.scheduledDate ?? null;
+      const nextDate = upcoming[0]?.scheduledDate ?? null;
+      let status = "overdue";
+      if (lastDate) {
+        const mthsAgo = (Date.now() - new Date(lastDate + "T00:00:00").getTime()) / (30 * 24 * 60 * 60 * 1000);
+        status = mthsAgo <= 9 ? "current" : mthsAgo <= 12 ? "due-soon" : "overdue";
+      } else if (nextDate) {
+        status = "current";
+      }
+      stats[String(loc._id)] = { lastDate: fmtD(lastDate), nextDate: fmtD(nextDate), status };
+    }
+    return stats;
+  }, [myLocations, myJobs]);
+
   const unpaidInvoices = myInvoices.filter(inv => inv.status !== "paid");
   const totalOutstanding = unpaidInvoices.reduce((s, inv) => s + inv.totalAmount, 0);
 
@@ -594,20 +587,20 @@ export function CustomerPortalPage() {
     if (fileAttachRef.current) fileAttachRef.current.value = "";
   }
 
-  const filteredLocations = customerLocations.filter(l =>
+  const filteredLocations = myLocations.filter(l =>
     l.name.toLowerCase().includes(searchLoc.toLowerCase()) ||
     l.address.toLowerCase().includes(searchLoc.toLowerCase())
   );
 
   const selectedLocationData = historyLocation
-    ? customerLocations.find(l => l.id === historyLocation)
+    ? myLocations.find(l => String(l._id) === historyLocation)
     : null;
 
-  const locationInspections = historyLocation
-    ? pastInspections.filter(i => i.locationId === historyLocation)
-    : pastInspections;
-
-  const locationCommsData = historyLocation ? (locationComms[historyLocation] ?? []) : [];
+  const isDoneStatus = (s: string) => ["completed","complete","done","closed","invoiced","paid"].includes((s ?? "").toLowerCase().trim());
+  const historyJobs = myJobs.filter(j => isDoneStatus(j.status)).sort((a, b) => (b.scheduledDate ?? "").localeCompare(a.scheduledDate ?? ""));
+  const filteredHistoryJobs = historyLocation
+    ? historyJobs.filter(j => String(j.locationId) === historyLocation || j.locationName === selectedLocationData?.name)
+    : historyJobs;
 
   // ── My service requests (live from Convex) ──
   // convexRequests is already loaded above in the hooks block
@@ -644,11 +637,11 @@ export function CustomerPortalPage() {
     }
   }
 
-  // Customer info (static for portal view)
+  // Customer info from real Convex data
   const customerInfo = {
-    name: "Howard County Public Schools",
-    contactName: userName,
-    locationCount: customerLocations.length,
+    name: myCust?.name ?? "Your Account",
+    contactName: myCust?.contactName ?? userName,
+    locationCount: myLocations.length,
     contractExpiry: "Dec 31, 2026",
     annualValue: "$28,500",
   };
@@ -774,7 +767,7 @@ export function CustomerPortalPage() {
                     const statusColor = job.status === "completed" ? "bg-emerald-600" : job.status === "in-progress" || job.status === "in_progress" ? "bg-blue-600" : job.status === "return" || job.status === "will_return" ? "bg-amber-600" : "bg-gray-500";
                     const statusLabel = job.status === "completed" ? "Completed" : job.status === "in-progress" || job.status === "in_progress" ? "In Progress" : job.status === "return" || job.status === "will_return" ? "Return Visit" : "Pending";
                     return (
-                      <div key={job.id} className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
+                      <div key={job._id} className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/20 transition-colors">
                         <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                           <Calendar className="size-5 text-primary" />
                         </div>
@@ -808,7 +801,7 @@ export function CustomerPortalPage() {
                   <CardTitle className="text-sm flex items-center gap-2">
                     <MapPin className="size-4 text-primary" /> Your Locations
                   </CardTitle>
-                  <CardDescription>{customerLocations.length} service sites</CardDescription>
+                  <CardDescription>{myLocations.length} service sites</CardDescription>
                 </div>
                 <div className="relative max-w-xs">
                   <Search className="absolute left-2 top-2 size-3.5 text-muted-foreground" />
@@ -819,17 +812,18 @@ export function CustomerPortalPage() {
             <CardContent>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredLocations.map(loc => {
-                  const statusColor = loc.status === "current" ? "border-emerald-200 dark:border-emerald-800" : loc.status === "due-soon" ? "border-amber-200 dark:border-amber-800" : "border-red-200 dark:border-red-800";
-                  const statusBadge = loc.status === "current"
+                  const stats = locationStats[String(loc._id)] ?? { lastDate: "N/A", nextDate: "N/A", status: "current" };
+                  const statusColor = stats.status === "current" ? "border-emerald-200 dark:border-emerald-800" : stats.status === "due-soon" ? "border-amber-200 dark:border-amber-800" : "border-red-200 dark:border-red-800";
+                  const statusBadge = stats.status === "current"
                     ? <Badge variant="default" className="bg-emerald-600 text-[9px]">Current</Badge>
-                    : loc.status === "due-soon"
+                    : stats.status === "due-soon"
                     ? <Badge variant="default" className="bg-amber-600 text-[9px]">Due Soon</Badge>
                     : <Badge variant="destructive" className="text-[9px]">Overdue</Badge>;
                   return (
                     <div
-                      key={loc.id}
-                      className={`rounded-xl border p-4 cursor-pointer hover:shadow-sm transition-all ${statusColor} ${selectedLocation === loc.id ? "ring-2 ring-primary" : ""}`}
-                      onClick={() => setSelectedLocation(selectedLocation === loc.id ? null : loc.id)}
+                      key={String(loc._id)}
+                      className={`rounded-xl border p-4 cursor-pointer hover:shadow-sm transition-all ${statusColor} ${selectedLocation === String(loc._id) ? "ring-2 ring-primary" : ""}`}
+                      onClick={() => setSelectedLocation(selectedLocation === String(loc._id) ? null : String(loc._id))}
                     >
                       <div className="flex items-start justify-between mb-2">
                         <h3 className="text-sm font-bold leading-tight">{loc.name}</h3>
@@ -839,8 +833,8 @@ export function CustomerPortalPage() {
                         <MapPin className="size-3 shrink-0" /> {loc.address}
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                        <span>Last: {loc.lastService}</span>
-                        <span className="font-medium">Next: {loc.nextService}</span>
+                        <span>Last: {stats.lastDate}</span>
+                        <span className="font-medium">Next: {stats.nextDate}</span>
                       </div>
                     </div>
                   );
@@ -887,8 +881,8 @@ export function CustomerPortalPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__all__">All Locations</SelectItem>
-                    {customerLocations.map(l => (
-                      <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                    {myLocations.map(l => (
+                      <SelectItem key={String(l._id)} value={String(l._id)}>{l.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -915,76 +909,34 @@ export function CustomerPortalPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {locationInspections.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">No inspections found for this location.</p>
+              {filteredHistoryJobs.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">No service records found{historyLocation ? " for this location" : ""}.</p>
               ) : (
                 <div className="space-y-4">
-                  {locationInspections.map(ins => (
-                    <div key={ins.id} className="rounded-xl border p-4">
+                  {filteredHistoryJobs.map(job => (
+                    <div key={job._id} className="rounded-xl border p-4">
                       <div className="flex items-start justify-between gap-3 mb-2">
                         <div>
-                          <h3 className="text-sm font-bold">{ins.location}</h3>
-                          <p className="text-xs text-muted-foreground">{ins.type}</p>
+                          <h3 className="text-sm font-bold">{job.locationName ?? job.customerName}</h3>
+                          <p className="text-xs text-muted-foreground capitalize">{(job.serviceType ?? "").replace(/_/g, " ")}</p>
                         </div>
-                        {ins.result === "pass" ? (
-                          <Badge variant="default" className="bg-emerald-600 text-xs gap-1 shrink-0">
-                            <CheckCircle2 className="size-3" /> Pass
-                          </Badge>
-                        ) : (
-                          <Badge variant="destructive" className="text-xs shrink-0">Fail</Badge>
-                        )}
+                        <Badge variant="default" className="bg-emerald-600 text-xs gap-1 shrink-0">
+                          <CheckCircle2 className="size-3" /> Completed
+                        </Badge>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-muted-foreground mb-3">
-                        <div><span className="font-semibold text-foreground block">Date</span>{ins.date}</div>
-                        <div><span className="font-semibold text-foreground block">Technician</span>{ins.tech}</div>
-                        <div><span className="font-semibold text-foreground block">Units Serviced</span>{ins.units}</div>
-                        <div><span className={`font-semibold block ${ins.deficiencies > 0 ? "text-amber-600" : "text-emerald-600"}`}>
-                          {ins.deficiencies > 0 ? `${ins.deficiencies} Deficiencies` : "No Deficiencies"}
-                        </span>
-                          <span>{ins.deficiencies > 0 ? "Requires attention" : "All clear"}</span>
-                        </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] text-muted-foreground mb-3">
+                        <div><span className="font-semibold text-foreground block">Date</span>{job.scheduledDate ?? "—"}</div>
+                        <div><span className="font-semibold text-foreground block">Technician</span>{job.employeeName ?? "—"}</div>
+                        <div><span className="font-semibold text-foreground block">Units</span>{job.quantity ?? "—"}</div>
                       </div>
-
-                      {/* Manager note */}
-                      {ins.managerNote && (
-                        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3 mb-3">
+                      {job.notes && (
+                        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
                           <p className="text-[10px] font-semibold text-blue-600 uppercase mb-1 flex items-center gap-1">
-                            <MessageSquare className="size-3" /> Manager Note
+                            <MessageSquare className="size-3" /> Notes
                           </p>
-                          <p className="text-xs leading-relaxed">{ins.managerNote}</p>
+                          <p className="text-xs leading-relaxed">{job.notes}</p>
                         </div>
                       )}
-
-                      <div className="flex flex-wrap gap-2">
-                        {ins.certFile && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs gap-1.5 h-7"
-                            onClick={() => openDoc(ins.certFile)}
-                          >
-                            <ShieldCheck className="size-3 text-emerald-600" /> Certificate PDF
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs gap-1.5 h-7"
-                          onClick={() => openDoc(ins.reportFile)}
-                        >
-                          <FileText className="size-3" /> Full Report
-                        </Button>
-                        <div className="ml-auto flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-xs gap-1.5 h-7 text-primary"
-                            onClick={() => openDoc(`${ins.invoiceId}.pdf`)}
-                          >
-                            Invoice {ins.invoiceId} · {ins.invoiceAmt}
-                          </Button>
-                        </div>
-                      </div>
                     </div>
                   ))}
                 </div>
@@ -1002,41 +954,11 @@ export function CustomerPortalPage() {
                 <CardDescription>Messages and updates from Multicorp regarding {selectedLocationData?.name}</CardDescription>
               </CardHeader>
               <CardContent>
-                {locationCommsData.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-4">No communications on record for this location.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {locationCommsData.map((comm, i) => (
-                      <div key={i} className="rounded-xl border p-4 bg-muted/20">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="text-xs font-bold">{comm.subject}</span>
-                          <span className="text-[10px] text-muted-foreground">{comm.date}</span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mb-1">From: {comm.from}</p>
-                        <p className="text-xs leading-relaxed">{comm.body}</p>
-                        {comm.attachments.length > 0 && (
-                          <div className="flex flex-wrap gap-2 mt-2.5">
-                            {comm.attachments.map((a, j) => (
-                              <Button
-                                key={j}
-                                variant="outline"
-                                size="sm"
-                                className="text-[10px] h-6 px-2 gap-1"
-                                onClick={() => openDoc(a)}
-                              >
-                                <FileText className="size-3 text-red-500" /> {a}
-                              </Button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <p className="text-sm text-muted-foreground text-center py-4">No communications on record for this location.</p>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="mt-3 gap-1.5 text-xs"
+                  className="mt-2 gap-1.5 text-xs"
                   onClick={() => { setSubject(`Question about ${selectedLocationData?.name ?? "location"}`); setComposeOpen(true); }}
                 >
                   <Mail className="size-3" /> Message Manager About This Location
@@ -1370,8 +1292,8 @@ export function CustomerPortalPage() {
               <Select value={reqLocation} onValueChange={setReqLocation}>
                 <SelectTrigger><SelectValue placeholder="Select location..." /></SelectTrigger>
                 <SelectContent>
-                  {customerLocations.map(loc => (
-                    <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
+                  {myLocations.map(loc => (
+                    <SelectItem key={String(loc._id)} value={loc.name}>{loc.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

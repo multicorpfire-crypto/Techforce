@@ -77,6 +77,7 @@ export default defineSchema({
     zipCode: v.optional(v.string()),
     certRequired: v.string(),
     priority: v.string(),
+    customerId: v.optional(v.id("customers")),
     assignedEmployeeId: v.optional(v.id("employees")),
     coTechnicianIds: v.optional(v.array(v.id("employees"))),
     notes: v.optional(v.string()),

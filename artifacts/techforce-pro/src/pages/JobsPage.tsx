@@ -2,33 +2,77 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Briefcase, Plus, Filter, X } from "lucide-react";
+import { Briefcase, Filter, MapPin, Plus, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { statusColor, formatCurrency } from "@/lib/utils";
 
 const STATUSES = ["pending","in_progress","completed","return","reschedule"];
+const SERVICE_TYPES = [
+  "extinguisher_inspection","sprinkler_test","hood_suppression","exit_light_check",
+  "fire_alarm_test","standpipe_test","kitchen_suppression","other",
+];
+
+const EMPTY_FORM = {
+  customerId: "" as string,
+  locationId: "" as string,
+  locationName: "" as string,
+  serviceType: "",
+  scheduledDate: "",
+  scheduledTime: "09:00",
+  priority: "medium",
+  revenue: 0,
+  notes: "",
+};
 
 export function JobsPage() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [showForm, setShowForm] = useState(false);
   const navigate = useNavigate();
 
-  const jobs = (useQuery(api.jobs.list, statusFilter ? { status: statusFilter } : {}) ?? []) as any[];
-  const customers = (useQuery(api.customers.list) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const jobs      = (useQuery(api.jobs.list, statusFilter ? { status: statusFilter } : {}) ?? []) as any[];
+  const customers = (useQuery(api.customers.list)  ?? []) as any[];
+  const employees = (useQuery(api.employees.list)  ?? []) as any[];
   const createJob = useMutation(api.jobs.create);
 
-  const [form, setForm] = useState({ customerId: "" as string, serviceType: "", scheduledDate: "", scheduledTime: "09:00", priority: "medium", revenue: 0, notes: "" });
+  const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
+  const locations = (useQuery(
+    api.customers.listLocations,
+    form.customerId ? { customerId: form.customerId as Id<"customers"> } : "skip",
+  ) ?? []) as any[];
+
+  function handleCustomerChange(custId: string) {
+    setForm(f => ({ ...f, customerId: custId, locationId: "", locationName: "" }));
+  }
+
+  function handleLocationChange(locId: string) {
+    const loc = locations.find((l: any) => l._id === locId);
+    setForm(f => ({ ...f, locationId: locId, locationName: loc?.name ?? "" }));
+  }
+
   async function handleSave() {
-    if (!form.customerId || !form.serviceType || !form.scheduledDate) { toast.error("Fill in required fields"); return; }
+    if (!form.customerId || !form.serviceType || !form.scheduledDate) {
+      toast.error("Customer, service type, and date are required");
+      return;
+    }
     setSaving(true);
     try {
-      const id = await createJob({ customerId: form.customerId as Id<"customers">, serviceType: form.serviceType, scheduledDate: form.scheduledDate, scheduledTime: form.scheduledTime, priority: form.priority as any, revenue: form.revenue, notes: form.notes || undefined });
+      const id = await createJob({
+        customerId: form.customerId as Id<"customers">,
+        locationId: form.locationId ? form.locationId as Id<"customerLocations"> : undefined,
+        locationName: form.locationName || undefined,
+        serviceType: form.serviceType,
+        scheduledDate: form.scheduledDate,
+        scheduledTime: form.scheduledTime,
+        priority: form.priority as any,
+        revenue: form.revenue,
+        notes: form.notes || undefined,
+      });
       toast.success("Job created");
       setShowForm(false);
+      setForm(EMPTY_FORM);
       navigate(`/jobs/${id}`);
     } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
   }
@@ -36,7 +80,10 @@ export function JobsPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="text-2xl font-bold flex items-center gap-2"><Briefcase className="size-6" /> Jobs</h1><p className="text-sm text-gray-500">{jobs.length} jobs</p></div>
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2"><Briefcase className="size-6" /> Jobs</h1>
+          <p className="text-sm text-gray-500">{jobs.length} jobs</p>
+        </div>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 border rounded-lg px-2 bg-white">
             <Filter className="size-3.5 text-gray-400" />
@@ -51,19 +98,27 @@ export function JobsPage() {
 
       <div className="bg-white rounded-xl border overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
-            <th className="px-4 py-3 text-left">Customer</th>
-            <th className="px-4 py-3 text-left">Service</th>
-            <th className="px-4 py-3 text-left">Date</th>
-            <th className="px-4 py-3 text-left">Assigned To</th>
-            <th className="px-4 py-3 text-right">Revenue</th>
-            <th className="px-4 py-3 text-center">Status</th>
-          </tr></thead>
+          <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
+            <tr>
+              <th className="px-4 py-3 text-left">Customer</th>
+              <th className="px-4 py-3 text-left">Location</th>
+              <th className="px-4 py-3 text-left">Service</th>
+              <th className="px-4 py-3 text-left">Date</th>
+              <th className="px-4 py-3 text-left">Assigned To</th>
+              <th className="px-4 py-3 text-right">Revenue</th>
+              <th className="px-4 py-3 text-center">Status</th>
+            </tr>
+          </thead>
           <tbody className="divide-y">
-            {jobs.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-gray-400">No jobs found</td></tr>}
+            {jobs.length === 0 && <tr><td colSpan={7} className="text-center py-12 text-gray-400">No jobs found</td></tr>}
             {jobs.map((job: any) => (
               <tr key={job._id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                 <td className="px-4 py-3 font-medium">{job.customerName}</td>
+                <td className="px-4 py-3 text-gray-500 text-xs">
+                  {job.locationName
+                    ? <span className="flex items-center gap-1"><MapPin className="size-3 shrink-0" />{job.locationName}</span>
+                    : <span className="text-gray-300">—</span>}
+                </td>
                 <td className="px-4 py-3 text-gray-600">{job.serviceType.replace(/_/g, " ")}</td>
                 <td className="px-4 py-3 text-gray-500">{job.scheduledDate ?? "—"}</td>
                 <td className="px-4 py-3 text-gray-500">{job.employeeName ?? "—"}</td>
@@ -77,30 +132,91 @@ export function JobsPage() {
 
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-6">
-            <div className="flex items-center justify-between mb-4"><h2 className="font-semibold text-lg">New Job</h2><button onClick={() => setShowForm(false)}><X className="size-5" /></button></div>
-            <div className="space-y-3">
-              <div><label className="text-xs font-medium text-gray-600 block mb-1">Customer *</label>
-              <select value={form.customerId} onChange={e => setForm(f => ({...f, customerId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                <option value="">Select customer…</option>
-                {customers.map((c: any) => <option key={c._id} value={c._id}>{c.name}</option>)}
-              </select></div>
-              <div><label className="text-xs font-medium text-gray-600 block mb-1">Service Type *</label>
-              <input value={form.serviceType} onChange={e => setForm(f => ({...f, serviceType: e.target.value}))} placeholder="e.g. extinguisher_inspection" className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="text-xs font-medium text-gray-600 block mb-1">Date *</label><input type="date" value={form.scheduledDate} onChange={e => setForm(f => ({...f, scheduledDate: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-                <div><label className="text-xs font-medium text-gray-600 block mb-1">Time</label><input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({...f, scheduledTime: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="text-xs font-medium text-gray-600 block mb-1">Priority</label>
-                <select value={form.priority} onChange={e => setForm(f => ({...f, priority: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                  {["low","medium","high"].map(p => <option key={p} value={p}>{p}</option>)}</select></div>
-                <div><label className="text-xs font-medium text-gray-600 block mb-1">Revenue ($)</label><input type="number" value={form.revenue} onChange={e => setForm(f => ({...f, revenue: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-              </div>
-              <div><label className="text-xs font-medium text-gray-600 block mb-1">Notes</label><textarea value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
+          <div className="bg-white rounded-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-semibold text-lg">New Job</h2>
+              <button onClick={() => { setShowForm(false); setForm(EMPTY_FORM); }}><X className="size-5" /></button>
             </div>
+            <div className="space-y-3">
+
+              <div>
+                <label className="text-xs font-medium text-gray-600 block mb-1">Customer *</label>
+                <select
+                  value={form.customerId}
+                  onChange={e => handleCustomerChange(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="">Select customer…</option>
+                  {customers.map((c: any) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                </select>
+              </div>
+
+              {form.customerId && (
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1 flex items-center gap-1">
+                    <MapPin className="size-3" /> Location / Site
+                  </label>
+                  <select
+                    value={form.locationId}
+                    onChange={e => handleLocationChange(e.target.value)}
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                  >
+                    <option value="">— Primary / any location —</option>
+                    {locations.map((l: any) => (
+                      <option key={l._id} value={l._id}>
+                        {l.name}{l.isPrimary ? " (Primary)" : ""} — {l.address}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-medium text-gray-600 block mb-1">Service Type *</label>
+                <select
+                  value={form.serviceType}
+                  onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="">Select service type…</option>
+                  {SERVICE_TYPES.map(s => (
+                    <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Date *</label>
+                  <input type="date" value={form.scheduledDate} onChange={e => setForm(f => ({ ...f, scheduledDate: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Time</label>
+                  <input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Priority</label>
+                  <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+                    {["low","medium","high"].map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Revenue ($)</label>
+                  <input type="number" value={form.revenue} onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-gray-600 block mb-1">Notes</label>
+                <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+              </div>
+            </div>
+
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setShowForm(false)} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50">Cancel</button>
+              <button onClick={() => { setShowForm(false); setForm(EMPTY_FORM); }} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50">Cancel</button>
               <button onClick={handleSave} disabled={saving} className="flex-1 bg-red-600 text-white rounded-lg py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-50">{saving ? "Creating…" : "Create Job"}</button>
             </div>
           </div>

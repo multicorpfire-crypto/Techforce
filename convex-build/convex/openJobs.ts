@@ -6,11 +6,14 @@ export const list = query({
   handler: async (ctx) => {
     const openJobs = await ctx.db.query("openJobs").collect();
     const employees = await ctx.db.query("employees").collect();
+    const customers = await ctx.db.query("customers").collect();
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
+    const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
     return openJobs.map((oj: any) => ({
       ...oj,
       assignedEmployeeName: oj.assignedEmployeeId ? (empMap[oj.assignedEmployeeId]?.name ?? null) : null,
       coTechnicianNames: (oj.coTechnicianIds ?? []).map((id: string) => empMap[id]?.name ?? "Unknown"),
+      customerName: oj.customerId ? (custMap[oj.customerId]?.name ?? null) : null,
     }));
   },
 });
@@ -23,6 +26,7 @@ export const create = mutation({
     zipCode: v.optional(v.string()),
     certRequired: v.optional(v.string()),
     priority: v.optional(v.string()),
+    customerId: v.optional(v.id("customers")),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -33,6 +37,7 @@ export const create = mutation({
       zipCode: args.zipCode,
       certRequired: args.certRequired ?? "any",
       priority: args.priority ?? "medium",
+      customerId: args.customerId,
       notes: args.notes,
     });
   },
@@ -47,6 +52,7 @@ export const update = mutation({
     zipCode: v.optional(v.string()),
     certRequired: v.optional(v.string()),
     priority: v.optional(v.string()),
+    customerId: v.optional(v.id("customers")),
     assignedEmployeeId: v.optional(v.id("employees")),
     notes: v.optional(v.string()),
   },
