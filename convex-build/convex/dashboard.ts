@@ -160,6 +160,91 @@ export const revenueByService = query({
   },
 });
 
+// Returns last 12 months of revenue + job counts for the trend chart
+export const monthlyRevenue = query({
+  args: {},
+  handler: async (ctx) => {
+    const jobs = await ctx.db.query("jobs").collect();
+    const now = new Date();
+    const months: { month: string; label: string; revenue: number; jobCount: number; completedCount: number }[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+      months.push({ month: key, label, revenue: 0, jobCount: 0, completedCount: 0 });
+    }
+    for (const j of jobs) {
+      const date = j.scheduledDate ?? "";
+      if (!date) continue;
+      const key = date.slice(0, 7); // "YYYY-MM"
+      const slot = months.find(m => m.month === key);
+      if (!slot) continue;
+      slot.jobCount += 1;
+      const isComp = ["completed","complete","done","closed","invoiced","paid"].includes(String(j.status ?? "").toLowerCase());
+      if (isComp) {
+        slot.revenue += Number(j.revenue) || Number((j as any).amount) || 0;
+        slot.completedCount += 1;
+      }
+    }
+    return months;
+  },
+});
+
+// Returns recent jobs for the activity feed
+export const recentJobs = query({
+  args: {},
+  handler: async (ctx) => {
+    const [jobs, customers, employees] = await Promise.all([
+      ctx.db.query("jobs").order("desc").take(15),
+      ctx.db.query("customers").collect(),
+      ctx.db.query("employees").collect(),
+    ]);
+    const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c.name]));
+    const empMap  = Object.fromEntries(employees.map((e: any) => [e._id, e.name]));
+    return jobs.map((j: any) => ({
+      _id: j._id,
+      _creationTime: j._creationTime,
+      customerName: custMap[j.customerId] ?? "Unknown",
+      employeeName: j.employeeId ? (empMap[j.employeeId] ?? null) : null,
+      serviceType: j.serviceType,
+      status: j.status,
+      revenue: Number(j.revenue) || 0,
+      scheduledDate: j.scheduledDate ?? null,
+      priority: j.priority ?? "normal",
+    }));
+  },
+});
+
+// Returns per-tech job counts for the workload panel
+export const teamWorkload = query({
+  args: {},
+  handler: async (ctx) => {
+    const [employees, jobs] = await Promise.all([
+      ctx.db.query("employees").collect(),
+      ctx.db.query("jobs").collect(),
+    ]);
+    const now = new Date();
+    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    return employees
+      .filter((e: any) => e.isActive !== false)
+      .map((e: any) => {
+        const allJobs   = jobs.filter((j: any) => j.employeeId === e._id);
+        const thisMonth = allJobs.filter((j: any) => (j.scheduledDate ?? "").startsWith(monthKey));
+        const completed = allJobs.filter((j: any) => ["completed","complete","done"].includes(String(j.status ?? "").toLowerCase()));
+        return {
+          employeeId: e._id,
+          name: e.name ?? "Unknown",
+          role: e.role ?? "",
+          totalJobs: allJobs.length,
+          thisMonthJobs: thisMonth.length,
+          completedJobs: completed.length,
+          revenue: completed.reduce((s: number, j: any) => s + (Number(j.revenue) || 0), 0),
+        };
+      })
+      .sort((a: any, b: any) => b.totalJobs - a.totalJobs);
+  },
+});
+
 export const teamCalendar = query({
   args: {},
   handler: async (ctx) => {
