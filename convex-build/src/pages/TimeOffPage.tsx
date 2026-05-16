@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
-import { useAuth } from "../contexts/AuthContext";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { ConvexTimeOff, ConvexEmployee } from "@/lib/convex-types";
+import { useAuth } from "@/contexts/AuthContext";
 import { Clock, Plus, X, Check, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,8 +17,8 @@ const statusColor: Record<string,string> = {
 
 export function TimeOffPage() {
   const { user } = useAuth();
-  const requests = (useQuery(api.timeoff.list) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const requests = (useQuery(api.timeoff.list) ?? []) as ConvexTimeOff[];
+  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ employeeId: "", requestedDate: "", endDate: "", type: "vacation", reason: "", notes: "" });
 
@@ -43,12 +44,12 @@ export function TimeOffPage() {
     } catch (e) { toast.error(String(e)); }
   }
 
-  const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e.name]));
+  const empMap = Object.fromEntries(employees.map(e => [e._id, e.name]));
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <div><h1 className="text-2xl font-bold flex items-center gap-2"><Clock className="size-6" /> Time Off</h1><p className="text-sm text-gray-500">{requests.filter((r: any) => r.status === "pending").length} pending requests</p></div>
+        <div><h1 className="text-2xl font-bold flex items-center gap-2"><Clock className="size-6" /> Time Off</h1><p className="text-sm text-gray-500">{requests.filter(r => r.status === "pending").length} pending requests</p></div>
         <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700"><Plus className="size-4" /> New Request</button>
       </div>
 
@@ -65,7 +66,7 @@ export function TimeOffPage() {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {requests.map((r: any) => (
+            {requests.map(r => (
               <tr key={r._id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 font-medium">{empMap[r.employeeId] ?? "—"}</td>
                 <td className="px-4 py-3 capitalize">{r.type}</td>
@@ -96,7 +97,7 @@ export function TimeOffPage() {
             <div><label className="text-xs font-medium text-gray-600">Employee *</label>
               <select className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={form.employeeId} onChange={e => setForm(f => ({...f, employeeId: e.target.value}))}>
                 <option value="">Select employee</option>
-                {employees.map((e: any) => <option key={e._id} value={e._id}>{e.name}</option>)}
+                {employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-3">

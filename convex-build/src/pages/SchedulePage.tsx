@@ -1,8 +1,8 @@
 import { useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import { useAuth } from "../contexts/AuthContext";
+import { api } from "@/convex/_generated/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { Calendar } from "lucide-react";
-import { formatCurrency } from "../lib/utils";
+import { formatCurrency } from "@/lib/utils";
 
 function dayName(d: string) {
   const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];

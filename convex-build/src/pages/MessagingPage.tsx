@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { Bot, Send, Plus, MessageSquare, Loader2, User, ChevronRight, Sparkles } from "lucide-react";
-import { cn } from "../lib/utils";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 function formatTime(ts: number) {
@@ -207,7 +207,7 @@ export function MessagingPage() {
             </div>
           )}
 
-          {messages.map((msg) => (
+          {messages.map((msg: { _id: string; role: string; content: string; _creationTime: number }) => (
             <MessageBubble
               key={msg._id}
               role={msg.role}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import { useAuth } from "../contexts/AuthContext";
+import { api } from "@/convex/_generated/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { CheckSquare, Plus, X, Check } from "lucide-react";
 import { toast } from "sonner";
 

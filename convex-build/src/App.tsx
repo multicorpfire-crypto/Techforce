@@ -1,74 +1,178 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { Toaster } from "sonner";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import { LoginPage } from "./pages/LoginPage";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
-import { DashboardPage } from "./pages/DashboardPage";
-import { EmployeesPage } from "./pages/EmployeesPage";
-import { CustomersPage } from "./pages/CustomersPage";
-import { JobsPage } from "./pages/JobsPage";
-import { JobDetailPage } from "./pages/JobDetailPage";
-import { InvoicesPage } from "./pages/InvoicesPage";
-import { OpenJobsPage } from "./pages/OpenJobsPage";
-import { SchedulePage } from "./pages/SchedulePage";
-import { TimeOffPage } from "./pages/TimeOffPage";
-import { VansPage } from "./pages/VansPage";
-import { TasksPage } from "./pages/TasksPage";
-import { AppointmentsPage } from "./pages/AppointmentsPage";
-import { RecurringSchedulesPage } from "./pages/RecurringSchedulesPage";
-import { DataManagementPage } from "./pages/DataManagementPage";
-import { ProfitabilityPage } from "./pages/ProfitabilityPage";
-import { MessagingPage } from "./pages/MessagingPage";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { PublicLayout } from "./components/PublicLayout";
+import { PublicOnlyRoute } from "./components/PublicOnlyRoute";
+import { Toaster } from "./components/ui/sonner";
+import { ThemeProvider } from "./contexts/ThemeContext";
+import { useAuth } from "./contexts/AuthContext";
+import {
+  AnalyticsPage,
+  CatalogPage,
+  CustomerDetailPage,
+  CustomerPortalPage,
+  CustomersPage,
+  DashboardPage,
+  EmployeesPage,
+  GPSTrackingPage,
+  JobDetailPage,
+  JobsPage,
+  LandingPage,
+  LoginPage,
+  MessagingPage,
+  PricingPage,
+  ProfilePage,
+  ReportsPage,
+  RecurringJobsPage,
+  SchedulePage,
+  SettingsPage,
+  ShopDayCalculatorPage,
+  SignupPage,
+  SupervisorPortalPage,
+  TechPortalPage,
+  InvitePage,
+  InvitesPage,
+  EnquiriesPage,
+  ProfitabilityPage,
+  InvoicesPage,
+  TimeOffPage,
+  OpenJobsPage,
+  LicensesPage,
+  ClockHistoryPage,
+  EstimatesPage,
+  CalendarPage,
+  CustomerJobsPage,
+  CustomerNonCompliancePage,
+  CustomerInvoicesPage,
+  AppointmentCalendarPage,
+  TasksPage,
+  CustomerRequestsPage,
+  DataManagementPage,
+  PayrollPage,
+  TaxPage,
+  AdvancedAnalyticsPage,
+  NotificationsPage,
+  TechJobsPage,
+} from "./pages";
+import { AIAssistant } from "./components/AIAssistant";
 
+// Guard: supervisors cannot access financial/accounting pages
 function ManagerOnly({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  if (!user || user.role !== "manager") return <Navigate to="/dashboard" replace />;
+  if (user?.role === "supervisor") {
+    return <Navigate to="/supervisor" replace />;
+  }
+  if (user?.role === "technician") {
+    return <Navigate to="/tech-portal" replace />;
+  }
   return <>{children}</>;
 }
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
+// Guard: blocks technicians from pages they shouldn't see — redirects to their portal
+function NotTech({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  if (user?.role === "technician") return <Navigate to="/tech-portal" replace />;
   return <>{children}</>;
 }
 
-function AppRoutes() {
+// Guard: role-specific portal redirect from /dashboard
+function DashboardRoute() {
   const { user } = useAuth();
-  if (!user) return <Routes><Route path="*" element={<LoginPage />} /></Routes>;
+  if (user?.role === "supervisor") return <Navigate to="/supervisor" replace />;
+  if (user?.role === "technician") return <Navigate to="/tech-portal" replace />;
+  return <DashboardPage />;
+}
 
+function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-      <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/employees" element={<ManagerOnly><EmployeesPage /></ManagerOnly>} />
-        <Route path="/customers" element={<ManagerOnly><CustomersPage /></ManagerOnly>} />
-        <Route path="/jobs" element={<JobsPage />} />
-        <Route path="/jobs/:id" element={<JobDetailPage />} />
-        <Route path="/invoices" element={<ManagerOnly><InvoicesPage /></ManagerOnly>} />
-        <Route path="/open-jobs" element={<ManagerOnly><OpenJobsPage /></ManagerOnly>} />
-        <Route path="/schedule" element={<SchedulePage />} />
-        <Route path="/time-off" element={<TimeOffPage />} />
-        <Route path="/vans" element={<ManagerOnly><VansPage /></ManagerOnly>} />
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/appointments" element={<AppointmentsPage />} />
-        <Route path="/recurring" element={<ManagerOnly><RecurringSchedulesPage /></ManagerOnly>} />
-        <Route path="/profitability" element={<ManagerOnly><ProfitabilityPage /></ManagerOnly>} />
-        <Route path="/data-management" element={<ManagerOnly><DataManagementPage /></ManagerOnly>} />
-        <Route path="/messages" element={<MessagingPage />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Route>
-    </Routes>
+    <ErrorBoundary>
+      <ThemeProvider defaultTheme="light" switchable>
+        <Toaster />
+        <Routes>
+          {/* Invite link — public, no auth needed */}
+          <Route path="/invite" element={<InvitePage />} />
+
+          {/* Public pages */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route element={<PublicOnlyRoute />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+            </Route>
+          </Route>
+
+          {/* Protected pages */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<AppLayout />}>
+              {/* Universal — all roles */}
+              <Route path="/messages" element={<MessagingPage />} />
+              <Route path="/profile"  element={<ProfilePage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+
+              {/* Operations */}
+              <Route path="/dashboard" element={<DashboardRoute />} />
+              <Route path="/schedule"  element={<NotTech><SchedulePage /></NotTech>} />
+              <Route path="/estimates" element={<ManagerOnly><EstimatesPage /></ManagerOnly>} />
+              <Route path="/jobs"      element={<NotTech><JobsPage /></NotTech>} />
+              <Route path="/jobs/:id"  element={<JobDetailPage />} />
+              <Route path="/open-jobs"      element={<NotTech><OpenJobsPage /></NotTech>} />
+              <Route path="/recurring-jobs" element={<NotTech><RecurringJobsPage /></NotTech>} />
+              <Route path="/calendar"       element={<NotTech><CalendarPage /></NotTech>} />
+              <Route path="/appointments"   element={<NotTech><AppointmentCalendarPage /></NotTech>} />
+
+              {/* Management — financial pages restricted from supervisors + techs */}
+              <Route path="/employees"        element={<NotTech><EmployeesPage /></NotTech>} />
+              <Route path="/customers"        element={<NotTech><CustomersPage /></NotTech>} />
+              <Route path="/customers/:id"    element={<NotTech><CustomerDetailPage /></NotTech>} />
+              <Route path="/catalogs"         element={<NotTech><CatalogPage /></NotTech>} />
+              <Route path="/gps-tracking"     element={<NotTech><GPSTrackingPage /></NotTech>} />
+              <Route path="/time-off"         element={<TimeOffPage />} />
+
+              {/* Financial — supervisors redirected to dashboard */}
+              <Route path="/invoices"         element={<ManagerOnly><InvoicesPage /></ManagerOnly>} />
+              <Route path="/shop-calculator"  element={<ManagerOnly><ShopDayCalculatorPage /></ManagerOnly>} />
+              <Route path="/profitability"    element={<ManagerOnly><ProfitabilityPage /></ManagerOnly>} />
+              <Route path="/reports"          element={<ManagerOnly><ReportsPage /></ManagerOnly>} />
+              <Route path="/pricing"          element={<ManagerOnly><PricingPage /></ManagerOnly>} />
+
+              {/* Admin */}
+              <Route path="/analytics"           element={<ManagerOnly><AnalyticsPage /></ManagerOnly>} />
+              <Route path="/advanced-analytics" element={<ManagerOnly><AdvancedAnalyticsPage /></ManagerOnly>} />
+              <Route path="/notifications"      element={<NotificationsPage />} />
+              <Route path="/invites"    element={<NotTech><InvitesPage /></NotTech>} />
+              <Route path="/enquiries"  element={<NotTech><EnquiriesPage /></NotTech>} />
+
+              {/* Licenses & Clock History */}
+              <Route path="/licenses"       element={<LicensesPage />} />
+              <Route path="/clock-history"  element={<ClockHistoryPage />} />
+
+              {/* Shared task board — manager, supervisor, tech (not customer) */}
+              <Route path="/tasks" element={<NotTech><TasksPage /></NotTech>} />
+
+              {/* Customer Requests — manager only */}
+              <Route path="/customer-requests" element={<ManagerOnly><CustomerRequestsPage /></ManagerOnly>} />
+              {/* Data Management — manager only */}
+              <Route path="/data-management" element={<ManagerOnly><DataManagementPage /></ManagerOnly>} />
+              <Route path="/payroll"         element={<ManagerOnly><PayrollPage /></ManagerOnly>} />
+              <Route path="/tax"             element={<ManagerOnly><TaxPage /></ManagerOnly>} />
+
+              {/* Role-specific portals */}
+              <Route path="/tech-portal"      element={<TechPortalPage />} />
+              <Route path="/tech-jobs"        element={<TechJobsPage />} />
+              <Route path="/supervisor"       element={<SupervisorPortalPage />} />
+              <Route path="/customer-portal"           element={<CustomerPortalPage />} />
+              <Route path="/customer-jobs"             element={<CustomerJobsPage />} />
+              <Route path="/customer-non-compliance"   element={<CustomerNonCompliancePage />} />
+              <Route path="/customer-invoices"         element={<CustomerInvoicesPage />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 
-export default function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-        <Toaster richColors position="top-right" />
-      </AuthProvider>
-    </BrowserRouter>
-  );
-}
+export default App;

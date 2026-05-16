@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import {
   Award, Calendar, ChevronDown, ChevronUp, DollarSign,
   Pencil, Plus, Trash2, TrendingUp, Users, Wrench, X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn, roleLabel, initials, formatCurrency } from "../lib/utils";
-import { useAuth } from "../contexts/AuthContext";
+import { cn, roleLabel, initials, formatCurrency } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 
 const ROLES = [
   { value: "suppression_lead",  label: "Suppression Lead" },

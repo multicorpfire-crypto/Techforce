@@ -1,50 +1,53 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
-export type UserRole = "manager" | "supervisor" | "technician" | "customer";
+export type Role = "manager" | "supervisor" | "technician" | "customer";
 
 export interface AuthUser {
-  role: UserRole;
+  role: Role;
   name: string;
-  employeeId?: string;
-  customerId?: string;
+  id: string;
 }
 
 interface AuthContextType {
   user: AuthUser | null;
-  login: (role: UserRole, name: string, employeeId?: string, customerId?: string) => void;
+  login: (user: AuthUser) => void;
   logout: () => void;
+  isAuthenticated: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-const STORAGE_KEY = "tfpro_convex_user";
+const STORAGE_KEY = "tfpro_auth_user";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? JSON.parse(stored) : null;
+      return stored ? (JSON.parse(stored) as AuthUser) : null;
     } catch {
       return null;
     }
   });
 
-  const login = (role: UserRole, name: string, employeeId?: string, customerId?: string) => {
-    const u: AuthUser = { role, name, employeeId, customerId };
-    setUser(u);
+  function login(u: AuthUser) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
-  };
+    setUser(u);
+  }
 
-  const logout = () => {
-    setUser(null);
+  function logout() {
     localStorage.removeItem(STORAGE_KEY);
-  };
+    setUser(null);
+  }
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 }

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useAuth, type UserRole } from "../contexts/AuthContext";
+import { useAuth, type Role } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Flame, ChevronDown } from "lucide-react";
 
-const ROLES: { value: UserRole; label: string; desc: string }[] = [
+const ROLES: { value: Role; label: string; desc: string }[] = [
   { value: "manager", label: "Manager / Admin", desc: "Full access — scheduling, invoicing, reports" },
   { value: "supervisor", label: "Supervisor", desc: "Schedule management and job status updates" },
   { value: "technician", label: "Technician", desc: "Personal schedule and time-off requests" },
@@ -13,12 +13,12 @@ const ROLES: { value: UserRole; label: string; desc: string }[] = [
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [role, setRole] = useState<UserRole>("manager");
+  const [role, setRole] = useState<Role>("manager");
   const [name, setName] = useState("Admin");
 
   function handleLogin() {
     if (!name.trim()) return;
-    login(role, name.trim());
+    login({ role, name: name.trim(), id: role });
     navigate("/dashboard");
   }
 
