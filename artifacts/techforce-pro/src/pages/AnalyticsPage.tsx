@@ -176,7 +176,7 @@ export function AnalyticsPage() {
       const monthlyCost = dailyCost * 21;
       const revenue = revByEmp.get(e._id) ?? 0;
       return {
-        name:       e.name.split(" ")[0],
+        name:       (e.name ?? "Unknown").split(" ")[0],
         revenue:    Math.round(revenue),
         cost:       Math.round(monthlyCost),
         profit:     Math.round(revenue - monthlyCost),
