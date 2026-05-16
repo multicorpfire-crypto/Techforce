@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import * as XLSX from "xlsx";
 import {
   AlertTriangle, CheckCircle2, Database, Download, FileJson,
   FileSpreadsheet, FileText, Play, Trash2, Upload, Users,
@@ -147,7 +146,8 @@ function downloadJson(filename: string, data: unknown) {
   downloadBlob(filename, new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
 }
 
-function downloadXlsx(filename: string, sheets: Record<string, Record<string, unknown>[]>) {
+async function downloadXlsx(filename: string, sheets: Record<string, Record<string, unknown>[]>) {
+  const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
     if (!rows.length) continue;
@@ -267,22 +267,24 @@ export function DataManagementPage() {
   }
 
   function parseXlsxFile(buffer: ArrayBuffer, filename: string) {
-    const wb = XLSX.read(buffer, { type: "array" });
-    const bundle: DataBundle = {};
-    for (const sheetName of wb.SheetNames) {
-      const entity = detectEntity(sheetName) ?? detectEntity(filename);
-      if (!entity) continue;
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName]);
-      if (rows.length) (bundle as Record<string, unknown[]>)[entity] = rows;
-    }
-    if (!Object.keys(bundle).length) {
-      toast.error("No recognisable entity sheets found in the workbook.");
-      return;
-    }
-    const fp = makeFingerprint(filename + JSON.stringify(Object.keys(bundle)) + JSON.stringify(
-      Object.values(bundle).map(a => a.length)
-    ));
-    setImportPreview(buildPreview(bundle, fp, filename));
+    import("xlsx").then(XLSX => {
+      const wb = XLSX.read(buffer, { type: "array" });
+      const bundle: DataBundle = {};
+      for (const sheetName of wb.SheetNames) {
+        const entity = detectEntity(sheetName) ?? detectEntity(filename);
+        if (!entity) continue;
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName]);
+        if (rows.length) (bundle as Record<string, unknown[]>)[entity] = rows;
+      }
+      if (!Object.keys(bundle).length) {
+        toast.error("No recognisable entity sheets found in the workbook.");
+        return;
+      }
+      const fp = makeFingerprint(filename + JSON.stringify(Object.keys(bundle)) + JSON.stringify(
+        Object.values(bundle).map(a => a.length)
+      ));
+      setImportPreview(buildPreview(bundle, fp, filename));
+    }).catch(() => toast.error("Failed to load Excel parser"));
   }
 
   function parseHtmlFile(text: string, filename: string) {
