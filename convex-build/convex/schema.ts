@@ -214,4 +214,16 @@ export default defineSchema({
     role: v.string(),
     content: v.string(),
   }).index("by_conversation", ["conversationId"]),
+
+  directMessages: defineTable({
+    threadId: v.string(),
+    fromName: v.string(),
+    fromRole: v.string(),
+    toName: v.string(),
+    toRole: v.string(),
+    content: v.string(),
+    readByReceiver: v.optional(v.boolean()),
+  })
+    .index("by_thread", ["threadId"])
+    .index("by_recipient", ["toName"]),
 });

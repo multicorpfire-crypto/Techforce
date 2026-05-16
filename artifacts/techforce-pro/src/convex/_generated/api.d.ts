@@ -13,6 +13,7 @@ import type * as ai from "../ai.js";
 import type * as appointments from "../appointments.js";
 import type * as customers from "../customers.js";
 import type * as dashboard from "../dashboard.js";
+import type * as directMessages from "../directMessages.js";
 import type * as employees from "../employees.js";
 import type * as invoices from "../invoices.js";
 import type * as jobs from "../jobs.js";
@@ -20,6 +21,7 @@ import type * as openJobs from "../openJobs.js";
 import type * as recurringSchedules from "../recurringSchedules.js";
 import type * as serviceRequests from "../serviceRequests.js";
 import type * as tasks from "../tasks.js";
+import type * as timeEntries from "../timeEntries.js";
 import type * as timeoff from "../timeoff.js";
 import type * as vans from "../vans.js";
 
@@ -35,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   appointments: typeof appointments;
   customers: typeof customers;
   dashboard: typeof dashboard;
+  directMessages: typeof directMessages;
   employees: typeof employees;
   invoices: typeof invoices;
   jobs: typeof jobs;
@@ -42,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   recurringSchedules: typeof recurringSchedules;
   serviceRequests: typeof serviceRequests;
   tasks: typeof tasks;
+  timeEntries: typeof timeEntries;
   timeoff: typeof timeoff;
   vans: typeof vans;
 }>;
