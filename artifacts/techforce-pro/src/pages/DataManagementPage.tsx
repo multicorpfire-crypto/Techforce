@@ -149,7 +149,10 @@ function parseServiceFusionSalesByTech(html: string): DataBundle {
     // Job info row: position 1 is a date like 01/02/2026
     if (cells.length >= 7 && dateRe.test(cells[1])) {
       const jobNumber    = cells[0];
-      const date         = cells[1];
+      // Convert MM/DD/YYYY → YYYY-MM-DD so the P&L grid date filter matches
+      const rawDate      = cells[1];
+      const dateParts    = rawDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      const date         = dateParts ? `${dateParts[3]}-${dateParts[1]}-${dateParts[2]}` : rawDate;
       const time         = cells[2];
       const sfStatus     = cells[3];
       const jobCategory  = cells[5];

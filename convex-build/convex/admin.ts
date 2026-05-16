@@ -129,6 +129,29 @@ export const exportAll = query({
 
 const normalizeKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** Converts common date formats to YYYY-MM-DD. Returns undefined if unparseable. */
+function normDateStr(v: any): string | undefined {
+  if (v === undefined || v === null || v === "") return undefined;
+  const s = String(v).trim();
+  if (!s) return undefined;
+  // Already YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // MM/DD/YYYY or M/D/YYYY
+  const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (mdy) return `${mdy[3]}-${mdy[1].padStart(2, "0")}-${mdy[2].padStart(2, "0")}`;
+  // DD-MM-YYYY or MM-DD-YYYY (ambiguous — treat as MM-DD-YYYY)
+  const mdyDash = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  if (mdyDash) return `${mdyDash[3]}-${mdyDash[1].padStart(2, "0")}-${mdyDash[2].padStart(2, "0")}`;
+  // ISO string with time (YYYY-MM-DDTHH:mm...)
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  // Last resort: try JS Date parsing (locale-dependent, best-effort)
+  try {
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  } catch { /* ignore */ }
+  return undefined;
+}
+
 function normRow(row: any): Record<string, any> {
   if (!row || typeof row !== "object") return {};
   const out: Record<string, any> = {};
@@ -325,8 +348,8 @@ export const importAll = mutation({
           serviceType: String(pick(j, "serviceType", "service", "type", "category", "workType") ?? "extinguisher_inspection"),
           status: String(pick(j, "status", "state", "jobStatus") ?? "pending"),
           priority: String(pick(j, "priority", "urgency") ?? "medium"),
-          scheduledDate: (() => { const v = pick(j, "scheduledDate", "date", "scheduled", "serviceDate", "appointmentDate", "startDate"); return v ? String(v) : undefined; })(),
-          dueDate: (() => { const v = pick(j, "dueDate", "due", "deadline", "endDate"); return v ? String(v) : undefined; })(),
+          scheduledDate: normDateStr(pick(j, "scheduledDate", "date", "scheduled", "serviceDate", "appointmentDate", "startDate")),
+          dueDate: normDateStr(pick(j, "dueDate", "due", "deadline", "endDate")),
           revenue: Number(pick(j, "revenue", "amount", "total", "totalAmount", "price", "value", "sales") ?? 0),
           quantity: Number(pick(j, "quantity", "qty", "units", "count") ?? 1),
           notes: (() => { const v = pick(j, "notes", "description", "comments", "memo", "details"); return v ? String(v) : undefined; })(),
