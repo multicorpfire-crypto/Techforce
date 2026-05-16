@@ -105,7 +105,7 @@ export const clearAll = mutation({
 export const exportAll = query({
   args: {},
   handler: async (ctx) => {
-    const [employees, customers, customerLocations, jobs, openJobs, invoices, recurringSchedules] = await Promise.all([
+    const [employees, customers, customerLocations, jobs, openJobs, invoices, recurringSchedules, vans, timeOffRequests, serviceRequests] = await Promise.all([
       ctx.db.query("employees").collect(),
       ctx.db.query("customers").collect(),
       ctx.db.query("customerLocations").collect(),
@@ -113,8 +113,17 @@ export const exportAll = query({
       ctx.db.query("openJobs").collect(),
       ctx.db.query("invoices").collect(),
       ctx.db.query("recurringSchedules").collect(),
+      ctx.db.query("vans").collect(),
+      ctx.db.query("timeOffRequests").collect(),
+      ctx.db.query("serviceRequests").collect(),
     ]);
-    return { exportedAt: new Date().toISOString(), version: "2.0-convex", data: { employees, customers, customerLocations, jobs, openJobs, invoices, recurringSchedules } };
+    const exportId = `tf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    return {
+      exportId,
+      exportedAt: new Date().toISOString(),
+      version: "2.1-convex",
+      data: { employees, customers, customerLocations, jobs, openJobs, invoices, recurringSchedules, vans, timeOffRequests, serviceRequests },
+    };
   },
 });
 
@@ -127,12 +136,15 @@ export const importAll = mutation({
       jobs:              v.optional(v.array(v.any())),
       openJobs:          v.optional(v.array(v.any())),
       invoices:          v.optional(v.array(v.any())),
+      vans:              v.optional(v.array(v.any())),
+      timeOffRequests:   v.optional(v.array(v.any())),
+      serviceRequests:   v.optional(v.array(v.any())),
     }),
     clearFirst: v.optional(v.boolean()),
   },
   handler: async (ctx, { data, clearFirst }) => {
     if (clearFirst) {
-      const tables = ["invoices", "jobs", "openJobs", "customerPricing", "customerLocations", "customers", "employees", "recurringSchedules"] as const;
+      const tables = ["invoices", "jobs", "openJobs", "customerPricing", "customerLocations", "customers", "employees", "recurringSchedules", "vans", "timeOffRequests", "serviceRequests"] as const;
       for (const table of tables) {
         const rows = await (ctx.db.query as any)(table).collect();
         for (const row of rows) await ctx.db.delete(row._id);
@@ -264,6 +276,69 @@ export const importAll = mutation({
         });
       }
       counts.invoices = data.invoices.length;
+    }
+
+    if (data.vans?.length) {
+      for (const van of data.vans) {
+        const oldEmpId = van.assignedEmployeeId ? String(van.assignedEmployeeId) : null;
+        const newEmpId = oldEmpId ? (empIdMap.get(oldEmpId) ?? undefined) : undefined;
+        await ctx.db.insert("vans", {
+          name: String(van.name ?? "Van"),
+          licensePlate: String(van.licensePlate ?? ""),
+          make: String(van.make ?? "Ford"),
+          model: String(van.model ?? "Transit"),
+          year: Number(van.year ?? new Date().getFullYear()),
+          color: String(van.color ?? "White"),
+          assignedEmployeeId: newEmpId as Id<"employees"> | undefined,
+          gpsTrackerId: van.gpsTrackerId ? String(van.gpsTrackerId) : undefined,
+          gpsTrackerSerial: van.gpsTrackerSerial ? String(van.gpsTrackerSerial) : undefined,
+          gpsTrackerModel: van.gpsTrackerModel ? String(van.gpsTrackerModel) : undefined,
+          lat: van.lat != null ? Number(van.lat) : undefined,
+          lng: van.lng != null ? Number(van.lng) : undefined,
+          speed: Number(van.speed ?? 0),
+          heading: Number(van.heading ?? 0),
+          status: String(van.status ?? "active"),
+          notes: van.notes ? String(van.notes) : undefined,
+        });
+      }
+      counts.vans = data.vans.length;
+    }
+
+    if (data.timeOffRequests?.length) {
+      for (const tor of data.timeOffRequests) {
+        const oldEmpId = tor.employeeId ? String(tor.employeeId) : null;
+        const newEmpId = oldEmpId ? (empIdMap.get(oldEmpId) ?? undefined) : undefined;
+        if (!newEmpId) continue;
+        await ctx.db.insert("timeOffRequests", {
+          employeeId: newEmpId as Id<"employees">,
+          requestedDate: String(tor.requestedDate ?? new Date().toISOString().slice(0, 10)),
+          endDate: tor.endDate ? String(tor.endDate) : undefined,
+          type: String(tor.type ?? "vacation"),
+          reason: tor.reason ? String(tor.reason) : undefined,
+          notes: tor.notes ? String(tor.notes) : undefined,
+          status: String(tor.status ?? "pending"),
+          denialReason: tor.denialReason ? String(tor.denialReason) : undefined,
+          reviewedBy: tor.reviewedBy ? String(tor.reviewedBy) : undefined,
+          reviewNote: tor.reviewNote ? String(tor.reviewNote) : undefined,
+        });
+      }
+      counts.timeOffRequests = data.timeOffRequests.length;
+    }
+
+    if (data.serviceRequests?.length) {
+      for (const sr of data.serviceRequests) {
+        const oldCustId = String(sr.customerId ?? "");
+        const newCustId = custIdMap.get(oldCustId) ?? sr.customerId;
+        if (!newCustId) continue;
+        await ctx.db.insert("serviceRequests", {
+          customerId: newCustId as Id<"customers">,
+          serviceType: String(sr.serviceType ?? "inspection"),
+          urgency: String(sr.urgency ?? "standard"),
+          description: sr.description ? String(sr.description) : undefined,
+          status: String(sr.status ?? "pending"),
+        });
+      }
+      counts.serviceRequests = data.serviceRequests.length;
     }
 
     return { success: true, imported: counts };
