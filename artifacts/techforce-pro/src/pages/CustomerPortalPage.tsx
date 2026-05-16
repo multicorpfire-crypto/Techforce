@@ -67,6 +67,7 @@ import {
   type Message,
 } from "@/lib/messaging";
 import { useQuery, useMutation } from "convex/react";
+import type { ConvexJob, ConvexCustomer, ConvexInvoice, ConvexEmployee, ConvexServiceRequest } from "@/lib/convex-types";
 import { api } from "@/convex/_generated/api";
 
 import { downloadInvoicePdf } from "@/lib/docDownload";
@@ -462,22 +463,22 @@ export function CustomerPortalPage() {
   const userName = user?.name ?? "Customer";
 
   // ── Real data from Convex ──
-  const allEmployees   = (useQuery(api.employees.list) ?? []) as any[];
-  const allCustomers   = (useQuery(api.customers.list) ?? []) as any[];
-  const apiJobs        = (useQuery(api.jobs.list)       ?? []) as any[];
-  const apiInvoices    = (useQuery(api.invoices.list)   ?? []) as any[];
-  const convexRequests = (useQuery(api.serviceRequests.list, {}) ?? []) as any[];
+  const allEmployees   = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const allCustomers   = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const apiJobs        = (useQuery(api.jobs.list)       ?? []) as ConvexJob[];
+  const apiInvoices    = (useQuery(api.invoices.list)   ?? []) as ConvexInvoice[];
+  const convexRequests = (useQuery(api.serviceRequests.list, {}) ?? []) as ConvexServiceRequest[];
   const createServiceRequest = useMutation(api.serviceRequests.create);
-  const staffList      = allEmployees.filter((e: any) => e.role === "admin" || e.role === "suppression_lead");
+  const staffList      = allEmployees.filter(e => e.role === "admin" || e.role === "suppression_lead");
 
   // Parse numeric customer ID from auth userId (e.g. "cust-1" → 1, "1" → 1)
   const customerId = parseInt(userId.replace(/\D/g, "")) || 1;
   // Map numeric auth ID to Convex customer document (customers are ordered by insertion)
-  const myCust = allCustomers[customerId - 1] as any | undefined;
+  const myCust: ConvexCustomer | undefined = allCustomers[customerId - 1];
 
-  // Derived: jobs + invoices scoped to this customer via Convex _id
-  const myJobs     = myCust?._id ? apiJobs.filter((j: any)    => j.customerId    === myCust._id) : [];
-  const myInvoices = myCust?._id ? apiInvoices.filter((inv: any) => inv.customerId === myCust._id) : [];
+  // Derived: jobs + invoices scoped to this customer — never fall back to all data while loading
+  const myJobs     = myCust ? apiJobs.filter(j     => j.customerId    === myCust._id) : [];
+  const myInvoices = myCust ? apiInvoices.filter(inv => inv.customerId === myCust._id) : [];
   const upcomingJobs = myJobs
     .filter(j => j.status !== "completed")
     .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""));
@@ -717,9 +718,9 @@ export function CustomerPortalPage() {
             <TabsTrigger value="requests" className="text-xs gap-1.5">
               <ClipboardList className="size-3.5" />
               My Requests
-              {convexRequests.filter((r: any) => r.status === "in-review" || r.status === "scheduled").length > 0 && (
+              {convexRequests.filter(r => r.status === "in-review" || r.status === "scheduled").length > 0 && (
                 <Badge className="text-[9px] h-4 min-w-4 px-1 bg-primary">
-                  {convexRequests.filter((r: any) => r.status === "in-review" || r.status === "scheduled").length}
+                  {convexRequests.filter(r => r.status === "in-review" || r.status === "scheduled").length}
                 </Badge>
               )}
             </TabsTrigger>

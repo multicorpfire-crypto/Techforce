@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ConvexInvoice, ConvexCustomer } from "@/lib/convex-types";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download,
   Eye, FileCheck, FileText, Image, ReceiptText, Send, Sparkles,
@@ -258,12 +259,13 @@ function DocumentsPanel({ docs, onView }: { docs: CustomerDocument[]; onView: (d
 export function CustomerInvoicesPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const allInvoices = (useQuery(api.invoices.list) ?? []) as any[];
-  const allCustomers = (useQuery(api.customers.list) ?? []) as any[];
+  const allInvoices = (useQuery(api.invoices.list) ?? []) as ConvexInvoice[];
+  const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   // Map auth numeric ID to Convex customer _id
   const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
-  const myCust = allCustomers[custId - 1] as any | undefined;
-  const invoices = myCust?._id ? allInvoices.filter((i: any) => i.customerId === myCust._id) : allInvoices;
+  const myCust: ConvexCustomer | undefined = allCustomers[custId - 1];
+  // Never fall back to showing all invoices — show nothing while loading or if lookup fails
+  const invoices = myCust ? allInvoices.filter(i => i.customerId === myCust._id) : [];
   const [docs, setDocs] = useState<CustomerDocument[]>([]);
     const [tab, setTab] = useState<"all" | "open" | "paid">("all");
   const [selectedInv, setSelectedInv] = useState<any | null>(null);

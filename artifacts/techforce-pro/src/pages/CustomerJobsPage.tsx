@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { ConvexJob, ConvexCustomer } from "@/lib/convex-types";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -75,12 +76,13 @@ function formatCurrency(n: number) {
 export function CustomerJobsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const allJobs = (useQuery(api.jobs.list) ?? []) as any[];
-  const allCustomers = (useQuery(api.customers.list) ?? []) as any[];
+  const allJobs = (useQuery(api.jobs.list) ?? []) as ConvexJob[];
+  const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   // Map auth numeric ID to Convex customer _id
   const customerId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
-  const myCust = allCustomers[customerId - 1] as any | undefined;
-  const jobs = myCust?._id ? allJobs.filter((j: any) => j.customerId === myCust._id) : allJobs;
+  const myCust: ConvexCustomer | undefined = allCustomers[customerId - 1];
+  // Never fall back to showing all jobs — show nothing while loading or if lookup fails
+  const jobs = myCust ? allJobs.filter(j => j.customerId === myCust._id) : [];
     const [search, setSearch] = useState("");
   const [filterStatus, setFilter] = useState<FilterStatus>("all");
   const [sortKey, setSortKey] = useState<SortKey>("scheduledDate");

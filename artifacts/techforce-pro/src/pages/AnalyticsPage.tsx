@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import type { ConvexJob, ConvexEmployee, ConvexInvoice } from "@/lib/convex-types";
 import {
   BarChart3, DollarSign, TrendingUp, TrendingDown, Activity,
   Download, Users, AlertCircle, CheckCircle2, Clock, FileText,
@@ -56,9 +57,9 @@ const BURDEN_RATE = 0.30;
 
 export function AnalyticsPage() {
   const [period, setPeriod] = useState<"ytd" | "q1" | "q2" | "q3" | "q4">("ytd");
-  const invoices     = (useQuery(api.invoices.list)   ?? []) as any[];
-  const apiEmployees = (useQuery(api.employees.list) ?? []) as any[];
-  const jobs         = (useQuery(api.jobs.list)       ?? []) as any[];
+  const invoices     = (useQuery(api.invoices.list)   ?? []) as ConvexInvoice[];
+  const apiEmployees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const jobs         = (useQuery(api.jobs.list)       ?? []) as ConvexJob[];
 
   // ── Monthly data computed from real invoices ──
   const allMonthlyData = useMemo(() => {
@@ -107,7 +108,7 @@ export function AnalyticsPage() {
   }, [allMonthlyData, period]);
 
   // ── KPIs — ytdRevenue from completed jobs to match Dashboard KPI ──
-  const ytdRevenue  = jobs.filter((j: any) => j.status === "completed").reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+  const ytdRevenue  = jobs.filter(j => j.status === "completed").reduce((s, j) => s + (j.revenue ?? 0), 0);
   const ytdCost     = periodData.reduce((s, m) => s + m.cost, 0);
   const ytdProfit   = ytdRevenue - ytdCost;
   const ytdMargin   = ytdRevenue > 0 ? (ytdProfit / ytdRevenue) * 100 : 0;
@@ -166,7 +167,7 @@ export function AnalyticsPage() {
   // ── Tech performance from actual job revenue ──
   const techData = useMemo(() => {
     const revByEmp = new Map<string, number>();
-    jobs.filter((j: any) => j.status === "completed" && j.employeeId != null).forEach((j: any) => {
+    jobs.filter(j => j.status === "completed" && j.employeeId != null).forEach(j => {
       revByEmp.set(j.employeeId!, (revByEmp.get(j.employeeId!) ?? 0) + j.revenue);
     });
     return apiEmployees.map(e => {
