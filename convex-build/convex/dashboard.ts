@@ -11,15 +11,37 @@ export const summary = query({
       ctx.db.query("openJobs").collect(),
     ]);
 
-    const activeEmps = employees.filter((e: any) => e.isActive);
-    const completedJobs = jobs.filter((j: any) => j.status === "completed");
-    const revenueYtd = completedJobs.reduce((sum: number, j: any) => sum + (j.revenue ?? 0), 0);
-    const shopDayCostYtd = activeEmps.reduce((sum: number, e: any) => sum + (e.shopDaysUsedYtd ?? 0) * SHOP_DAY_RATE, 0);
-    const avgUtil = activeEmps.length > 0
-      ? activeEmps.reduce((sum: number, e: any) => sum + (e.utilizationPct ?? 0), 0) / activeEmps.length
-      : 0;
-    const returnCount = jobs.filter((j: any) => j.status === "return" || j.status === "will_return").length;
-    const rescheduleCount = jobs.filter((j: any) => j.status === "reschedule").length;
+    // Treat employees as active unless explicitly inactive — imported rows often have isActive undefined.
+    const activeEmps = employees.filter((e: any) => e.isActive !== false);
+    const isCompleted = (j: any) => {
+      const s = String(j.status ?? "").toLowerCase().trim();
+      return s === "completed" || s === "complete" || s === "done" || s === "closed" || s === "finished" || s === "invoiced" || s === "paid";
+    };
+    const isReturn = (j: any) => {
+      const s = String(j.status ?? "").toLowerCase().trim();
+      return s.includes("return");
+    };
+    const isReschedule = (j: any) => {
+      const s = String(j.status ?? "").toLowerCase().trim();
+      return s.includes("reschedule");
+    };
+    const completedJobs = jobs.filter(isCompleted);
+    const revenueYtd = completedJobs.reduce((sum: number, j: any) => sum + (Number(j.revenue) || Number(j.amount) || Number(j.price) || 0), 0);
+    const shopDayCostYtd = activeEmps.reduce((sum: number, e: any) => sum + (Number(e.shopDaysUsedYtd) || 0) * SHOP_DAY_RATE, 0);
+    // Average utilization: prefer stored utilizationPct; fall back to completion ratio per tech so imported data shows meaningful number.
+    const utilValues = activeEmps.map((e: any) => {
+      const stored = Number(e.utilizationPct);
+      if (Number.isFinite(stored) && stored > 0) return stored;
+      const empJobs = jobs.filter((j: any) => j.employeeId === e._id);
+      if (empJobs.length === 0) return 0;
+      const done = empJobs.filter(isCompleted).length;
+      return Math.round((done / empJobs.length) * 1000) / 10;
+    });
+    const avgUtil = utilValues.length > 0 ? utilValues.reduce((a: number, b: number) => a + b, 0) / utilValues.length : 0;
+    const returnCount = jobs.filter(isReturn).length;
+    const rescheduleCount = jobs.filter(isReschedule).length;
+    // Open jobs = anything in `jobs` table that isn't completed, plus the separate openJobs queue.
+    const openFromJobs = jobs.filter((j: any) => !isCompleted(j) && !isReturn(j) && !isReschedule(j)).length;
     const projectedSavings = activeEmps.reduce((sum: number, e: any) => {
       const excess = Math.max(0, (e.shopDaysUsedYtd ?? 0) - (e.allowedShopDays ?? 0));
       return sum + excess * SHOP_DAY_RATE;
@@ -30,7 +52,7 @@ export const summary = query({
       teamUtilizationPct: Math.round(avgUtil * 10) / 10,
       revenueYtd,
       activeTechCount: activeEmps.length,
-      openJobCount: openJobs.length,
+      openJobCount: openFromJobs + openJobs.length,
       returnJobCount: returnCount,
       rescheduleJobCount: rescheduleCount,
       projectedAnnualSavings: projectedSavings,
