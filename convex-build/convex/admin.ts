@@ -139,6 +139,7 @@ export const importAll = mutation({
       vans:              v.optional(v.array(v.any())),
       timeOffRequests:   v.optional(v.array(v.any())),
       serviceRequests:   v.optional(v.array(v.any())),
+      recurringSchedules: v.optional(v.array(v.any())),
     }),
     clearFirst: v.optional(v.boolean()),
   },
@@ -323,6 +324,29 @@ export const importAll = mutation({
         });
       }
       counts.timeOffRequests = data.timeOffRequests.length;
+    }
+
+    if (data.recurringSchedules?.length) {
+      for (const rs of data.recurringSchedules) {
+        const oldCustId = String(rs.customerId ?? "");
+        const newCustId = custIdMap.get(oldCustId) ?? rs.customerId;
+        if (!newCustId) continue;
+        const oldEmpId = rs.employeeId ? String(rs.employeeId) : null;
+        const newEmpId = oldEmpId ? (empIdMap.get(oldEmpId) ?? undefined) : undefined;
+        await ctx.db.insert("recurringSchedules", {
+          customerId: newCustId as Id<"customers">,
+          employeeId: newEmpId as Id<"employees"> | undefined,
+          serviceType: String(rs.serviceType ?? "inspection"),
+          intervalType: String(rs.intervalType ?? "monthly"),
+          customDays: rs.customDays != null ? Number(rs.customDays) : undefined,
+          startDate: String(rs.startDate ?? new Date().toISOString().slice(0, 10)),
+          nextOccurrence: String(rs.nextOccurrence ?? new Date().toISOString().slice(0, 10)),
+          status: String(rs.status ?? "active"),
+          revenue: Number(rs.revenue ?? 0),
+          notes: rs.notes ? String(rs.notes) : undefined,
+        });
+      }
+      counts.recurringSchedules = data.recurringSchedules.length;
     }
 
     if (data.serviceRequests?.length) {
