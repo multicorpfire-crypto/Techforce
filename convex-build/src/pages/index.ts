@@ -35,6 +35,7 @@ export { CalendarPage } from "./CalendarPage";
 export { CustomerJobsPage } from "./CustomerJobsPage";
 export { CustomerNonCompliancePage } from "./CustomerNonCompliancePage";
 export { CustomerInvoicesPage } from "./CustomerInvoicesPage";
+export { CustomerMyRequestsPage } from "./CustomerMyRequestsPage";
 export { AppointmentCalendarPage } from "./AppointmentCalendarPage";
 export { AnalyticsPage } from "./AnalyticsPage";
 export { TasksPage } from "./TasksPage";

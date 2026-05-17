@@ -48,6 +48,7 @@ import {
   AppointmentCalendarPage,
   TasksPage,
   CustomerRequestsPage,
+  CustomerMyRequestsPage,
   DataManagementPage,
   PayrollPage,
   TaxPage,
@@ -191,6 +192,7 @@ function App() {
               <Route path="/customer-jobs"             element={<CustomerJobsPage />} />
               <Route path="/customer-non-compliance"   element={<CustomerNonCompliancePage />} />
               <Route path="/customer-invoices"         element={<CustomerInvoicesPage />} />
+              <Route path="/customer-my-requests"      element={<CustomerMyRequestsPage />} />
             </Route>
           </Route>
 

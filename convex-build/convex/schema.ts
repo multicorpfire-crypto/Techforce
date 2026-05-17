@@ -217,6 +217,9 @@ export default defineSchema({
     description: v.optional(v.string()),
     status: v.string(),
     fulfilledJobId: v.optional(v.id("jobs")),
+    locationName: v.optional(v.string()),
+    preferredDate: v.optional(v.string()),
+    managerNote: v.optional(v.string()),
   }).index("by_customer", ["customerId"]),
 
   timeEntries: defineTable({
