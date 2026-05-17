@@ -189,3 +189,19 @@
     }
   }
 }
+
+/* ── Smooth theme transition ───────────────────────────────────────────────
+   Applied only while the toggle is animating (class removed after 350ms)
+   to avoid interfering with normal hover/animation transitions.           */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition:
+    background-color 280ms ease,
+    border-color     280ms ease,
+    color            200ms ease,
+    fill             200ms ease,
+    stroke           200ms ease !important;
+  transition-delay: 0ms !important;
+}

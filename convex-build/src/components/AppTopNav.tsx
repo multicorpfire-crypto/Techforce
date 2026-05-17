@@ -10,6 +10,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getSupervisorPermissions, PERM_HREF, type SupervisorPermKey } from "@/lib/supervisorPermissions";
 import { countUnread } from "@/lib/messaging";
 import { getExpiringLicenses } from "@/lib/licenses";
@@ -305,15 +306,6 @@ function UserMenu() {
               {label}
             </Link>
           ))}
-          {switchable && (
-            <button
-              onClick={() => { toggleTheme?.(); setOpen(false); }}
-              className="w-full flex items-center gap-3 px-3 py-2 mx-1.5 rounded-lg text-sm text-white/70 hover:text-white hover:bg-white/8 transition-colors"
-            >
-              {theme === "light" ? <Moon className="size-4" /> : <Sun className="size-4" />}
-              {theme === "light" ? "Dark mode" : "Light mode"}
-            </button>
-          )}
           <div className="border-t border-white/8 mt-1 pt-1">
             <button
               onClick={handleLogout}
@@ -423,15 +415,12 @@ function MobileMenu({
             </div>
           </div>
         </div>
-        {switchable && (
-          <button
-            onClick={() => { toggleTheme?.(); }}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/65 hover:text-white hover:bg-white/6 transition-colors"
-          >
-            {theme === "light" ? <Moon className="size-4" /> : <Sun className="size-4" />}
-            {theme === "light" ? "Switch to Dark mode" : "Switch to Light mode"}
-          </button>
-        )}
+        <div className="flex items-center gap-2 px-3 py-2">
+          <ThemeToggle />
+          <span className="text-sm text-white/50">
+            {theme === "light" ? "Light" : "Dark"} mode
+          </span>
+        </div>
         <button
           onClick={handleLogout}
           className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
@@ -520,6 +509,7 @@ export function AppTopNav() {
 
         {/* Right side */}
         <div className="flex items-center gap-2 ml-auto">
+          <ThemeToggle className="hidden md:flex" />
           <UserMenu />
           {/* Mobile hamburger */}
           <button

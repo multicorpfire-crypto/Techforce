@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { toast } from "sonner";
 
 const FEATURE_ICONS = [CalendarDays, DollarSign, AlertTriangle, Users, TrendingUp, Shield];
@@ -196,6 +197,10 @@ export function LandingPage() {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_60%_-10%,rgba(220,38,38,0.18),transparent)]" />
         <div className="absolute inset-0 opacity-[0.03]"
           style={{ backgroundImage: "repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(255,255,255,1) 39px,rgba(255,255,255,1) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(255,255,255,1) 39px,rgba(255,255,255,1) 40px)" }} />
+
+        {/* Theme toggle — floating top-right of hero */}
+        <div className="absolute top-4 right-4 z-10">
+          <ThemeToggle /></div>
 
         <div className="container relative py-20 lg:py-28">
           <div className="max-w-2xl">
