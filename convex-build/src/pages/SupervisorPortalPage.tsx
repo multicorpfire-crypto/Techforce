@@ -55,6 +55,7 @@ import type { ConvexEmployee, ConvexJob, ConvexTimeOff } from "@/lib/convex-type
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
 import { seedClockHistoryIfNeeded, addClockEntry, getLastClockEntry } from "@/lib/clockHistory";
+import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
@@ -69,10 +70,11 @@ const GPS_FALLBACK = "39.2156° N, 76.8585° W";
 // ─── Component ────────────────────────────────────────────────────────────
 
 export function SupervisorPortalPage() {
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const jobs      = (useQuery(api.jobs.list)       ?? []) as ConvexJob[];
-  const timeoffs  = (useQuery(api.timeoff.list)    ?? []) as ConvexTimeOff[];
-  const vans      = (useQuery(api.vans.list)        ?? []) as any[];
+  const employees  = (useQuery(api.employees.list)  ?? []) as ConvexEmployee[];
+  const jobs       = (useQuery(api.jobs.list)        ?? []) as ConvexJob[];
+  const timeoffs   = (useQuery(api.timeoff.list)     ?? []) as ConvexTimeOff[];
+  const vans       = (useQuery(api.vans.list)         ?? []) as any[];
+  const customers  = (useQuery(api.customers.list)   ?? []) as any[];
   const today     = new Date().toISOString().slice(0, 10);
   const todayOff  = timeoffs.filter(t => t.status === "approved" && (t.requestedDate ?? "") <= today && (t.endDate ?? today) >= today);
 
@@ -148,6 +150,12 @@ export function SupervisorPortalPage() {
   const [reassignOpen, setReassignOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [jobSearch, setJobSearch] = useState("");
+
+  const EMPTY_SEARCH: JobSearchCriteria = { c1: { type: "", value: "" }, c2: { type: "", value: "" }, freeText: "" };
+  const [jobSearchCriteria, setJobSearchCriteria] = useState<JobSearchCriteria>(EMPTY_SEARCH);
+  const isJobSearchActive = !!(jobSearchCriteria.freeText || jobSearchCriteria.c1.type || jobSearchCriteria.c2.type);
+  const svcTypeLabels = [...new Set(jobs.map(j => serviceTypeLabel(j.serviceType)).filter(Boolean))].sort();
+  const filteredJobs = isJobSearchActive ? applyJobSearch(jobs as any[], jobSearchCriteria) : [];
 
   // Supervisor's own appointments
   interface SupApt { id: number; title: string; date: string; startTime: string; endTime: string | null; type: string; location: string | null; }
@@ -423,6 +431,55 @@ export function SupervisorPortalPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Job Search */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Search className="size-4 text-primary" />
+            Job Search
+          </CardTitle>
+          <CardDescription>Find jobs by customer, service type, date, or location</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <JobSearchBar
+            customers={customers}
+            serviceTypes={svcTypeLabels}
+            value={jobSearchCriteria}
+            onChange={setJobSearchCriteria}
+            placeholder="Search by customer name, service type, address…"
+          />
+          {isJobSearchActive && (
+            <div className="mt-3 space-y-1.5">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                {filteredJobs.length} matching job{filteredJobs.length !== 1 ? "s" : ""}
+              </p>
+              {filteredJobs.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-4 text-center">No jobs match your search.</p>
+              ) : (
+                filteredJobs.map(j => (
+                  <div
+                    key={String((j as any)._id ?? (j as any).id)}
+                    className="flex items-center gap-3 p-3 rounded-xl border hover:bg-muted/20 transition-colors"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-sm truncate">{(j as any).customerName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {serviceTypeLabel((j as any).serviceType)}
+                        {(j as any).scheduledDate ? ` · ${(j as any).scheduledDate}` : ""}
+                        {(j as any).employeeName ? ` · ${(j as any).employeeName}` : ""}
+                      </div>
+                    </div>
+                    <Badge variant="secondary" className="text-[9px] shrink-0 capitalize">
+                      {((j as any).status ?? "pending").replace(/_/g, " ")}
+                    </Badge>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Daily Team Activity */}
       <Card>

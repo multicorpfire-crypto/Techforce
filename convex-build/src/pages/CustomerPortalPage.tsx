@@ -1,4 +1,4 @@
-import { serviceTypeLabel } from "@/lib/utils";
+import { serviceTypeLabel, cn } from "@/lib/utils";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { downloadDocument } from "@/lib/docDownload";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   ClipboardList,
   Clock,
@@ -73,6 +74,7 @@ import { api } from "@/convex/_generated/api";
 import { downloadInvoicePdf } from "@/lib/docDownload";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
 
 // ─── Static customer data ─────────────────────────────────────────────────
 
@@ -517,8 +519,60 @@ export function CustomerPortalPage() {
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [searchLoc, setSearchLoc] = useState("");
 
+  // ── Customer job calendar state ──
+  const _calNow = new Date();
+  const [calViewYear, setCalViewYear] = useState(_calNow.getFullYear());
+  const [calViewMonth, setCalViewMonth] = useState(_calNow.getMonth());
+  const [calSelectedDate, setCalSelectedDate] = useState<string | null>(null);
+  const calIsCurrentMonth = calViewYear === _calNow.getFullYear() && calViewMonth === _calNow.getMonth();
+  const calToday = _calNow.toISOString().slice(0, 10);
+
+  function calPrevMonth() {
+    if (calViewMonth === 0) { setCalViewYear(y => y - 1); setCalViewMonth(11); }
+    else setCalViewMonth(m => m - 1);
+    setCalSelectedDate(null);
+  }
+  function calNextMonth() {
+    if (calViewMonth === 11) { setCalViewYear(y => y + 1); setCalViewMonth(0); }
+    else setCalViewMonth(m => m + 1);
+    setCalSelectedDate(null);
+  }
+
+  const calJobsByDate = useMemo(() => {
+    const m = new Map<string, ConvexJob[]>();
+    for (const j of myJobs) {
+      if (j.scheduledDate) {
+        const arr = m.get(j.scheduledDate) ?? [];
+        arr.push(j);
+        m.set(j.scheduledDate, arr);
+      }
+    }
+    return m;
+  }, [myJobs]);
+
+  const calFirstDow    = new Date(calViewYear, calViewMonth, 1).getDay();
+  const calDaysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+  const calCells = useMemo(() => {
+    const out: Array<{ dateStr: string; day: number } | null> = [];
+    for (let i = 0; i < calFirstDow; i++) out.push(null);
+    for (let d = 1; d <= calDaysInMonth; d++) {
+      out.push({
+        dateStr: `${calViewYear}-${String(calViewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        day: d,
+      });
+    }
+    return out;
+  }, [calViewYear, calViewMonth, calFirstDow, calDaysInMonth]);
+  const calMonthLabel = new Date(calViewYear, calViewMonth, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const calSelectedJobs = calSelectedDate ? (calJobsByDate.get(calSelectedDate) ?? []) : [];
+
   // ── Job History state ──
   const [historyLocation, setHistoryLocation] = useState<string>("");
+
+  // ── History search state ──
+  const EMPTY_HIST_SEARCH: JobSearchCriteria = { c1: { type: "", value: "" }, c2: { type: "", value: "" }, freeText: "" };
+  const [histSearch, setHistSearch] = useState<JobSearchCriteria>(EMPTY_HIST_SEARCH);
+  const histSearchActive = !!(histSearch.freeText || histSearch.c1.type || histSearch.c2.type);
 
   // ── Doc viewer state ──
   const [docViewOpen, setDocViewOpen] = useState(false);
@@ -604,6 +658,9 @@ export function CustomerPortalPage() {
   const filteredHistoryJobs = historyLocation
     ? historyJobs.filter(j => String(j.locationId) === historyLocation || j.locationName === selectedLocationData?.name)
     : historyJobs;
+  const filteredHistoryJobsFinal = histSearchActive
+    ? (applyJobSearch(filteredHistoryJobs as any[], histSearch) as ConvexJob[])
+    : filteredHistoryJobs;
 
   // ── My service requests (live from Convex) ──
   // convexRequests is already loaded above in the hooks block
@@ -796,6 +853,101 @@ export function CustomerPortalPage() {
             </CardContent>
           </Card>
 
+          {/* ── Job Calendar ── */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Calendar className="size-4 text-primary" />
+                My Service Calendar
+              </CardTitle>
+              <CardDescription>All scheduled and completed service visits</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {/* Navigation */}
+              <div className="flex items-center justify-between mb-2">
+                <button onClick={calPrevMonth} className="p-1.5 rounded-lg hover:bg-muted transition-colors" aria-label="Previous month">
+                  <ChevronLeft className="size-4 text-muted-foreground" />
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">{calMonthLabel}</span>
+                  {!calIsCurrentMonth && (
+                    <button
+                      onClick={() => { setCalViewYear(_calNow.getFullYear()); setCalViewMonth(_calNow.getMonth()); setCalSelectedDate(null); }}
+                      className="text-[10px] text-primary hover:underline font-medium"
+                    >Today</button>
+                  )}
+                </div>
+                <button onClick={calNextMonth} className="p-1.5 rounded-lg hover:bg-muted transition-colors" aria-label="Next month">
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </button>
+              </div>
+              {/* Day headers */}
+              <div className="grid grid-cols-7 text-center">
+                {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d => (
+                  <div key={d} className="text-[10px] font-semibold text-muted-foreground py-1">{d}</div>
+                ))}
+              </div>
+              {/* Day cells */}
+              <div className="grid grid-cols-7 gap-0.5">
+                {calCells.map((cell, i) => {
+                  if (!cell) return <div key={i} />;
+                  const { dateStr, day } = cell;
+                  const isToday    = dateStr === calToday;
+                  const hasJobs    = calJobsByDate.has(dateStr);
+                  const isSelected = dateStr === calSelectedDate;
+                  const isPast     = dateStr < calToday;
+                  const dayJobs    = calJobsByDate.get(dateStr) ?? [];
+                  return (
+                    <button
+                      key={dateStr}
+                      onClick={() => hasJobs ? setCalSelectedDate(isSelected ? null : dateStr) : undefined}
+                      className={cn(
+                        "relative flex flex-col items-center justify-center pb-2.5 pt-1 rounded-lg text-xs font-medium transition-all h-9",
+                        isSelected  && "bg-primary text-primary-foreground",
+                        !isSelected && isToday && "ring-2 ring-primary bg-primary/10 text-primary",
+                        !isSelected && !isToday && hasJobs && !isPast && "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 cursor-pointer hover:bg-blue-100",
+                        !isSelected && !isToday && hasJobs && isPast  && "bg-gray-100 dark:bg-gray-800 text-gray-500 cursor-pointer hover:bg-gray-200",
+                        !isSelected && !isToday && !hasJobs && "text-muted-foreground cursor-default",
+                        isPast && !hasJobs && "opacity-40",
+                      )}
+                    >
+                      {day}
+                      {hasJobs && (
+                        <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 flex gap-0.5">
+                          {dayJobs.slice(0, 3).map((_, ji) => (
+                            <span key={ji} className={cn("size-1 rounded-full", isSelected ? "bg-primary-foreground" : isPast ? "bg-gray-400" : "bg-blue-500")} />
+                          ))}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Selected day details */}
+              {calSelectedDate && calSelectedJobs.length > 0 && (
+                <div className="mt-3 border-t pt-2 space-y-1.5">
+                  <div className="text-xs font-semibold text-muted-foreground">
+                    {new Date(`${calSelectedDate}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
+                  </div>
+                  {calSelectedJobs.map(j => {
+                    const statusColor = j.status === "completed" ? "bg-emerald-600" : j.status === "in_progress" || j.status === "in-progress" ? "bg-blue-600" : "bg-gray-500";
+                    const statusLabel = j.status === "completed" ? "Done" : j.status === "in_progress" || j.status === "in-progress" ? "In Progress" : "Scheduled";
+                    return (
+                      <div key={String(j._id)} className="flex items-center gap-2 text-xs p-2.5 rounded-lg bg-muted/40">
+                        <MapPin className="size-3 text-primary shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium truncate">{j.customerAddress || j.customerName}</div>
+                          <div className="text-muted-foreground truncate">{serviceTypeLabel(j.serviceType)}{j.scheduledTime ? ` · ${j.scheduledTime}` : ""}</div>
+                        </div>
+                        <Badge className={`text-[9px] text-white ${statusColor} shrink-0`}>{statusLabel}</Badge>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Locations Grid */}
           <Card>
             <CardHeader className="pb-3">
@@ -904,19 +1056,37 @@ export function CustomerPortalPage() {
             )}
           </Card>
 
+          {/* History search */}
+          <Card>
+            <CardContent className="pt-4">
+              <JobSearchBar
+                customers={[]}
+                serviceTypes={[...new Set(historyJobs.map(j => serviceTypeLabel(j.serviceType)).filter(Boolean))].sort()}
+                value={histSearch}
+                onChange={setHistSearch}
+                placeholder="Search history by service type, address, date…"
+              />
+            </CardContent>
+          </Card>
+
           {/* Inspections */}
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm flex items-center gap-2">
                 <FileText className="size-4 text-primary" /> Inspection Records & Certificates
+                {histSearchActive && (
+                  <Badge variant="secondary" className="ml-auto text-[9px]">{filteredHistoryJobsFinal.length} result{filteredHistoryJobsFinal.length !== 1 ? "s" : ""}</Badge>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {filteredHistoryJobs.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">No service records found{historyLocation ? " for this location" : ""}.</p>
+              {filteredHistoryJobsFinal.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">
+                  {histSearchActive ? "No records match your search." : `No service records found${historyLocation ? " for this location" : ""}.`}
+                </p>
               ) : (
                 <div className="space-y-4">
-                  {filteredHistoryJobs.map(job => (
+                  {filteredHistoryJobsFinal.map(job => (
                     <div key={job._id} className="rounded-xl border p-4">
                       <div className="flex items-start justify-between gap-3 mb-2">
                         <div>

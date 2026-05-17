@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   ClipboardList,
@@ -41,6 +42,7 @@ import { api } from "@/convex/_generated/api";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
+import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
 import type { ConvexEmployee, ConvexJob, ConvexOpenJob, ConvexTimeOff, TechJob } from "@/lib/convex-types";
 
 // ─── Status types & persistence ─────────────────────────────────────────
@@ -225,24 +227,41 @@ function JobCard({
   );
 }
 
-// ─── Mini Calendar ───────────────────────────────────────────────────────────
+// ─── Navigable Job Calendar ──────────────────────────────────────────────────
 
 const DOW_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
-function MiniCalendar({
+function NavigableJobCalendar({
   jobs, today, navigate,
 }: {
   jobs: TechJob[];
   today: string;
   navigate: (path: string) => void;
 }) {
+  const now = new Date();
+  const [viewYear,  setViewYear]  = useState(now.getFullYear());
+  const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const now   = new Date();
-  const year  = now.getFullYear();
-  const month = now.getMonth();
 
-  const firstDow    = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  function prevMonth() {
+    if (viewMonth === 0) { setViewYear(y => y - 1); setViewMonth(11); }
+    else setViewMonth(m => m - 1);
+    setSelectedDate(null);
+  }
+  function nextMonth() {
+    if (viewMonth === 11) { setViewYear(y => y + 1); setViewMonth(0); }
+    else setViewMonth(m => m + 1);
+    setSelectedDate(null);
+  }
+  function goToToday() {
+    setViewYear(now.getFullYear());
+    setViewMonth(now.getMonth());
+    setSelectedDate(null);
+  }
+
+  const firstDow    = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth();
 
   const jobsByDate = useMemo(() => {
     const m = new Map<string, TechJob[]>();
@@ -261,22 +280,57 @@ function MiniCalendar({
     for (let i = 0; i < firstDow; i++) out.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
       out.push({
-        dateStr: `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        dateStr: `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
         day: d,
       });
     }
     return out;
-  }, [year, month, firstDow, daysInMonth]);
+  }, [viewYear, viewMonth, firstDow, daysInMonth]);
 
   const selectedJobs = selectedDate ? (jobsByDate.get(selectedDate) ?? []) : [];
+  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
   return (
     <div className="space-y-2">
+      {/* Month navigation header */}
+      <div className="flex items-center justify-between mb-1">
+        <button
+          onClick={prevMonth}
+          className="p-1.5 rounded-lg hover:bg-muted transition-colors"
+          aria-label="Previous month"
+        >
+          <ChevronLeft className="size-4 text-muted-foreground" />
+        </button>
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold">{monthLabel}</span>
+          {!isCurrentMonth && (
+            <button
+              onClick={goToToday}
+              className="text-[10px] text-primary hover:underline font-medium"
+            >
+              Today
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={nextMonth}
+            className="p-1.5 rounded-lg hover:bg-muted transition-colors"
+            aria-label="Next month"
+          >
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </button>
+        </div>
+      </div>
+
+      {/* Day-of-week labels */}
       <div className="grid grid-cols-7 text-center">
         {DOW_LABELS.map(d => (
           <div key={d} className="text-[10px] font-semibold text-muted-foreground py-1">{d}</div>
         ))}
       </div>
+
+      {/* Day cells */}
       <div className="grid grid-cols-7 gap-0.5">
         {cells.map((cell, i) => {
           if (!cell) return <div key={i} />;
@@ -319,6 +373,7 @@ function MiniCalendar({
         })}
       </div>
 
+      {/* Selected day jobs */}
       {selectedDate && selectedJobs.length > 0 && (
         <div className="mt-2 border-t pt-2 space-y-1.5">
           <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
@@ -327,8 +382,11 @@ function MiniCalendar({
                 weekday: "long", month: "short", day: "numeric",
               })}
             </span>
-            <button className="text-[10px] text-primary hover:underline flex items-center gap-0.5" onClick={() => navigate("/tech-jobs")}>
-              View all <ChevronRight className="size-3" />
+            <button
+              className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
+              onClick={() => navigate("/tech-jobs")}
+            >
+              All Jobs <ChevronRight className="size-3" />
             </button>
           </div>
           {selectedJobs.map(j => (
@@ -358,6 +416,7 @@ export function TechPortalPage() {
   const jobs      = (useQuery(api.jobs.list, {})   ?? []) as ConvexJob[];
   const openJobs  = (useQuery(api.openJobs.list)   ?? []) as ConvexOpenJob[];
   const timeoffs  = (useQuery(api.timeoff.list)    ?? []) as ConvexTimeOff[];
+  const customers   = (useQuery(api.customers.list) ?? []) as any[];
   const today     = new Date().toISOString().slice(0, 10);
   const todayOff  = timeoffs.filter(t => t.status === "approved" && t.startDate <= today && t.endDate >= today);
 
@@ -460,6 +519,21 @@ export function TechPortalPage() {
   }, [myJobs]);
 
   const completedCount = myJobs.filter(j => (statuses[j._id] ?? jobStatusToTechStatus(j.status)) === "completed").length;
+
+  const EMPTY_SEARCH: JobSearchCriteria = { c1: { type: "", value: "" }, c2: { type: "", value: "" }, freeText: "" };
+  const [searchCriteria, setSearchCriteria] = useState<JobSearchCriteria>(EMPTY_SEARCH);
+  const isSearching = !!(searchCriteria.freeText || searchCriteria.c1.type || searchCriteria.c2.type);
+
+  const svcTypeLabels = useMemo(() => {
+    const seen = new Set<string>();
+    for (const j of myJobs) if (j.serviceType) seen.add(serviceTypeLabel(j.serviceType));
+    return [...seen].sort();
+  }, [myJobs]);
+
+  const searchResults = useMemo(
+    () => isSearching ? applyJobSearch(myJobs as any[], searchCriteria) : [],
+    [myJobs, searchCriteria, isSearching],
+  );
 
   function updateStatus(jobId: string, next: TechStatus) {
     const updated = { ...statuses, [jobId]: next };
@@ -603,23 +677,66 @@ export function TechPortalPage() {
       {/* ── Job Calendar ── */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <CalendarDays className="size-4 text-primary" />
-              {new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-            </span>
-            <button
-              className="text-xs text-primary hover:underline flex items-center gap-0.5"
-              onClick={() => navigate("/tech-jobs")}
-            >
-              All Jobs <ChevronRight className="size-3" />
-            </button>
+          <CardTitle className="text-base font-semibold flex items-center gap-2">
+            <CalendarDays className="size-4 text-primary" />
+            My Job Calendar
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
-          <MiniCalendar jobs={myJobs} today={today} navigate={navigate} />
+          <NavigableJobCalendar jobs={myJobs} today={today} navigate={navigate} />
         </CardContent>
       </Card>
+
+      {/* ── Job Search ── */}
+      <Card>
+        <CardContent className="pt-4">
+          <JobSearchBar
+            customers={customers}
+            serviceTypes={svcTypeLabels}
+            value={searchCriteria}
+            onChange={setSearchCriteria}
+            placeholder="Search your jobs by customer, service type, location…"
+          />
+        </CardContent>
+      </Card>
+
+      {/* Search results (only when searching) */}
+      {isSearching && (
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider px-1">
+            {searchResults.length} matching job{searchResults.length !== 1 ? "s" : ""}
+          </p>
+          {searchResults.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No jobs match your search.
+              </CardContent>
+            </Card>
+          ) : (
+            searchResults.map(j => {
+              const st = statuses[j._id] ?? jobStatusToTechStatus(j.status);
+              return (
+                <div
+                  key={j._id}
+                  className="flex items-center gap-3 p-3 rounded-xl border hover:shadow-sm transition-all cursor-pointer bg-card"
+                  onClick={() => navigate("/tech-jobs")}
+                >
+                  <div className={`h-10 w-1 rounded-full shrink-0 ${getStatusStripColor(st)}`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium text-sm truncate">{j.customerName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {serviceTypeLabel(j.serviceType)}
+                      {j.scheduledDate ? ` · ${j.scheduledDate}` : ""}
+                      {j.scheduledTime ? ` ${j.scheduledTime}` : ""}
+                    </div>
+                  </div>
+                  <Badge className={`text-[9px] shrink-0 ${getStatusBg(st)}`}>{st.replace("-", " ")}</Badge>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {/* ── Today's Jobs ── */}
       {todayJobs.length > 0 && (
