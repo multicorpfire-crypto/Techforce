@@ -4,10 +4,13 @@ import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowUpDown,
+  Briefcase,
   Calendar,
+  CalendarDays,
   CalendarOff,
   Check,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Clock,
   LogIn,
@@ -189,6 +192,11 @@ export function SupervisorPortalPage() {
     employees.find(e => e.name.toLowerCase() === (user?.name ?? "").toLowerCase()) ?? null,
     [employees, user?.name],
   );
+
+  const myAssignedJobs = useMemo(
+    () => jobs.filter(j => supervisorEmp && String(j.employeeId) === String(supervisorEmp._id)),
+    [jobs, supervisorEmp],
+  );
   const convexSupClockIn  = useMutation(api.timeEntries.clockIn);
   const convexSupClockOut = useMutation(api.timeEntries.clockOut);
   const supClockEntries = (useQuery(
@@ -312,6 +320,83 @@ export function SupervisorPortalPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── My Assigned Jobs ── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Briefcase className="size-4 text-primary" />
+                My Assigned Jobs
+              </CardTitle>
+              <CardDescription>
+                {myAssignedJobs.length > 0
+                  ? `${myAssignedJobs.length} job${myAssignedJobs.length !== 1 ? "s" : ""} assigned to you`
+                  : "No jobs currently assigned to you"}
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => navigate("/schedule")}>
+                <CalendarDays className="size-3" /> Schedule
+              </Button>
+              <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => navigate("/calendar")}>
+                <Calendar className="size-3" /> Calendar
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {myAssignedJobs.length === 0 ? (
+            <div className="text-center py-6">
+              <Briefcase className="size-8 text-muted-foreground/30 mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">No jobs assigned to you right now.</p>
+              <Button variant="link" size="sm" className="text-xs mt-1" onClick={() => navigate("/jobs")}>
+                View all team jobs →
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {myAssignedJobs.slice(0, 6).map(j => {
+                const jId = String((j as any)._id ?? (j as any).id);
+                const status = (j as any).status ?? "pending";
+                const statusColor =
+                  status === "completed"  ? "text-emerald-600" :
+                  status === "on-job"     ? "text-blue-600"    :
+                  status === "en-route"   ? "text-blue-500"    :
+                  status === "return"     ? "text-red-600"     :
+                  status === "reschedule" ? "text-purple-600"  : "text-gray-500";
+                return (
+                  <div
+                    key={jId}
+                    className="flex items-center gap-3 p-3 rounded-xl border hover:bg-muted/20 transition-colors cursor-pointer"
+                    onClick={() => navigate(`/jobs/${jId}`)}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-sm truncate">{(j as any).customerName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {serviceTypeLabel((j as any).serviceType)}
+                        {(j as any).scheduledDate ? ` · ${(j as any).scheduledDate}` : ""}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="secondary" className={`text-[9px] capitalize ${statusColor}`}>
+                        {status.replace(/_/g, " ")}
+                      </Badge>
+                      <ChevronRight className="size-3.5 text-muted-foreground" />
+                    </div>
+                  </div>
+                );
+              })}
+              {myAssignedJobs.length > 6 && (
+                <Button variant="link" size="sm" className="w-full text-xs" onClick={() => navigate("/jobs")}>
+                  View all {myAssignedJobs.length} assigned jobs →
+                </Button>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* ── Profit Pulse (supervisor's own data only) ── */}
       <ProfitPulseWidget

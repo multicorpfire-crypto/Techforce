@@ -756,6 +756,10 @@ export function JobDetailPage() {
   const [invoiceOpen, setInvoiceOpen]   = useState(false);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
   const [invRevenue, setInvRevenue] = useState("");
+  const [reasonDialogOpen, setReasonDialogOpen] = useState(false);
+  const [pendingStatus,    setPendingStatus]    = useState("");
+  const [reasonText,       setReasonText]       = useState("");
+  const [followUpNeeded,   setFollowUpNeeded]   = useState(false);
 
   const fromPath = (location.state as { from?: string } | null)?.from;
 
@@ -775,13 +779,19 @@ export function JobDetailPage() {
   const StatusIcon = STATUS_ICONS[job.status] ?? Clock;
   const mapsUrl    = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([job.locationName, job.customerAddress].filter(Boolean).join(", "))}`;
 
-  async function advanceStatus() {
+  function advanceStatus() {
     if (!canEdit && !isTech) return;
     const idx  = allStatusKeys.indexOf(job!.status);
     const next = allStatusKeys[(idx + 1) % allStatusKeys.length];
+    if (["return","reschedule","will_return"].includes(next)) {
+      setPendingStatus(next); setReasonText(""); setFollowUpNeeded(false); setReasonDialogOpen(true);
+      return;
+    }
     setSaving(true);
-    try { await updateJob({ id: id as Id<"jobs">, status: next }); toast.success(`Status → ${getStatusLabel(next)}`); }
-    catch (e) { toast.error(String(e)); } finally { setSaving(false); }
+    updateJob({ id: id as Id<"jobs">, status: next })
+      .then(() => toast.success(`Status → ${getStatusLabel(next)}`))
+      .catch(e => toast.error(String(e)))
+      .finally(() => setSaving(false));
   }
 
   async function handleCreateInvoice() {
@@ -1110,10 +1120,16 @@ export function JobDetailPage() {
                       const SIcon = STATUS_ICONS[s] ?? Clock;
                       return (
                         <button key={s} disabled={saving}
-                          onClick={async () => {
+                          onClick={() => {
+                            if (["return","reschedule","will_return"].includes(s)) {
+                              setPendingStatus(s); setReasonText(""); setFollowUpNeeded(false); setReasonDialogOpen(true);
+                              return;
+                            }
                             setSaving(true);
-                            try { await updateJob({ id: id as Id<"jobs">, status: s }); toast.success(`Status → ${getStatusLabel(s)}`); }
-                            catch (e) { toast.error(String(e)); } finally { setSaving(false); }
+                            updateJob({ id: id as Id<"jobs">, status: s })
+                              .then(() => toast.success(`Status → ${getStatusLabel(s)}`))
+                              .catch(e => toast.error(String(e)))
+                              .finally(() => setSaving(false));
                           }}
                           className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg border ${sc.bg} ${sc.text} ${sc.border} hover:opacity-80 disabled:opacity-40`}>
                           <SIcon className="size-3" />{getStatusLabel(s)}
@@ -1219,6 +1235,85 @@ export function JobDetailPage() {
       </div>
 
       <EditJobModal job={job} employees={employees} isManager={isManager} open={editOpen} onClose={() => setEditOpen(false)} />
+
+      {/* ── Return / Reschedule Reason Dialog ── */}
+      {reasonDialogOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-lg flex items-center gap-2">
+                {pendingStatus === "reschedule" || pendingStatus === "will_return"
+                  ? <CalendarClock className="size-5 text-purple-600" />
+                  : <RotateCcw className="size-5 text-red-600" />}
+                {pendingStatus === "reschedule" ? "Reschedule Job"
+                  : pendingStatus === "will_return" ? "Will Return"
+                  : "Return Visit Required"}
+              </h2>
+              <button onClick={() => setReasonDialogOpen(false)}><X className="size-5 text-gray-400" /></button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                {pendingStatus === "reschedule" || pendingStatus === "will_return"
+                  ? "Reason for rescheduling"
+                  : "Reason for return visit"}
+                {" "}<span className="text-red-500">*</span>
+              </label>
+              <textarea
+                value={reasonText}
+                onChange={e => setReasonText(e.target.value)}
+                rows={3}
+                placeholder={
+                  pendingStatus === "reschedule" ? "Why does this job need to be rescheduled?"
+                  : pendingStatus === "will_return" ? "Why will you return to this site?"
+                  : "Why does this job require a return visit?"
+                }
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none dark:bg-gray-800 dark:border-gray-700"
+              />
+            </div>
+
+            {(pendingStatus === "reschedule" || pendingStatus === "will_return") && (
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={followUpNeeded}
+                  onChange={e => setFollowUpNeeded(e.target.checked)}
+                  className="size-4 rounded accent-red-600"
+                />
+                <span className="text-sm font-medium">This requires a follow-up job to be scheduled</span>
+              </label>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={() => setReasonDialogOpen(false)}
+                className="flex-1 border py-2.5 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800">
+                Cancel
+              </button>
+              <button
+                disabled={!reasonText.trim() || saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    await updateJob({
+                      id: id as Id<"jobs">,
+                      status: pendingStatus,
+                      ...(pendingStatus === "reschedule" || pendingStatus === "will_return"
+                        ? { rescheduleReason: reasonText.trim(), requiresFollowUp: followUpNeeded }
+                        : { returnReason: reasonText.trim() }),
+                    });
+                    toast.success(`Status → ${getStatusLabel(pendingStatus)}`);
+                    setReasonDialogOpen(false);
+                  } catch (e) { toast.error(String(e)); }
+                  finally { setSaving(false); }
+                }}
+                className="flex-1 bg-red-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-50">
+                {saving ? "Saving…" : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Create Invoice Modal ──────────────────────────────────────── */}
       {invoiceOpen && job && (
