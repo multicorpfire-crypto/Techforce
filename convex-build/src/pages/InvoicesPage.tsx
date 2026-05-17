@@ -60,27 +60,35 @@ function TabBtn({ active, onClick, icon, label }: { active: boolean; onClick: ()
 // ── Invoice Editor Modal (create + edit) ─────────────────────────────────────
 type LineItem = { service: string; quantity: number; rate: number; total: number };
 
+type InvoicePrefill = {
+  customerId?: string; customerName?: string;
+  jobId?: string; techId?: string;
+  lines?: LineItem[]; notes?: string;
+};
+
 function InvoiceEditorModal({
-  invoice, customers, employees, onClose,
+  invoice, customers, employees, onClose, prefill,
 }: {
   invoice: ConvexInvoice | null;
   customers: ConvexCustomer[];
   employees: ConvexEmployee[];
   onClose: () => void;
+  prefill?: InvoicePrefill;
 }) {
   const createInvoice = useMutation(api.invoices.create);
   const updateInvoice = useMutation(api.invoices.update);
   const isEdit = invoice !== null;
 
-  const [customerId, setCustomerId] = useState(isEdit ? String(invoice.customerId) : "");
-  const [techId,     setTechId]     = useState(isEdit ? String(invoice.techId ?? "") : "");
-  const [notes,      setNotes]      = useState<string>(isEdit ? ((invoice as any).notes ?? "") : "");
+  const [customerId, setCustomerId] = useState(isEdit ? String(invoice.customerId) : (prefill?.customerId ?? ""));
+  const [techId,     setTechId]     = useState(isEdit ? String(invoice.techId ?? "") : (prefill?.techId ?? ""));
+  const [notes,      setNotes]      = useState<string>(isEdit ? ((invoice as any).notes ?? "") : (prefill?.notes ?? ""));
   const [status,     setStatus]     = useState(isEdit ? invoice.status : "draft");
   const [poNumber,   setPoNumber]   = useState<string>(isEdit ? ((invoice as any).poNumber ?? "") : "");
   const [lines, setLines] = useState<LineItem[]>(() => {
     if (isEdit && invoice.lineItems?.length) {
       return invoice.lineItems.map(li => ({ service: li.service, quantity: li.quantity, rate: li.rate, total: li.total }));
     }
+    if (prefill?.lines?.length) return prefill.lines;
     return [{ service: "", quantity: 1, rate: 0, total: 0 }];
   });
   const [saving, setSaving] = useState(false);
@@ -117,6 +125,7 @@ function InvoiceEditorModal({
       } else {
         await createInvoice({
           customerId:  customerId as Id<"customers">,
+          jobId:       prefill?.jobId ? prefill.jobId as Id<"jobs"> : undefined,
           lineItems:   validLines,
           totalAmount,
           techId:      techId    ? techId    as Id<"employees"> : undefined,
@@ -160,7 +169,20 @@ function InvoiceEditorModal({
 
           {/* Customer / Tech / Status row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {!isEdit ? (
+            {isEdit ? (
+              <div>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer</label>
+                <div className="border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700 font-medium">{invoice.customerName}</div>
+              </div>
+            ) : prefill?.customerId ? (
+              <div>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer</label>
+                <div className="border rounded-lg px-3 py-2 text-sm bg-amber-50 border-amber-200 text-gray-800 font-medium flex items-center justify-between">
+                  <span>{prefill.customerName ?? customers.find(c => c._id === customerId)?.name ?? "Customer"}</span>
+                  <span className="text-[10px] text-amber-600 font-normal bg-amber-100 px-1.5 py-0.5 rounded">from job</span>
+                </div>
+              </div>
+            ) : (
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
                 <select value={customerId} onChange={e => setCustomerId(e.target.value)}
@@ -168,11 +190,6 @@ function InvoiceEditorModal({
                   <option value="">Select customer…</option>
                   {customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
                 </select>
-              </div>
-            ) : (
-              <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer</label>
-                <div className="border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700 font-medium">{invoice.customerName}</div>
               </div>
             )}
             <div>
@@ -303,6 +320,103 @@ function InvoiceEditorModal({
   );
 }
 
+// ── Job Preview Modal ─────────────────────────────────────────────────────────
+function JobPreviewModal({
+  job, onClose, onCreateInvoice,
+}: {
+  job: any;
+  onClose: () => void;
+  onCreateInvoice: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl max-h-[90vh] flex flex-col"
+           onClick={e => e.stopPropagation()}>
+
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b shrink-0">
+          <div className="min-w-0">
+            <h2 className="font-bold text-lg truncate">{job.customerName}</h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {job.serviceType?.replace(/_/g, " ")}
+              {job.scheduledDate ? ` · ${job.scheduledDate}` : ""}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 shrink-0 ml-3">
+            <X className="size-5 text-gray-400" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto p-5 space-y-4 flex-1">
+
+          {/* Completion badge */}
+          <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
+            <CheckCircle2 className="size-5 text-emerald-600 shrink-0" />
+            <div>
+              <p className="font-semibold text-emerald-800 text-sm">Job Completed</p>
+              <p className="text-xs text-emerald-600">Ready to invoice</p>
+            </div>
+          </div>
+
+          {/* Details grid */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Service</p>
+              <p className="text-sm font-semibold text-gray-800 capitalize">{job.serviceType?.replace(/_/g, " ") ?? "—"}</p>
+            </div>
+            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Date</p>
+              <p className="text-sm font-semibold text-gray-800">{job.scheduledDate ?? "—"}</p>
+            </div>
+            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Technician</p>
+              <p className="text-sm font-semibold text-gray-800">{job.employeeName ?? "—"}</p>
+            </div>
+            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Revenue</p>
+              <p className="text-sm font-bold text-gray-900">{formatCurrency(job.revenue ?? 0)}</p>
+            </div>
+          </div>
+
+          {/* Location */}
+          {(job.customerAddress || job.locationName) && (
+            <div className="bg-gray-50 rounded-xl border p-3 space-y-1">
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Location</p>
+              {job.locationName && <p className="text-sm font-medium text-gray-800">{job.locationName}</p>}
+              {job.customerAddress && <p className="text-xs text-gray-500">{job.customerAddress}</p>}
+            </div>
+          )}
+
+          {/* Field notes */}
+          {job.notes && (
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 space-y-1">
+              <p className="text-[10px] font-semibold text-blue-400 uppercase tracking-wide">Field Notes</p>
+              <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{job.notes}</p>
+            </div>
+          )}
+
+          {!job.notes && (
+            <p className="text-xs text-gray-400 italic text-center py-2">No field notes were left for this job.</p>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex gap-2 p-5 border-t shrink-0">
+          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50">
+            Close
+          </button>
+          <button
+            onClick={() => { onClose(); onCreateInvoice(); }}
+            className="flex-[2] bg-amber-600 text-white rounded-lg py-2.5 text-sm font-bold hover:bg-amber-700 flex items-center justify-center gap-2">
+            <FileText className="size-4" /> Create Invoice for This Job
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Tab 1: Invoice List ────────────────────────────────────────────────────
 function InvoiceListTab() {
   const invoices  = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
@@ -311,7 +425,9 @@ function InvoiceListTab() {
   const jobs      = (useQuery(api.jobs.list, {})  ?? []) as any[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
-  const [editing, setEditing] = useState<ConvexInvoice | "new" | null>(null);
+  const [editing,      setEditing]      = useState<ConvexInvoice | "new" | null>(null);
+  const [viewingJob,   setViewingJob]   = useState<any>(null);
+  const [invoicingJob, setInvoicingJob] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<"all"|"draft"|"sent"|"paid">("all");
 
@@ -353,34 +469,21 @@ function InvoiceListTab() {
             </div>
             <div className="grid gap-2">
               {uninvoiced.map((job: any) => (
-                <div key={job._id} className="flex items-center justify-between bg-white rounded-lg border border-amber-100 px-3 py-2 gap-2 flex-wrap">
+                <div key={job._id}
+                  className="flex items-center justify-between bg-white rounded-lg border border-amber-100 px-3 py-2 gap-2 flex-wrap cursor-pointer hover:bg-amber-50/60 transition-colors"
+                  onClick={() => setViewingJob(job)}>
                   <div className="text-sm min-w-0">
                     <span className="font-medium">{job.customerName ?? "Customer"}</span>
                     <span className="text-gray-400 mx-1.5">·</span>
-                    <span className="text-gray-600">{job.serviceType}</span>
+                    <span className="text-gray-600 capitalize">{job.serviceType?.replace(/_/g, " ")}</span>
                     {job.locationName && <span className="text-gray-400 text-xs ml-2 hidden sm:inline">{job.locationName}</span>}
                     {job.scheduledDate && <span className="text-gray-400 text-xs ml-2">{job.scheduledDate}</span>}
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
                     <span className="font-semibold text-sm">{formatCurrency(job.revenue ?? 0)}</span>
                     <button
-                      disabled={saving}
-                      onClick={async () => {
-                        setSaving(true);
-                        try {
-                          const qty  = Math.max(job.quantity ?? 1, 1);
-                          const rate = parseFloat(((job.revenue ?? 0) / qty).toFixed(2));
-                          await createInvoice({
-                            customerId:  job.customerId as Id<"customers">,
-                            jobId:       job._id        as Id<"jobs">,
-                            lineItems:   [{ service: job.serviceType ?? "Service", quantity: qty, rate, total: job.revenue ?? 0 }],
-                            totalAmount: job.revenue ?? 0,
-                            techId:      job.employeeId ?? undefined,
-                          });
-                          toast.success("Invoice created");
-                        } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
-                      }}
-                      className="text-xs px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700 font-medium disabled:opacity-50 flex items-center gap-1"
+                      onClick={() => setInvoicingJob(job)}
+                      className="text-xs px-3 py-1.5 rounded-lg bg-amber-600 text-white hover:bg-amber-700 font-medium flex items-center gap-1"
                     >
                       <Plus className="size-3" /> Invoice
                     </button>
@@ -481,6 +584,39 @@ function InvoiceListTab() {
         </div>
       </div>
 
+      {/* Job preview modal */}
+      {viewingJob && (
+        <JobPreviewModal
+          job={viewingJob}
+          onClose={() => setViewingJob(null)}
+          onCreateInvoice={() => setInvoicingJob(viewingJob)}
+        />
+      )}
+
+      {/* Invoice editor opened from a job (+ Invoice button) */}
+      {invoicingJob && (
+        <InvoiceEditorModal
+          invoice={null}
+          customers={customers}
+          employees={employees}
+          onClose={() => setInvoicingJob(null)}
+          prefill={{
+            customerId:   String(invoicingJob.customerId),
+            customerName: invoicingJob.customerName,
+            jobId:        String(invoicingJob._id),
+            techId:       invoicingJob.employeeId ? String(invoicingJob.employeeId) : undefined,
+            lines: [{
+              service:  (invoicingJob.serviceType ?? "Service").replace(/_/g, " "),
+              quantity: 1,
+              rate:     invoicingJob.revenue ?? 0,
+              total:    invoicingJob.revenue ?? 0,
+            }],
+            notes: invoicingJob.notes || undefined,
+          }}
+        />
+      )}
+
+      {/* Invoice editor opened from table row or New Invoice button */}
       {editing !== null && (
         <InvoiceEditorModal
           invoice={editing === "new" ? null : editing}
