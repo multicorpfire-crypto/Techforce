@@ -6,9 +6,9 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   AlertTriangle, Briefcase, CalendarClock, Camera, Check,
-  CheckCircle2, ChevronDown, ChevronRight, ChevronUp,
+  CheckCircle2, ChevronRight,
   ClipboardList, Clock, Lock, MapPin, MessageSquare,
-  RotateCcw, Search, Unlock, Upload, UserRound, Wrench,
+  RotateCcw, Search, Unlock, Upload, UserRound, Wrench, X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -394,14 +394,55 @@ function RescheduleJobCard({
   );
 }
 
+// ─── Tab Search Bar ───────────────────────────────────────────────────────────
+
+function TabSearchBar({ value, onChange, placeholder }: {
+  value: string; onChange: (v: string) => void; placeholder?: string;
+}) {
+  return (
+    <div className="relative">
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+      <input
+        type="text"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder ?? "Search customer, address, or service type…"}
+        className="w-full pl-9 pr-9 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-background"
+      />
+      {value && (
+        <button
+          onClick={() => onChange("")}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function filterJobs(jobs: TechJob[], query: string): TechJob[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return jobs;
+  return jobs.filter(j =>
+    (j.customerName    ?? "").toLowerCase().includes(q) ||
+    (j.customerAddress ?? "").toLowerCase().includes(q) ||
+    (j.serviceType     ?? "").toLowerCase().replace(/_/g, " ").includes(q),
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
+
+type Tab = "past" | "present" | "future";
 
 export function TechJobsPage() {
   const navigate  = useNavigate();
   const { user }  = useAuth();
-  const [search, setSearch]     = useState("");
-  const [showPast, setShowPast] = useState(false);
-  const [showCompletedReturns, setShowCompletedReturns] = useState(false);
+
+  const [activeTab,     setActiveTab]     = useState<Tab>("present");
+  const [searchPresent, setSearchPresent] = useState("");
+  const [searchFuture,  setSearchFuture]  = useState("");
+  const [searchPast,    setSearchPast]    = useState("");
 
   const isManager      = user?.role === "manager";
   const isSupervisor   = user?.role === "supervisor";
@@ -465,20 +506,26 @@ export function TechJobsPage() {
     return all.filter(j => String(j.employeeId) === String(currentTech._id));
   }, [rawJobs, currentTech, isManagerOrSup]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return myActiveJobs;
-    return myActiveJobs.filter(j =>
-      (j.customerName    ?? "").toLowerCase().includes(q) ||
-      (j.customerAddress ?? "").toLowerCase().includes(q) ||
-      (j.serviceType     ?? "").toLowerCase().replace(/_/g, " ").includes(q),
-    );
-  }, [myActiveJobs, search]);
+  // ── Base buckets (unfiltered, for tab counts) ──
+  const presentBase = useMemo(() => [
+    ...myActiveJobs.filter(j => !j._isOpenJob && (j.scheduledDate === today || !j.scheduledDate)),
+    ...myActiveJobs.filter(j => j._isOpenJob),
+  ], [myActiveJobs, today]);
 
-  const todayJobs    = useMemo(() => filtered.filter(j => j.scheduledDate === today || (!j.scheduledDate && !j._isOpenJob)), [filtered, today]);
-  const upcomingJobs = useMemo(() => filtered.filter(j => j.scheduledDate && j.scheduledDate > today), [filtered, today]);
-  const openJobCards = useMemo(() => filtered.filter(j => j._isOpenJob), [filtered]);
-  const pastJobs     = useMemo(() => filtered.filter(j => j.scheduledDate && j.scheduledDate < today), [filtered, today]);
+  const futureBase = useMemo(() =>
+    myActiveJobs.filter(j => j.scheduledDate && j.scheduledDate > today),
+    [myActiveJobs, today],
+  );
+
+  const pastBase = useMemo(() =>
+    myActiveJobs.filter(j => j.scheduledDate && j.scheduledDate < today),
+    [myActiveJobs, today],
+  );
+
+  // ── Per-tab filtered (search applied) ──
+  const presentJobs  = useMemo(() => filterJobs(presentBase, searchPresent), [presentBase, searchPresent]);
+  const futureJobs   = useMemo(() => filterJobs(futureBase,  searchFuture),  [futureBase,  searchFuture]);
+  const pastJobsFilt = useMemo(() => filterJobs(pastBase,    searchPast),    [pastBase,    searchPast]);
 
   const [statuses, setStatuses]           = useState<Record<string, TechStatus>>(loadStatuses);
   const [completingJob, setCompletingJob] = useState<TechJob | null>(null);
@@ -492,25 +539,23 @@ export function TechJobsPage() {
   const [returnReason, setReturnReason]         = useState("");
   const [flaggingReturn, setFlaggingReturn]     = useState(false);
 
-  const [rescheduleDialogJob, setRescheduleDialogJob]     = useState<TechJob | null>(null);
-  const [rescheduleReason, setRescheduleReason]           = useState("");
-  const [rescheduleFollowUp, setRescheduleFollowUp]       = useState(false);
-  const [flaggingReschedule, setFlaggingReschedule]       = useState(false);
+  const [rescheduleDialogJob, setRescheduleDialogJob] = useState<TechJob | null>(null);
+  const [rescheduleReason, setRescheduleReason]       = useState("");
+  const [rescheduleFollowUp, setRescheduleFollowUp]   = useState(false);
+  const [flaggingReschedule, setFlaggingReschedule]   = useState(false);
 
-  const [savingFollowup, setSavingFollowup]   = useState<string | null>(null);
-  const [completingReturn, setCompletingReturn] = useState<string | null>(null);
-  const [savingSchedule, setSavingSchedule]   = useState<string | null>(null);
+  const [savingFollowup,    setSavingFollowup]    = useState<string | null>(null);
+  const [completingReturn,  setCompletingReturn]  = useState<string | null>(null);
+  const [savingSchedule,    setSavingSchedule]    = useState<string | null>(null);
 
   function updateStatus(jobId: string, next: TechStatus) {
     const updated = { ...statuses, [jobId]: next };
-    setStatuses(updated);
-    saveStatuses(updated);
+    setStatuses(updated); saveStatuses(updated);
   }
   function clearStatus(jobId: string) {
     const updated = { ...statuses };
     delete updated[jobId];
-    setStatuses(updated);
-    saveStatuses(updated);
+    setStatuses(updated); saveStatuses(updated);
   }
 
   function advanceStatus(job: TechJob) {
@@ -519,10 +564,7 @@ export function TechJobsPage() {
     if (idx >= STATUS_ORDER.length - 1) return;
     const next = STATUS_ORDER[idx + 1];
     if (next === "completed") {
-      setCompletingJob(job);
-      setCompNotes("");
-      setCompDeficiencies("");
-      setCompleteOpen(true);
+      setCompletingJob(job); setCompNotes(""); setCompDeficiencies(""); setCompleteOpen(true);
       return;
     }
     updateStatus(job._id, next);
@@ -537,33 +579,22 @@ export function TechJobsPage() {
     updateStatus(completingJob._id, "completed");
     if (!completingJob._isOpenJob) {
       try {
-        await updateJob({
-          id: completingJob._id as Id<"jobs">,
-          status: "completed",
-          notes: compNotes || undefined,
-        });
+        await updateJob({ id: completingJob._id as Id<"jobs">, status: "completed", notes: compNotes || undefined });
       } catch {
         toast.error("Failed to save completion to server — status updated locally");
       }
     }
     toast.success("Job marked complete");
-    setCompletingJob(null);
-    setCompleteOpen(false);
-    setCompleting(false);
+    setCompletingJob(null); setCompleteOpen(false); setCompleting(false);
   }
 
   async function handleFlagReturn() {
     if (!returnDialogJob || !returnReason.trim()) return;
     setFlaggingReturn(true);
     try {
-      await updateJob({
-        id: returnDialogJob._id as Id<"jobs">,
-        status: returnType,
-        returnReason: returnReason.trim(),
-      });
+      await updateJob({ id: returnDialogJob._id as Id<"jobs">, status: returnType, returnReason: returnReason.trim() });
       clearStatus(returnDialogJob._id);
-      setReturnDialogJob(null);
-      setReturnReason("");
+      setReturnDialogJob(null); setReturnReason("");
       toast.success(returnType === "return" ? "Flagged as Return Visit" : "Flagged as Will Return");
     } catch (e) { toast.error(String(e)); } finally { setFlaggingReturn(false); }
   }
@@ -580,9 +611,7 @@ export function TechJobsPage() {
         followUpConfirmed: false,
       });
       clearStatus(rescheduleDialogJob._id);
-      setRescheduleDialogJob(null);
-      setRescheduleReason("");
-      setRescheduleFollowUp(false);
+      setRescheduleDialogJob(null); setRescheduleReason(""); setRescheduleFollowUp(false);
       toast.success("Job moved to reschedule queue" + (rescheduleFollowUp ? " — manager sign-off required" : ""));
     } catch (e) { toast.error(String(e)); } finally { setFlaggingReschedule(false); }
   }
@@ -619,183 +648,226 @@ export function TechJobsPage() {
     (statuses[j._id] ?? jobStatusToTechStatus(j.status)) === "completed",
   ).length;
 
-  const totalJobs = myActiveJobs.length + returnJobs.length + rescheduleJobs.length;
+  const issueCount = returnJobs.length + rescheduleJobs.length;
+
+  const jobActionProps = {
+    statuses, navigate, advanceStatus, openJobs,
+    onFlagReturn:     (j: TechJob) => { setReturnDialogJob(j); setReturnType("return"); setReturnReason(""); },
+    onFlagReschedule: (j: TechJob) => { setRescheduleDialogJob(j); setRescheduleReason(""); setRescheduleFollowUp(false); },
+  };
+
+  const totalJobs = presentBase.length + futureBase.length + pastBase.length + issueCount;
 
   return (
     <div className="space-y-5">
+
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Briefcase className="size-6 text-primary" />
-            {isManagerOrSup ? "All Tech Jobs" : "My Jobs"}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {totalJobs} total · {completedCount} completed today
-            {returnJobs.length > 0 && ` · ${returnJobs.length} return${returnJobs.length !== 1 ? "s" : ""}`}
-            {rescheduleJobs.length > 0 && ` · ${rescheduleJobs.length} reschedule${rescheduleJobs.length !== 1 ? "s" : ""}`}
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold flex items-center gap-2">
+          <Briefcase className="size-6 text-primary" />
+          {isManagerOrSup ? "All Tech Jobs" : "My Jobs"}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {totalJobs} total · {completedCount} completed today
+          {returnJobs.length > 0 && ` · ${returnJobs.length} return${returnJobs.length !== 1 ? "s" : ""}`}
+          {rescheduleJobs.length > 0 && ` · ${rescheduleJobs.length} reschedule${rescheduleJobs.length !== 1 ? "s" : ""}`}
+        </p>
       </div>
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <input
-          type="text"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search customer, address, or service type…"
-          className="w-full pl-9 pr-4 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-background"
-        />
-      </div>
-
-      {/* Empty state */}
-      {totalJobs === 0 && (
-        <Card>
-          <CardContent className="py-14 text-center">
-            <Briefcase className="size-10 text-muted-foreground mx-auto mb-3" />
-            <div className="text-muted-foreground text-sm">
-              {employees.length === 0 ? "Loading…" : "No jobs assigned yet."}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ── Today ── */}
-      {todayJobs.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-            <span className="size-2 rounded-full bg-primary inline-block" />
-            Today — {todayJobs.length} job{todayJobs.length !== 1 ? "s" : ""}
-          </h2>
-          {todayJobs.map((job, idx) => (
-            <JobCard
-              key={job._id} job={job} idx={idx} statuses={statuses}
-              navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs}
-              onFlagReturn={j => { setReturnDialogJob(j); setReturnType("return"); setReturnReason(""); }}
-              onFlagReschedule={j => { setRescheduleDialogJob(j); setRescheduleReason(""); setRescheduleFollowUp(false); }}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* ── Upcoming ── */}
-      {upcomingJobs.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-            <span className="size-2 rounded-full bg-blue-500 inline-block" />
-            Upcoming — {upcomingJobs.length} job{upcomingJobs.length !== 1 ? "s" : ""}
-          </h2>
-          {upcomingJobs.map((job, idx) => (
-            <JobCard
-              key={job._id} job={job} idx={idx} statuses={statuses}
-              navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs}
-              onFlagReturn={j => { setReturnDialogJob(j); setReturnType("return"); setReturnReason(""); }}
-              onFlagReschedule={j => { setRescheduleDialogJob(j); setRescheduleReason(""); setRescheduleFollowUp(false); }}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* ── Newly Assigned (open jobs) ── */}
-      {openJobCards.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-            <span className="size-2 rounded-full bg-amber-500 inline-block" />
-            Newly Assigned — {openJobCards.length}
-          </h2>
-          {openJobCards.map((job, idx) => (
-            <JobCard
-              key={job._id} job={job} idx={idx} statuses={statuses}
-              navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs}
-              onFlagReturn={j => { setReturnDialogJob(j); setReturnType("return"); setReturnReason(""); }}
-              onFlagReschedule={j => { setRescheduleDialogJob(j); setRescheduleReason(""); setRescheduleFollowUp(false); }}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* ── Past Jobs (collapsible) ── */}
-      {pastJobs.length > 0 && (
-        <div className="space-y-3">
+      {/* ── Tab Bar ── */}
+      <div className="flex bg-muted rounded-xl p-1 gap-0.5">
+        {([
+          ["past",    "Past",    pastBase.length] as const,
+          ["present", "Today",   presentBase.length + issueCount] as const,
+          ["future",  "Upcoming", futureBase.length] as const,
+        ]).map(([tab, label, count]) => (
           <button
-            className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2 w-full text-left hover:text-foreground transition-colors"
-            onClick={() => setShowPast(p => !p)}
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition-all ${
+              activeTab === tab
+                ? "bg-background shadow text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
           >
-            <span className="size-2 rounded-full bg-gray-400 inline-block" />
-            Past Jobs — {pastJobs.length}
-            {showPast ? <ChevronUp className="size-3.5 ml-auto" /> : <ChevronDown className="size-3.5 ml-auto" />}
+            {label}
+            {count > 0 && (
+              <span className={`text-[10px] rounded-full px-1.5 py-0.5 font-bold leading-none ${
+                activeTab === tab ? "bg-primary/15 text-primary" : "bg-muted-foreground/20 text-muted-foreground"
+              }`}>
+                {count}
+              </span>
+            )}
           </button>
-          {showPast && pastJobs.map((job, idx) => (
-            <JobCard
-              key={job._id} job={job} idx={idx} statuses={statuses}
-              navigate={navigate} advanceStatus={advanceStatus} openJobs={openJobs}
-              onFlagReturn={j => { setReturnDialogJob(j); setReturnType("return"); setReturnReason(""); }}
-              onFlagReschedule={j => { setRescheduleDialogJob(j); setRescheduleReason(""); setRescheduleFollowUp(false); }}
-            />
-          ))}
-        </div>
-      )}
+        ))}
+      </div>
 
-      {/* ── Returns Queue ── */}
-      {returnJobs.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <RotateCcw className="size-4 text-red-600" />
-            <h2 className="text-sm font-bold text-red-700 uppercase tracking-wider">
-              Returns Queue — {returnJobs.length}
-            </h2>
-          </div>
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center gap-2">
-            <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
-            These jobs require a return visit. They stay here until a technician or manager marks them completed.
-          </div>
-          {returnJobs.map(job => (
-            <ReturnJobCard
-              key={String(job._id)}
-              job={job}
-              canComplete={canEdit || String(job.employeeId) === String(currentTech?._id)}
-              completing={completingReturn === String(job._id)}
-              onComplete={() => handleCompleteReturn(String(job._id))}
-              navigate={navigate}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* ── Reschedule Queue ── */}
-      {rescheduleJobs.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="size-4 text-purple-600" />
-            <h2 className="text-sm font-bold text-purple-700 uppercase tracking-wider">
-              Reschedule Queue — {rescheduleJobs.length}
-            </h2>
-          </div>
-
-          {rescheduleJobs.some(j => (j as any).requiresFollowUp && !(j as any).followUpConfirmed) && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-800 flex items-center gap-2">
-              <Lock className="size-3.5 shrink-0 text-red-600" />
-              {isManager
-                ? "Some jobs require your follow-up confirmation before they can be rescheduled."
-                : "Some jobs are waiting for a manager to confirm the required follow-up."
-              }
+      {/* ─────────────────────────── PAST TAB ─────────────────────────────── */}
+      {activeTab === "past" && (
+        <div className="space-y-4">
+          <TabSearchBar
+            value={searchPast}
+            onChange={setSearchPast}
+            placeholder="Search past jobs by customer, address, or service…"
+          />
+          {pastBase.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Briefcase className="size-9 text-muted-foreground/30 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">No past jobs found.</p>
+              </CardContent>
+            </Card>
+          ) : pastJobsFilt.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center">
+                <p className="text-sm text-muted-foreground">No past jobs match your search.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                {pastJobsFilt.length} job{pastJobsFilt.length !== 1 ? "s" : ""}
+              </p>
+              {pastJobsFilt.map((job, idx) => (
+                <JobCard key={job._id} job={job} idx={idx} {...jobActionProps} />
+              ))}
             </div>
           )}
+        </div>
+      )}
 
-          {rescheduleJobs.map(job => (
-            <RescheduleJobCard
-              key={String(job._id)}
-              job={job}
-              isManager={isManager}
-              canEdit={canEdit || String(job.employeeId) === String(currentTech?._id)}
-              saving={savingFollowup === String(job._id) || savingSchedule === String(job._id)}
-              onConfirmFollowup={() => handleConfirmFollowup(String(job._id))}
-              onMoveToSchedule={() => handleMoveToSchedule(job)}
-              navigate={navigate}
-            />
-          ))}
+      {/* ─────────────────────────── TODAY TAB ────────────────────────────── */}
+      {activeTab === "present" && (
+        <div className="space-y-5">
+          <TabSearchBar
+            value={searchPresent}
+            onChange={setSearchPresent}
+            placeholder="Search today's jobs by customer, address, or service…"
+          />
+
+          {/* Today's scheduled jobs + open jobs */}
+          {presentBase.length === 0 && issueCount === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Briefcase className="size-9 text-muted-foreground/30 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">
+                  {employees.length === 0 ? "Loading…" : "No jobs scheduled for today."}
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {searchPresent.trim() && presentJobs.length === 0 ? (
+                <Card>
+                  <CardContent className="py-8 text-center">
+                    <p className="text-sm text-muted-foreground">No jobs match your search.</p>
+                  </CardContent>
+                </Card>
+              ) : presentJobs.length > 0 ? (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    {presentJobs.length} job{presentJobs.length !== 1 ? "s" : ""}
+                  </p>
+                  {presentJobs.map((job, idx) => (
+                    <JobCard key={job._id} job={job} idx={idx} {...jobActionProps} />
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Returns Queue */}
+              {returnJobs.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <RotateCcw className="size-4 text-red-600" />
+                    <h2 className="text-sm font-bold text-red-700 uppercase tracking-wider">
+                      Returns Queue — {returnJobs.length}
+                    </h2>
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center gap-2">
+                    <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+                    These jobs require a return visit. They stay here until a technician or manager marks them completed.
+                  </div>
+                  {returnJobs.map(job => (
+                    <ReturnJobCard
+                      key={String(job._id)}
+                      job={job}
+                      canComplete={canEdit || String(job.employeeId) === String(currentTech?._id)}
+                      completing={completingReturn === String(job._id)}
+                      onComplete={() => handleCompleteReturn(String(job._id))}
+                      navigate={navigate}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Reschedule Queue */}
+              {rescheduleJobs.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <CalendarClock className="size-4 text-purple-600" />
+                    <h2 className="text-sm font-bold text-purple-700 uppercase tracking-wider">
+                      Reschedule Queue — {rescheduleJobs.length}
+                    </h2>
+                  </div>
+                  {rescheduleJobs.some(j => (j as any).requiresFollowUp && !(j as any).followUpConfirmed) && (
+                    <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-800 flex items-center gap-2">
+                      <Lock className="size-3.5 shrink-0 text-red-600" />
+                      {isManager
+                        ? "Some jobs require your follow-up confirmation before they can be rescheduled."
+                        : "Some jobs are waiting for a manager to confirm the required follow-up."
+                      }
+                    </div>
+                  )}
+                  {rescheduleJobs.map(job => (
+                    <RescheduleJobCard
+                      key={String(job._id)}
+                      job={job}
+                      isManager={isManager}
+                      canEdit={canEdit || String(job.employeeId) === String(currentTech?._id)}
+                      saving={savingFollowup === String(job._id) || savingSchedule === String(job._id)}
+                      onConfirmFollowup={() => handleConfirmFollowup(String(job._id))}
+                      onMoveToSchedule={() => handleMoveToSchedule(job)}
+                      navigate={navigate}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ─────────────────────────── UPCOMING TAB ─────────────────────────── */}
+      {activeTab === "future" && (
+        <div className="space-y-4">
+          <TabSearchBar
+            value={searchFuture}
+            onChange={setSearchFuture}
+            placeholder="Search upcoming jobs by customer, address, or service…"
+          />
+          {futureBase.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Briefcase className="size-9 text-muted-foreground/30 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">No upcoming jobs scheduled.</p>
+              </CardContent>
+            </Card>
+          ) : futureJobs.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center">
+                <p className="text-sm text-muted-foreground">No upcoming jobs match your search.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                {futureJobs.length} job{futureJobs.length !== 1 ? "s" : ""} coming up
+              </p>
+              {futureJobs.map((job, idx) => (
+                <JobCard key={job._id} job={job} idx={idx} {...jobActionProps} />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
