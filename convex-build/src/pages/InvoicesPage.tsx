@@ -1,30 +1,89 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useState, useRef } from "react";
+import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ConvexInvoice, ConvexCustomer, ConvexEmployee } from "@/lib/convex-types";
-import { FileText, Plus, X, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  FileText, Plus, X, ChevronDown, ChevronUp, Bot, Scan,
+  Send, CheckCircle2, RefreshCw, DollarSign, Edit3, Loader2,
+  ImageIcon, AlertCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, statusColor } from "@/lib/utils";
+import ReactMarkdown from "react-markdown";
+
+type Tab = "list" | "scan" | "ai";
+type ScannedInvoice = {
+  invoiceNumber?: string | null; vendorName?: string | null;
+  customerName?: string | null; customerAddress?: string | null;
+  invoiceDate?: string | null; dueDate?: string | null;
+  lineItems?: Array<{ description: string; quantity: number; unitPrice: number; total: number }>;
+  subtotal?: number | null; taxAmount?: number | null; totalAmount?: number;
+  notes?: string | null; serviceType?: string | null;
+  parseError?: boolean; raw?: string;
+};
 
 export function InvoicesPage() {
-  const invoices = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
+  const [tab, setTab] = useState<Tab>("list");
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <FileText className="size-6 text-red-600" /> Invoices
+          </h1>
+          <p className="text-sm text-gray-500">Billing, AI scanner & invoice management</p>
+        </div>
+        <div className="flex gap-2">
+          <TabBtn active={tab === "list"} onClick={() => setTab("list")} icon={<FileText className="size-4" />} label="Invoice List" />
+          <TabBtn active={tab === "scan"} onClick={() => setTab("scan")} icon={<Scan className="size-4" />} label="AI Scanner" />
+          <TabBtn active={tab === "ai"}   onClick={() => setTab("ai")}   icon={<Bot className="size-4" />}  label="AI Billing" />
+        </div>
+      </div>
+      {tab === "list" && <InvoiceListTab />}
+      {tab === "scan" && <ScanInvoiceTab />}
+      {tab === "ai"   && <AIBillingTab />}
+    </div>
+  );
+}
+
+function TabBtn({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+  return (
+    <button onClick={onClick} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors
+      ${active ? "bg-red-600 text-white" : "border hover:bg-gray-50 text-gray-600"}`}>
+      {icon} {label}
+    </button>
+  );
+}
+
+// ─── Tab 1: Invoice List ────────────────────────────────────────────────────
+function InvoiceListTab() {
+  const invoices  = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
   const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
   const [showForm, setShowForm] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [form, setForm] = useState({ customerId: "", service: "", quantity: 1, rate: 0, techId: "" });
+  const [form, setForm] = useState({ customerId: "", service: "", quantity: 1, rate: 0, techId: "", notes: "" });
   const [saving, setSaving] = useState(false);
+  const [filter, setFilter] = useState<"all"|"draft"|"sent"|"paid">("all");
+
+  const filtered = filter === "all" ? invoices : invoices.filter(i => i.status === filter);
+  const totals = {
+    draft: invoices.filter(i => i.status === "draft").reduce((s,i) => s + i.totalAmount, 0),
+    sent:  invoices.filter(i => i.status === "sent").reduce((s,i) => s + i.totalAmount, 0),
+    paid:  invoices.filter(i => i.status === "paid").reduce((s,i) => s + i.totalAmount, 0),
+  };
 
   async function handleCreate() {
-    if (!form.customerId || !form.service) { toast.error("Fill in required fields"); return; }
+    if (!form.customerId || !form.service) { toast.error("Customer and service are required"); return; }
     setSaving(true);
     try {
       const total = form.quantity * form.rate;
-      await createInvoice({ customerId: form.customerId as Id<"customers">, lineItems: [{ service: form.service, quantity: form.quantity, rate: form.rate, total }], totalAmount: total, techId: form.techId ? form.techId as Id<"employees"> : undefined });
+      await createInvoice({ customerId: form.customerId as Id<"customers">, lineItems: [{ service: form.service, quantity: form.quantity, rate: form.rate, total }], totalAmount: total, techId: form.techId ? form.techId as Id<"employees"> : undefined, notes: form.notes || undefined });
       toast.success("Invoice created"); setShowForm(false);
+      setForm({ customerId: "", service: "", quantity: 1, rate: 0, techId: "", notes: "" });
     } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
   }
 
@@ -33,96 +92,352 @@ export function InvoicesPage() {
     catch (e) { toast.error(String(e)); }
   }
 
-  const totals = { draft: invoices.filter(i => i.status === "draft").reduce((s, i) => s + i.totalAmount, 0), sent: invoices.filter(i => i.status === "sent").reduce((s, i) => s + i.totalAmount, 0), paid: invoices.filter(i => i.status === "paid").reduce((s, i) => s + i.totalAmount, 0) };
-
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div><h1 className="text-2xl font-bold flex items-center gap-2"><FileText className="size-6" /> Invoices</h1><p className="text-sm text-gray-500">{invoices.length} total</p></div>
-        <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700"><Plus className="size-4" /> New Invoice</button>
-      </div>
-
-      <div className="grid grid-cols-3 gap-4">
-        {[["Draft", totals.draft,"bg-gray-100 text-gray-700"],["Sent",totals.sent,"bg-blue-100 text-blue-700"],["Paid",totals.paid,"bg-emerald-100 text-emerald-700"]].map(([label,amount,cls]) => (
-          <div key={label as string} className="bg-white rounded-xl border p-4">
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        {([["Draft", totals.draft, "bg-gray-50 border-gray-200"],["Sent", totals.sent, "bg-blue-50 border-blue-200"],["Paid", totals.paid, "bg-emerald-50 border-emerald-200"]] as const).map(([label, amount, cls]) => (
+          <div key={label} className={`rounded-xl border p-4 ${cls}`}>
             <p className="text-xs text-gray-500 mb-1">{label}</p>
             <p className="text-xl font-bold">{formatCurrency(amount as number)}</p>
           </div>
         ))}
       </div>
 
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex rounded-lg border overflow-hidden text-sm">
+          {(["all","draft","sent","paid"] as const).map(f => (
+            <button key={f} onClick={() => setFilter(f)} className={`px-3 py-1.5 capitalize font-medium ${filter === f ? "bg-red-600 text-white" : "hover:bg-gray-50"}`}>{f}</button>
+          ))}
+        </div>
+        <div className="ml-auto">
+          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700">
+            <Plus className="size-4" /> New Invoice
+          </button>
+        </div>
+      </div>
+
       <div className="bg-white rounded-xl border overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
-            <th className="px-4 py-3 text-left">Invoice #</th>
-            <th className="px-4 py-3 text-left">Customer</th>
-            <th className="px-4 py-3 text-left">Technician</th>
-            <th className="px-4 py-3 text-right">Amount</th>
-            <th className="px-4 py-3 text-center">Status</th>
-            <th className="px-4 py-3 text-right">Actions</th>
-          </tr></thead>
-          <tbody className="divide-y">
-            {invoices.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices yet</td></tr>}
-            {invoices.map(inv => (
-              <>
-                <tr key={inv._id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 font-mono text-xs font-medium">{inv.invoiceNumber}</td>
-                  <td className="px-4 py-3 font-medium">{inv.customerName}</td>
-                  <td className="px-4 py-3 text-gray-500">{inv.techName ?? "—"}</td>
-                  <td className="px-4 py-3 text-right font-semibold">{formatCurrency(inv.totalAmount)}</td>
-                  <td className="px-4 py-3 text-center"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(inv.status)}`}>{inv.status}</span></td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex justify-end items-center gap-1">
-                      {inv.status === "draft" && <button onClick={() => updateStatus(inv._id, "sent")} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200">Mark Sent</button>}
-                      {inv.status === "sent" && <button onClick={() => updateStatus(inv._id, "paid")} className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200">Mark Paid</button>}
-                      <button onClick={() => setExpanded(expanded === inv._id ? null : inv._id)} className="p-1 hover:bg-gray-100 rounded">
-                        {expanded === inv._id ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-                {expanded === inv._id && (
-                  <tr key={`${inv._id}-detail`} className="bg-gray-50">
-                    <td colSpan={6} className="px-6 py-3">
-                      <div className="text-xs space-y-1">
-                        {inv.lineItems?.map((li: { service: string; quantity: number; rate: number; total: number }, i: number) => (
-                          <div key={i} className="flex gap-4"><span className="font-medium">{li.service}</span><span>{li.quantity} × {formatCurrency(li.rate)}</span><span className="font-semibold">{formatCurrency(li.total)}</span></div>
-                        ))}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
+              <th className="px-4 py-3 text-left">Invoice #</th>
+              <th className="px-4 py-3 text-left">Customer</th>
+              <th className="px-4 py-3 text-left hidden md:table-cell">Technician</th>
+              <th className="px-4 py-3 text-right">Amount</th>
+              <th className="px-4 py-3 text-center">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr></thead>
+            <tbody className="divide-y">
+              {filtered.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices</td></tr>}
+              {filtered.map(inv => (
+                <>
+                  <tr key={inv._id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">{inv.invoiceNumber}</td>
+                    <td className="px-4 py-3 font-medium">{inv.customerName}</td>
+                    <td className="px-4 py-3 text-gray-500 hidden md:table-cell">{inv.techName ?? "—"}</td>
+                    <td className="px-4 py-3 text-right font-semibold">{formatCurrency(inv.totalAmount)}</td>
+                    <td className="px-4 py-3 text-center"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(inv.status)}`}>{inv.status}</span></td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex justify-end items-center gap-1">
+                        {inv.status === "draft" && <button onClick={() => updateStatus(inv._id, "sent")} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1"><Send className="size-3" /> Send</button>}
+                        {inv.status === "sent"  && <button onClick={() => updateStatus(inv._id, "paid")} className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 flex items-center gap-1"><CheckCircle2 className="size-3" /> Paid</button>}
+                        <button onClick={() => setExpanded(expanded === inv._id ? null : inv._id)} className="p-1 hover:bg-gray-100 rounded">
+                          {expanded === inv._id ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                        </button>
                       </div>
                     </td>
                   </tr>
-                )}
-              </>
-            ))}
-          </tbody>
-        </table>
+                  {expanded === inv._id && (
+                    <tr key={`${inv._id}-det`} className="bg-gray-50">
+                      <td colSpan={6} className="px-6 py-3">
+                        <div className="text-xs space-y-1">
+                          {inv.lineItems?.map((li: {service:string;quantity:number;rate:number;total:number}, i: number) => (
+                            <div key={i} className="flex gap-4 items-center">
+                              <span className="font-medium flex-1">{li.service}</span>
+                              <span className="text-gray-500">{li.quantity} × {formatCurrency(li.rate)}</span>
+                              <span className="font-semibold">{formatCurrency(li.total)}</span>
+                            </div>
+                          ))}
+                          {(inv as any).notes && <p className="text-gray-500 italic mt-1 border-t pt-1">{(inv as any).notes}</p>}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-6">
-            <div className="flex items-center justify-between mb-4"><h2 className="font-semibold text-lg">New Invoice</h2><button onClick={() => setShowForm(false)}><X className="size-5" /></button></div>
-            <div className="space-y-3">
-              <div><label className="text-xs font-medium text-gray-600 block mb-1">Customer *</label>
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between p-5 border-b">
+              <h2 className="font-semibold text-lg">New Invoice</h2>
+              <button onClick={() => setShowForm(false)}><X className="size-5 text-gray-400" /></button>
+            </div>
+            <div className="p-5 space-y-3 overflow-y-auto">
+              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
               <select value={form.customerId} onChange={e => setForm(f => ({...f, customerId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 <option value="">Select…</option>{customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
-              <div><label className="text-xs font-medium text-gray-600 block mb-1">Service *</label><input value={form.service} onChange={e => setForm(f => ({...f, service: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
+              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Service *</label>
+              <input value={form.service} onChange={e => setForm(f => ({...f, service: e.target.value}))} placeholder="e.g. Annual Extinguisher Inspection" className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="text-xs font-medium text-gray-600 block mb-1">Quantity</label><input type="number" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-                <div><label className="text-xs font-medium text-gray-600 block mb-1">Rate ($)</label><input type="number" value={form.rate} onChange={e => setForm(f => ({...f, rate: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
+                <div><label className="text-xs font-semibold text-gray-600 block mb-1">Quantity</label><input type="number" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
+                <div><label className="text-xs font-semibold text-gray-600 block mb-1">Rate ($)</label><input type="number" value={form.rate} onChange={e => setForm(f => ({...f, rate: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
               </div>
-              <div><label className="text-xs font-medium text-gray-600 block mb-1">Technician</label>
+              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Technician</label>
               <select value={form.techId} onChange={e => setForm(f => ({...f, techId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 <option value="">None</option>{employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
-              <div className="bg-gray-50 rounded-lg p-3 text-sm"><span className="font-medium">Total: {formatCurrency(form.quantity * form.rate)}</span></div>
+              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Notes</label>
+              <textarea value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" /></div>
+              <div className="bg-gray-50 rounded-lg p-3 text-sm font-semibold text-right">Total: {formatCurrency(form.quantity * form.rate)}</div>
             </div>
-            <div className="flex gap-2 mt-5">
+            <div className="flex gap-2 p-5 border-t">
               <button onClick={() => setShowForm(false)} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50">Cancel</button>
-              <button onClick={handleCreate} disabled={saving} className="flex-1 bg-red-600 text-white rounded-lg py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-50">{saving ? "Creating…" : "Create Invoice"}</button>
+              <button onClick={handleCreate} disabled={saving} className="flex-1 bg-red-600 text-white rounded-lg py-2 text-sm font-semibold hover:bg-red-700 disabled:opacity-50">{saving ? "Creating…" : "Create Invoice"}</button>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Tab 2: AI Scanner ──────────────────────────────────────────────────────
+function ScanInvoiceTab() {
+  const customers     = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const employees     = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const scanInvoice   = useAction(api.ai.scanInvoice);
+  const createInvoice = useMutation(api.invoices.create);
+  const fileRef  = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState(false);
+  const [preview,  setPreview]  = useState<string | null>(null);
+  const [parsed,   setParsed]   = useState<ScannedInvoice | null>(null);
+  const [saving,   setSaving]   = useState(false);
+  const [editedCustomerId, setEditedCustomerId] = useState("");
+  const [editedTechId,     setEditedTechId]     = useState("");
+  const [editedNotes,      setEditedNotes]      = useState("");
+  const [editedTotal,      setEditedTotal]      = useState(0);
+  const [editedItems,      setEditedItems]      = useState<Array<{description:string;quantity:number;unitPrice:number;total:number}>>([]);
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { setPreview(reader.result as string); setParsed(null); };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleScan() {
+    if (!preview) { toast.error("Please select an invoice image first"); return; }
+    setScanning(true);
+    try {
+      const result = await scanInvoice({ imageDataUrl: preview }) as ScannedInvoice;
+      if (result.parseError) { toast.error("Could not parse invoice — try a clearer image"); return; }
+      setParsed(result);
+      const items = result.lineItems?.map(li => ({ description: li.description, quantity: li.quantity ?? 1, unitPrice: li.unitPrice ?? 0, total: li.total ?? 0 }))
+        ?? [{ description: result.serviceType ?? "Service", quantity: 1, unitPrice: result.totalAmount ?? 0, total: result.totalAmount ?? 0 }];
+      setEditedItems(items);
+      setEditedTotal(result.totalAmount ?? 0);
+      setEditedNotes(result.notes ?? "");
+      if (result.customerName) {
+        const match = (customers as ConvexCustomer[]).find(c => c.name.toLowerCase().includes(result.customerName!.toLowerCase().substring(0, 6)));
+        if (match) setEditedCustomerId(match._id);
+      }
+      toast.success("Invoice analyzed — review and edit below");
+    } catch (e) { toast.error(String(e)); } finally { setScanning(false); }
+  }
+
+  function recalc() {
+    const t = editedItems.reduce((s, li) => s + li.quantity * li.unitPrice, 0);
+    setEditedTotal(parseFloat(t.toFixed(2)));
+    setEditedItems(p => p.map(li => ({ ...li, total: parseFloat((li.quantity * li.unitPrice).toFixed(2)) })));
+  }
+
+  async function handleSave() {
+    if (!editedCustomerId) { toast.error("Please select a customer"); return; }
+    if (!editedItems.length) { toast.error("At least one line item required"); return; }
+    setSaving(true);
+    try {
+      await createInvoice({ customerId: editedCustomerId as Id<"customers">, lineItems: editedItems.map(li => ({ service: li.description, quantity: li.quantity, rate: li.unitPrice, total: li.total })), totalAmount: editedTotal, techId: editedTechId ? editedTechId as Id<"employees"> : undefined, notes: editedNotes || undefined });
+      toast.success("Invoice saved from scan!"); setParsed(null); setPreview(null);
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="space-y-4">
+        <div className="bg-white border rounded-xl p-5">
+          <h2 className="font-semibold mb-3 flex items-center gap-2"><Scan className="size-4 text-red-600" /> Upload Invoice Image</h2>
+          <div onClick={() => fileRef.current?.click()}
+            className="border-2 border-dashed border-gray-200 rounded-xl p-8 flex flex-col items-center gap-3 cursor-pointer hover:border-red-300 hover:bg-red-50/30 transition-colors">
+            {preview ? <img src={preview} alt="Invoice" className="max-h-64 rounded-lg object-contain" />
+              : <><ImageIcon className="size-12 text-gray-300" /><p className="text-sm text-gray-500 text-center">Click to upload invoice<br /><span className="text-xs text-gray-400">JPG, PNG, WebP</span></p></>}
+          </div>
+          <input ref={fileRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+          <div className="flex gap-2 mt-3">
+            {preview && <button onClick={() => { setPreview(null); setParsed(null); if (fileRef.current) fileRef.current.value = ""; }} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50">Clear</button>}
+            <button onClick={handleScan} disabled={!preview || scanning}
+              className="flex-1 bg-red-600 text-white rounded-lg py-2.5 text-sm font-semibold hover:bg-red-700 disabled:opacity-50 flex items-center justify-center gap-2">
+              {scanning ? <><Loader2 className="size-4 animate-spin" /> Analyzing…</> : <><Bot className="size-4" /> Analyze Invoice</>}
+            </button>
+          </div>
+        </div>
+        {parsed && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs">
+            <p className="font-semibold text-blue-800 mb-2 flex items-center gap-1"><CheckCircle2 className="size-3.5" /> AI Extracted:</p>
+            <div className="grid grid-cols-2 gap-1 text-blue-700">
+              {parsed.invoiceNumber && <><span className="font-medium">Invoice #:</span><span>{parsed.invoiceNumber}</span></>}
+              {parsed.vendorName    && <><span className="font-medium">Vendor:</span><span>{parsed.vendorName}</span></>}
+              {parsed.customerName  && <><span className="font-medium">Customer:</span><span>{parsed.customerName}</span></>}
+              {parsed.invoiceDate   && <><span className="font-medium">Date:</span><span>{parsed.invoiceDate}</span></>}
+              {parsed.totalAmount != null && <><span className="font-medium">Total:</span><span className="font-bold">{formatCurrency(parsed.totalAmount)}</span></>}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white border rounded-xl p-5 space-y-4">
+        <h2 className="font-semibold flex items-center gap-2"><Edit3 className="size-4 text-red-600" /> Review & Edit</h2>
+        {!parsed ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
+            <Scan className="size-10 text-gray-200" />
+            <p className="text-sm">Upload and analyze an invoice to see extracted data here</p>
+          </div>
+        ) : (
+          <>
+            <div><label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
+            <select value={editedCustomerId} onChange={e => setEditedCustomerId(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="">Select customer…</option>{customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+            </select></div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-gray-600">Line Items</label>
+                <button onClick={() => setEditedItems(p => [...p, { description:"", quantity:1, unitPrice:0, total:0 }])} className="text-xs text-red-600 hover:text-red-700 font-medium flex items-center gap-0.5"><Plus className="size-3" /> Add</button>
+              </div>
+              <div className="space-y-1.5">
+                {editedItems.map((li, i) => (
+                  <div key={i} className="grid grid-cols-12 gap-1 items-center">
+                    <input value={li.description} onChange={e => { const n=[...editedItems]; n[i]={...n[i],description:e.target.value}; setEditedItems(n); }} placeholder="Description" className="col-span-5 border rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-red-400" />
+                    <input type="number" value={li.quantity} onChange={e => { const n=[...editedItems]; n[i]={...n[i],quantity:Number(e.target.value)}; setEditedItems(n); recalc(); }} className="col-span-2 border rounded px-2 py-1.5 text-xs" placeholder="Qty" />
+                    <input type="number" value={li.unitPrice} onChange={e => { const n=[...editedItems]; n[i]={...n[i],unitPrice:Number(e.target.value)}; setEditedItems(n); recalc(); }} className="col-span-3 border rounded px-2 py-1.5 text-xs" placeholder="Rate" />
+                    <span className="col-span-1 text-xs font-medium text-right">${(li.quantity*li.unitPrice).toFixed(0)}</span>
+                    <button onClick={() => setEditedItems(p => p.filter((_,j)=>j!==i))} className="col-span-1 text-gray-300 hover:text-red-500 flex justify-center"><X className="size-3.5" /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div><label className="text-xs font-semibold text-gray-600 block mb-1">Technician</label>
+            <select value={editedTechId} onChange={e => setEditedTechId(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="">None</option>{employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}
+            </select></div>
+            <div><label className="text-xs font-semibold text-gray-600 block mb-1">Notes</label>
+            <textarea value={editedNotes} onChange={e => setEditedNotes(e.target.value)} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" /></div>
+            <div className="bg-gray-50 rounded-lg p-3 flex items-center justify-between">
+              <span className="text-sm text-gray-600">Total Amount</span>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-bold">{formatCurrency(editedTotal)}</span>
+                <button onClick={recalc} title="Recalculate" className="text-gray-400 hover:text-gray-600"><RefreshCw className="size-3.5" /></button>
+              </div>
+            </div>
+            <button onClick={handleSave} disabled={saving}
+              className="w-full bg-red-600 text-white rounded-xl py-3 font-semibold hover:bg-red-700 disabled:opacity-50 flex items-center justify-center gap-2">
+              {saving ? <><Loader2 className="size-4 animate-spin" /> Saving…</> : <><DollarSign className="size-4" /> Create Invoice</>}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Tab 3: AI Billing Assistant ────────────────────────────────────────────
+function AIBillingTab() {
+  const invoiceChat = useAction(api.ai.invoiceChat);
+  const [messages, setMessages] = useState<Array<{role:"user"|"assistant";content:string}>>([
+    { role: "assistant", content: "Hi! I'm your billing assistant. I can help you:\n\n- **Generate invoices** for completed jobs\n- **Track outstanding** invoices and balances\n- **Mark invoices** as sent or paid\n- **Summarize** your billing status\n\nWhat would you like to do?" },
+  ]);
+  const [input,   setInput]   = useState("");
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const QUICK = [
+    "List all draft invoices",
+    "Show completed jobs needing invoices",
+    "Summarize outstanding balance",
+    "Generate invoice for a completed job",
+  ];
+
+  async function send(text: string) {
+    if (!text.trim() || loading) return;
+    const msg = text.trim();
+    setMessages(p => [...p, { role: "user", content: msg }]);
+    setInput(""); setLoading(true);
+    try {
+      const reply = await invoiceChat({ message: msg });
+      setMessages(p => [...p, { role: "assistant", content: reply }]);
+    } catch (e) {
+      setMessages(p => [...p, { role: "assistant", content: `Error: ${String(e)}` }]);
+    } finally {
+      setLoading(false);
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
+      <div className="lg:col-span-3 bg-white border rounded-xl flex flex-col" style={{ height: 600 }}>
+        <div className="p-4 border-b flex items-center gap-2">
+          <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center"><Bot className="size-4 text-red-600" /></div>
+          <div><p className="font-semibold text-sm">AI Billing Assistant</p><p className="text-xs text-gray-400">Powered by GPT-4o</p></div>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {messages.map((m, i) => (
+            <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm ${m.role === "user" ? "bg-red-600 text-white rounded-br-sm" : "bg-gray-100 text-gray-800 rounded-bl-sm"}`}>
+                {m.role === "assistant"
+                  ? <div className="prose prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0"><ReactMarkdown>{m.content}</ReactMarkdown></div>
+                  : m.content}
+              </div>
+            </div>
+          ))}
+          {loading && (
+            <div className="flex justify-start">
+              <div className="bg-gray-100 px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm text-gray-500 flex items-center gap-2">
+                <Loader2 className="size-3.5 animate-spin" /> Thinking…
+              </div>
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+        <div className="p-3 border-t flex gap-2">
+          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && send(input)}
+            placeholder="Ask about invoices, billing, outstanding amounts…"
+            className="flex-1 border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+          <button onClick={() => send(input)} disabled={!input.trim() || loading}
+            className="bg-red-600 text-white px-4 py-2 rounded-xl text-sm hover:bg-red-700 disabled:opacity-50">
+            <Send className="size-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div className="bg-white border rounded-xl p-4">
+          <h3 className="font-semibold text-sm mb-3">Quick Actions</h3>
+          <div className="space-y-2">
+            {QUICK.map(a => (
+              <button key={a} onClick={() => send(a)} disabled={loading}
+                className="w-full text-left text-xs px-3 py-2.5 rounded-lg border hover:bg-red-50 hover:border-red-200 hover:text-red-700 transition-colors disabled:opacity-50">{a}</button>
+            ))}
+          </div>
+        </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-700">
+          <p className="font-semibold flex items-center gap-1 mb-1"><AlertCircle className="size-3.5" /> Tip</p>
+          <p>The AI can create and update real invoices. Review all actions before confirming.</p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { action, mutation, query } from "./_generated/server";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 
 const SYSTEM_PROMPT = `You are TechForce AI — an intelligent assistant for Multicorp Fire Protection Services, a commercial fire protection company based in Columbia, MD. You act as a personalized secretary for managers and supervisors.
 
@@ -254,7 +255,7 @@ export const chat = action({
 
       if (name === "create_job") {
         const id = await ctx.runMutation(api.jobs.create, {
-          customerId: args.customerId as string,
+          customerId: args.customerId as Id<"customers">,
           locationName: args.locationName ? String(args.locationName) : undefined,
           serviceType: String(args.serviceType ?? ""),
           scheduledDate: String(args.scheduledDate ?? ""),
@@ -269,7 +270,7 @@ export const chat = action({
 
       if (name === "create_invoice") {
         const id = await ctx.runMutation(api.invoices.create, {
-          customerId: args.customerId as string,
+          customerId: args.customerId as Id<"customers">,
           lineItems: [{ service: String(args.serviceType ?? ""), quantity: 1, rate: Number(args.totalAmount ?? 0), total: Number(args.totalAmount ?? 0) }],
           totalAmount: Number(args.totalAmount ?? 0),
           status: "draft",
@@ -354,6 +355,239 @@ export const chat = action({
       content: fullText,
     });
 
+    return fullText;
+  },
+});
+
+// ─── AI Invoice Scanner — vision-based invoice parsing ────────────────────────
+
+export const scanInvoice = action({
+  args: { imageDataUrl: v.string() },
+  handler: async (_ctx, { imageDataUrl }): Promise<Record<string, unknown>> => {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
+
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: "gpt-4o",
+        max_tokens: 2000,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `You are an invoice parsing assistant. Analyze this invoice image and extract all information.
+Return ONLY a valid JSON object with this exact structure (use null for missing fields):
+{
+  "invoiceNumber": "string or null",
+  "vendorName": "string or null",
+  "vendorAddress": "string or null",
+  "customerName": "string or null",
+  "customerAddress": "string or null",
+  "invoiceDate": "YYYY-MM-DD or null",
+  "dueDate": "YYYY-MM-DD or null",
+  "lineItems": [
+    { "description": "string", "quantity": 1, "unitPrice": 0.00, "total": 0.00 }
+  ],
+  "subtotal": 0.00,
+  "taxAmount": 0.00,
+  "totalAmount": 0.00,
+  "notes": "string or null",
+  "paymentTerms": "string or null",
+  "serviceType": "string or null"
+}
+Return ONLY the JSON. No markdown, no explanation.`,
+              },
+              { type: "image_url", image_url: { url: imageDataUrl, detail: "high" } },
+            ],
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const err = await response.text();
+      throw new Error(`OpenAI API error ${response.status}: ${err}`);
+    }
+
+    const data = (await response.json()) as { choices: Array<{ message: { content: string } }> };
+    const raw = data.choices[0]?.message?.content ?? "{}";
+
+    // Strip markdown code fences if present
+    const cleaned = raw.replace(/```json\s*/g, "").replace(/```\s*/g, "").trim();
+    try {
+      return JSON.parse(cleaned) as Record<string, unknown>;
+    } catch {
+      return { parseError: true, raw };
+    }
+  },
+});
+
+// ─── AI Invoice Assistant — dedicated billing chat ─────────────────────────
+
+export const invoiceChat = action({
+  args: { message: v.string() },
+  handler: async (ctx, { message }): Promise<string> => {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
+
+    const invoiceTools = [
+      {
+        type: "function",
+        function: {
+          name: "list_invoices",
+          description: "List all invoices, optionally filtered by status (draft, sent, paid)",
+          parameters: { type: "object", properties: { status: { type: "string" } }, required: [] },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "list_completed_jobs",
+          description: "List completed jobs that don't have invoices yet",
+          parameters: { type: "object", properties: {}, required: [] },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "create_invoice",
+          description: "Create a new invoice for a customer",
+          parameters: {
+            type: "object",
+            properties: {
+              customerId: { type: "string" },
+              serviceDescription: { type: "string" },
+              totalAmount: { type: "number" },
+              lineItems: {
+                type: "array",
+                items: { type: "object", properties: { service: { type: "string" }, quantity: { type: "number" }, rate: { type: "number" }, total: { type: "number" } } },
+              },
+              notes: { type: "string" },
+            },
+            required: ["customerId", "serviceDescription", "totalAmount"],
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "mark_invoice_sent",
+          description: "Mark an invoice as sent to the customer",
+          parameters: { type: "object", properties: { invoiceId: { type: "string" } }, required: ["invoiceId"] },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "mark_invoice_paid",
+          description: "Mark an invoice as paid",
+          parameters: { type: "object", properties: { invoiceId: { type: "string" } }, required: ["invoiceId"] },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "list_customers",
+          description: "List all active customers",
+          parameters: { type: "object", properties: {}, required: [] },
+        },
+      },
+    ];
+
+    const BILLING_SYSTEM = `You are a billing assistant for Multicorp Fire Protection Services. You help managers:
+- Create invoices for completed fire protection jobs
+- Track outstanding and overdue invoices
+- Mark invoices as sent or paid
+- Generate billing summaries
+- Recommend which completed jobs need invoicing
+
+Company: Multicorp Fire Protection Services, Columbia MD.
+Be concise and action-oriented. Always confirm before creating or modifying invoices.`;
+
+    type ChatMessage =
+      | { role: "system"; content: string }
+      | { role: "user"; content: string }
+      | { role: "assistant"; content: string | null; tool_calls?: unknown[] }
+      | { role: "tool"; content: string; tool_call_id: string };
+
+    const chatMessages: ChatMessage[] = [
+      { role: "system", content: BILLING_SYSTEM },
+      { role: "user", content: message },
+    ];
+
+    async function execInvoiceTool(name: string, args: Record<string, unknown>): Promise<string> {
+      if (name === "list_invoices") {
+        const invs = await ctx.runQuery(api.invoices.list, {});
+        const status = typeof args.status === "string" ? args.status : null;
+        const filtered = status ? (invs as any[]).filter((i: any) => i.status === status) : (invs as any[]);
+        return JSON.stringify(filtered.slice(0, 20).map((i: any) => ({
+          id: i._id, invoiceNumber: i.invoiceNumber, customerName: i.customerName,
+          totalAmount: i.totalAmount, status: i.status, createdAt: i._creationTime,
+        })));
+      }
+      if (name === "list_customers") {
+        const custs = await ctx.runQuery(api.customers.list, {});
+        return JSON.stringify((custs as any[]).filter((c: any) => c.isActive).slice(0, 20).map((c: any) => ({ id: c._id, name: c.name, contactName: c.contactName })));
+      }
+      if (name === "list_completed_jobs") {
+        const jobs = await ctx.runQuery(api.jobs.list, { status: "completed" });
+        return JSON.stringify((jobs as any[]).slice(0, 15).map((j: any) => ({
+          id: j._id, customerName: j.customerName, serviceType: j.serviceType,
+          scheduledDate: j.scheduledDate, revenue: j.revenue,
+        })));
+      }
+      if (name === "create_invoice") {
+        const items = Array.isArray(args.lineItems) ? args.lineItems as any[] : [{ service: String(args.serviceDescription ?? ""), quantity: 1, rate: Number(args.totalAmount ?? 0), total: Number(args.totalAmount ?? 0) }];
+        const id = await ctx.runMutation(api.invoices.create, {
+          customerId: args.customerId as any,
+          lineItems: items,
+          totalAmount: Number(args.totalAmount ?? 0),
+          status: "draft",
+        });
+        return JSON.stringify({ success: true, invoiceId: id, message: "Invoice created as draft. Review and mark as sent when ready." });
+      }
+      if (name === "mark_invoice_sent") {
+        await ctx.runMutation(api.invoices.update, { id: args.invoiceId as any, status: "sent" });
+        return JSON.stringify({ success: true, message: "Invoice marked as sent." });
+      }
+      if (name === "mark_invoice_paid") {
+        await ctx.runMutation(api.invoices.update, { id: args.invoiceId as any, status: "paid" });
+        return JSON.stringify({ success: true, message: "Invoice marked as paid." });
+      }
+      return JSON.stringify({ error: `Unknown tool: ${name}` });
+    }
+
+    let fullText = "";
+    let loopCount = 0;
+    while (loopCount < 5) {
+      loopCount++;
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: "gpt-4o", max_tokens: 1024, messages: chatMessages, tools: invoiceTools, tool_choice: "auto" }),
+      });
+      if (!response.ok) { const err = await response.text(); throw new Error(`OpenAI error ${response.status}: ${err}`); }
+      const data = (await response.json()) as { choices: Array<{ message: { role: string; content: string | null; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }> }; finish_reason: string }> };
+      const choice = data.choices[0];
+      if (!choice) break;
+      const msg = choice.message;
+      if (msg.tool_calls && msg.tool_calls.length > 0) {
+        chatMessages.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });
+        for (const tc of msg.tool_calls) {
+          let toolArgs: Record<string, unknown> = {};
+          try { toolArgs = JSON.parse(tc.function.arguments); } catch {}
+          const result = await execInvoiceTool(tc.function.name, toolArgs);
+          chatMessages.push({ role: "tool", content: result, tool_call_id: tc.id });
+        }
+        continue;
+      }
+      fullText = msg.content ?? "";
+      break;
+    }
     return fullText;
   },
 });

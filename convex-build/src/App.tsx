@@ -55,6 +55,9 @@ import {
   NotificationsPage,
   TechJobsPage,
   TeamClockPage,
+  ReturnsPage,
+  ReschedulePage,
+  JobStatusConfigPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
 
@@ -158,6 +161,11 @@ function App() {
               <Route path="/data-management" element={<ManagerOnly><DataManagementPage /></ManagerOnly>} />
               <Route path="/payroll"         element={<ManagerOnly><PayrollPage /></ManagerOnly>} />
               <Route path="/tax"             element={<ManagerOnly><TaxPage /></ManagerOnly>} />
+              {/* Returns & Reschedule Queues */}
+              <Route path="/returns"         element={<NotTech><ReturnsPage /></NotTech>} />
+              <Route path="/reschedules"     element={<NotTech><ReschedulePage /></NotTech>} />
+              {/* Job Status Config — manager only */}
+              <Route path="/job-status-config" element={<ManagerOnly><JobStatusConfigPage /></ManagerOnly>} />
 
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />

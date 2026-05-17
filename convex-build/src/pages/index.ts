@@ -45,3 +45,6 @@ export { default as AdvancedAnalyticsPage } from "./AdvancedAnalyticsPage";
 export { default as NotificationsPage } from "./NotificationsPage";
 export { TechJobsPage } from "./TechJobsPage";
 export { TeamClockPage } from "./TeamClockPage";
+export { ReturnsPage } from "./ReturnsPage";
+export { ReschedulePage } from "./ReschedulePage";
+export { JobStatusConfigPage } from "./JobStatusConfigPage";

@@ -232,6 +232,18 @@ export default defineSchema({
     data: v.string(),
   }),
 
+  jobStatuses: defineTable({
+    key: v.string(),
+    label: v.string(),
+    color: v.string(),
+    bgColor: v.string(),
+    borderColor: v.string(),
+    isSystem: v.boolean(),
+    isActive: v.boolean(),
+    order: v.number(),
+    description: v.optional(v.string()),
+  }).index("by_key", ["key"]).index("by_order", ["order"]),
+
   estimates: defineTable({
     customerId: v.id("customers"),
     customerName: v.string(),

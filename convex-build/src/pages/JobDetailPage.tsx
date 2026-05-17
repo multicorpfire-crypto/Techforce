@@ -15,26 +15,35 @@ import {
 import { formatCurrency } from "@/lib/utils";
 import type { ConvexJob } from "@/lib/convex-types";
 
-const STATUSES = ["pending","in_progress","completed","return","reschedule","will_return"];
+const STATUSES = [
+  "pending","in_progress","completed","return","reschedule","will_return",
+  "emergency","drop_off","private_job",
+];
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pending", in_progress: "In Progress", completed: "Completed",
   return: "Return Visit", reschedule: "Reschedule", will_return: "Will Return",
+  emergency: "Emergency", drop_off: "Drop Off", private_job: "Private Job",
 };
 const STATUS_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   pending: Clock, in_progress: RefreshCw, completed: CheckCircle2,
   return: RotateCcw, reschedule: CalendarClock, will_return: RotateCcw,
+  emergency: AlertCircle, drop_off: DollarSign, private_job: User,
 };
 const STATUS_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  pending:     { bg: "bg-amber-50",  text: "text-amber-700",  border: "border-amber-200" },
-  in_progress: { bg: "bg-blue-50",   text: "text-blue-700",   border: "border-blue-200" },
-  completed:   { bg: "bg-green-50",  text: "text-green-700",  border: "border-green-200" },
-  return:      { bg: "bg-red-50",    text: "text-red-700",    border: "border-red-200" },
-  reschedule:  { bg: "bg-purple-50", text: "text-purple-700", border: "border-purple-200" },
-  will_return: { bg: "bg-orange-50", text: "text-orange-700", border: "border-orange-200" },
+  pending:     { bg: "bg-amber-50",   text: "text-amber-700",  border: "border-amber-200" },
+  in_progress: { bg: "bg-blue-50",    text: "text-blue-700",   border: "border-blue-200" },
+  completed:   { bg: "bg-green-50",   text: "text-green-700",  border: "border-green-200" },
+  return:      { bg: "bg-red-50",     text: "text-red-700",    border: "border-red-200" },
+  reschedule:  { bg: "bg-purple-50",  text: "text-purple-700", border: "border-purple-200" },
+  will_return: { bg: "bg-orange-50",  text: "text-orange-700", border: "border-orange-200" },
+  emergency:   { bg: "bg-red-100",    text: "text-red-800",    border: "border-red-400" },
+  drop_off:    { bg: "bg-teal-50",    text: "text-teal-700",   border: "border-teal-200" },
+  private_job: { bg: "bg-indigo-50",  text: "text-indigo-700", border: "border-indigo-200" },
 };
 const HERO_BG: Record<string, string> = {
   pending: "bg-amber-500", in_progress: "bg-blue-600", completed: "bg-green-700",
   return: "bg-red-600", reschedule: "bg-purple-600", will_return: "bg-orange-500",
+  emergency: "bg-red-800", drop_off: "bg-teal-600", private_job: "bg-indigo-600",
 };
 const SERVICE_TYPES = [
   "extinguisher_inspection","sprinkler_test","hood_suppression","exit_light_check",
@@ -280,6 +289,9 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
   job: any; employees: any[]; isManager: boolean; open: boolean; onClose: () => void;
 }) {
   const updateJob = useMutation(api.jobs.update);
+  const dynStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
+  const allStatusOpts = dynStatuses.length > 0 ? dynStatuses.map(s => s.key) : STATUSES;
+  function lblStatus(k: string) { return dynStatuses.find(s => s.key === k)?.label ?? STATUS_LABELS[k] ?? k.replace(/_/g, " "); }
   const [form, setForm] = useState({
     serviceType: job.serviceType ?? "",
     scheduledDate: job.scheduledDate ?? "",
@@ -354,7 +366,7 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Status</label>
               <select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+                {allStatusOpts.map(s => <option key={s} value={s}>{lblStatus(s)}</option>)}
               </select>
             </div>
             <div>
@@ -401,6 +413,13 @@ export function JobDetailPage() {
   const isManager    = role === "manager";
   const canEdit      = role === "manager" || role === "supervisor";
 
+  // Dynamic statuses from Convex (manager can configure these)
+  const dynamicStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string; bgColor: string; color: string; borderColor: string }>;
+  // Merged list: Convex statuses if seeded, otherwise fall back to local constants
+  const allStatusKeys = dynamicStatuses.length > 0 ? dynamicStatuses.map(s => s.key) : STATUSES;
+  function getStatusLabel(key: string) { return dynamicStatuses.find(s => s.key === key)?.label ?? STATUS_LABELS[key] ?? key.replace(/_/g, " "); }
+  function getStatusColor(key: string) { const d = dynamicStatuses.find(s => s.key === key); if (d) return { bg: d.bgColor, text: d.color, border: d.borderColor }; return STATUS_COLORS[key] ?? { bg:"bg-gray-50", text:"text-gray-700", border:"border-gray-200" }; }
+
   const job = useQuery(
     api.jobs.get,
     id ? { id: id as Id<"jobs"> } : "skip",
@@ -441,16 +460,16 @@ export function JobDetailPage() {
   }
 
   const heroBg     = HERO_BG[job.status] ?? "bg-gray-600";
-  const statusCols = STATUS_COLORS[job.status] ?? { bg:"bg-gray-50", text:"text-gray-700", border:"border-gray-200" };
+  const statusCols = getStatusColor(job.status);
   const StatusIcon = STATUS_ICONS[job.status] ?? Clock;
   const mapsUrl    = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([job.locationName, job.customerAddress].filter(Boolean).join(", "))}`;
 
   async function advanceStatus() {
     if (!canEdit) return;
-    const idx  = STATUSES.indexOf(job!.status);
-    const next = STATUSES[(idx + 1) % STATUSES.length];
+    const idx  = allStatusKeys.indexOf(job!.status);
+    const next = allStatusKeys[(idx + 1) % allStatusKeys.length];
     setSaving(true);
-    try { await updateJob({ id: id as Id<"jobs">, status: next }); toast.success(`Status → ${STATUS_LABELS[next]}`); }
+    try { await updateJob({ id: id as Id<"jobs">, status: next }); toast.success(`Status → ${getStatusLabel(next)}`); }
     catch (e) { toast.error(String(e)); } finally { setSaving(false); }
   }
 
@@ -493,7 +512,7 @@ export function JobDetailPage() {
                 ? `${statusCols.bg} ${statusCols.text} border ${statusCols.border} hover:opacity-80 cursor-pointer`
                 : `${statusCols.bg} ${statusCols.text} border ${statusCols.border} cursor-default`}`}>
             <StatusIcon className="size-3.5" />
-            {STATUS_LABELS[job.status] ?? job.status}
+            {getStatusLabel(job.status)}
             {canEdit && <span className="text-[10px] opacity-60 ml-0.5">▶</span>}
           </button>
         </div>
@@ -687,24 +706,24 @@ export function JobDetailPage() {
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-3">Status</p>
               <div className={`flex items-center gap-2 px-3 py-2 rounded-lg ${statusCols.bg} ${statusCols.border} border`}>
                 <StatusIcon className={`size-4 ${statusCols.text}`} />
-                <span className={`font-semibold text-sm ${statusCols.text}`}>{STATUS_LABELS[job.status] ?? job.status}</span>
+                <span className={`font-semibold text-sm ${statusCols.text}`}>{getStatusLabel(job.status)}</span>
               </div>
               {canEdit && (
                 <div className="mt-3 space-y-1.5">
                   <p className="text-[10px] text-gray-400">Change to:</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {STATUSES.filter(s => s !== job.status).map(s => {
-                      const sc   = STATUS_COLORS[s] ?? { bg:"bg-gray-50", text:"text-gray-700", border:"border-gray-200" };
+                    {allStatusKeys.filter(s => s !== job.status).map(s => {
+                      const sc   = getStatusColor(s);
                       const SIcon = STATUS_ICONS[s] ?? Clock;
                       return (
                         <button key={s} disabled={saving}
                           onClick={async () => {
                             setSaving(true);
-                            try { await updateJob({ id: id as Id<"jobs">, status: s }); toast.success(`Status → ${STATUS_LABELS[s]}`); }
+                            try { await updateJob({ id: id as Id<"jobs">, status: s }); toast.success(`Status → ${getStatusLabel(s)}`); }
                             catch (e) { toast.error(String(e)); } finally { setSaving(false); }
                           }}
                           className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg border ${sc.bg} ${sc.text} ${sc.border} hover:opacity-80 disabled:opacity-40`}>
-                          <SIcon className="size-3" />{STATUS_LABELS[s]}
+                          <SIcon className="size-3" />{getStatusLabel(s)}
                         </button>
                       );
                     })}

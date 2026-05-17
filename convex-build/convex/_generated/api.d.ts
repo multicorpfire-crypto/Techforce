@@ -18,6 +18,7 @@ import type * as directMessages from "../directMessages.js";
 import type * as employees from "../employees.js";
 import type * as estimates from "../estimates.js";
 import type * as invoices from "../invoices.js";
+import type * as jobStatuses from "../jobStatuses.js";
 import type * as jobs from "../jobs.js";
 import type * as openJobs from "../openJobs.js";
 import type * as recurringSchedules from "../recurringSchedules.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   employees: typeof employees;
   estimates: typeof estimates;
   invoices: typeof invoices;
+  jobStatuses: typeof jobStatuses;
   jobs: typeof jobs;
   openJobs: typeof openJobs;
   recurringSchedules: typeof recurringSchedules;

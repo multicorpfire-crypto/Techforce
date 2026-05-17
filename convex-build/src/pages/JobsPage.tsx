@@ -11,14 +11,14 @@ import { toast } from "sonner";
 import { statusColor, formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
-const STATUSES = ["pending","in_progress","completed","return","reschedule","will_return"];
+const STATUSES = [
+  "pending","in_progress","completed","return","reschedule","will_return",
+  "emergency","drop_off","private_job",
+];
 const STATUS_LABELS: Record<string,string> = {
-  pending: "Pending",
-  in_progress: "In Progress",
-  completed: "Completed",
-  return: "Return Visit",
-  reschedule: "Reschedule",
-  will_return: "Will Return",
+  pending: "Pending", in_progress: "In Progress", completed: "Completed",
+  return: "Return Visit", reschedule: "Reschedule", will_return: "Will Return",
+  emergency: "Emergency", drop_off: "Drop Off", private_job: "Private Job",
 };
 const SERVICE_TYPES = [
   "extinguisher_inspection","sprinkler_test","hood_suppression","exit_light_check",
@@ -45,6 +45,9 @@ function EditJobModal({
   job: any; employees: any[]; open: boolean; onClose: () => void; isManager: boolean;
 }) {
   const updateJob = useMutation(api.jobs.update);
+  const dynSt = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
+  const allStOpts = dynSt.length > 0 ? dynSt.map(s => s.key) : STATUSES;
+  function lblSt(k: string) { return dynSt.find(s => s.key === k)?.label ?? STATUS_LABELS[k] ?? k.replace(/_/g, " "); }
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
 
@@ -129,7 +132,7 @@ function EditJobModal({
                   catch (err) { toast.error(String(err)); }
                 }}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+                {allStOpts.map(s => <option key={s} value={s}>{lblSt(s)}</option>)}
               </select>
             </div>
             <div>
@@ -192,6 +195,9 @@ export function JobsPage() {
   const rawJobs    = (useQuery(api.jobs.list, statusFilter ? { status: statusFilter } : {}) ?? []) as any[];
   const customers  = (useQuery(api.customers.list)  ?? []) as any[];
   const employees  = (useQuery(api.employees.list)  ?? []) as any[];
+  const dynamicStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
+  const allStatusKeys = dynamicStatuses.length > 0 ? dynamicStatuses.map(s => s.key) : STATUSES;
+  function getStatusLabel(key: string) { return dynamicStatuses.find(s => s.key === key)?.label ?? STATUS_LABELS[key] ?? key.replace(/_/g, " "); }
   const createJob  = useMutation(api.jobs.create);
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -316,7 +322,7 @@ export function JobsPage() {
           <select value={statusFilter ?? ""} onChange={e => setStatusFilter(e.target.value || undefined)}
             className="text-sm focus:outline-none bg-transparent">
             <option value="">All statuses</option>
-            {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+            {allStatusKeys.map(s => <option key={s} value={s}>{getStatusLabel(s)}</option>)}
           </select>
         </div>
       </div>
@@ -410,7 +416,7 @@ export function JobsPage() {
                   )}
                   <td className="px-4 py-3 text-center cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusColor(job.status)}`}>
-                      {STATUS_LABELS[job.status] ?? job.status.replace(/_/g, " ")}
+                      {getStatusLabel(job.status)}
                     </span>
                   </td>
                       {canEdit && (
