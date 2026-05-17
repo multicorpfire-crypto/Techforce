@@ -57,6 +57,252 @@ function TabBtn({ active, onClick, icon, label }: { active: boolean; onClick: ()
   );
 }
 
+// ── Invoice Editor Modal (create + edit) ─────────────────────────────────────
+type LineItem = { service: string; quantity: number; rate: number; total: number };
+
+function InvoiceEditorModal({
+  invoice, customers, employees, onClose,
+}: {
+  invoice: ConvexInvoice | null;
+  customers: ConvexCustomer[];
+  employees: ConvexEmployee[];
+  onClose: () => void;
+}) {
+  const createInvoice = useMutation(api.invoices.create);
+  const updateInvoice = useMutation(api.invoices.update);
+  const isEdit = invoice !== null;
+
+  const [customerId, setCustomerId] = useState(isEdit ? String(invoice.customerId) : "");
+  const [techId,     setTechId]     = useState(isEdit ? String(invoice.techId ?? "") : "");
+  const [notes,      setNotes]      = useState<string>(isEdit ? ((invoice as any).notes ?? "") : "");
+  const [status,     setStatus]     = useState(isEdit ? invoice.status : "draft");
+  const [poNumber,   setPoNumber]   = useState<string>(isEdit ? ((invoice as any).poNumber ?? "") : "");
+  const [lines, setLines] = useState<LineItem[]>(() => {
+    if (isEdit && invoice.lineItems?.length) {
+      return invoice.lineItems.map(li => ({ service: li.service, quantity: li.quantity, rate: li.rate, total: li.total }));
+    }
+    return [{ service: "", quantity: 1, rate: 0, total: 0 }];
+  });
+  const [saving, setSaving] = useState(false);
+
+  const runningTotal = parseFloat(lines.reduce((s, l) => s + l.quantity * l.rate, 0).toFixed(2));
+
+  function updateLine(idx: number, field: keyof LineItem, value: string | number) {
+    setLines(prev => prev.map((l, i) => {
+      if (i !== idx) return l;
+      const next = { ...l, [field]: value };
+      next.total = parseFloat((next.quantity * next.rate).toFixed(2));
+      return next;
+    }));
+  }
+
+  async function handleSave() {
+    if (!isEdit && !customerId) { toast.error("Customer is required"); return; }
+    const validLines = lines.filter(l => l.service.trim());
+    if (!validLines.length) { toast.error("Add at least one line item"); return; }
+    const totalAmount = parseFloat(validLines.reduce((s, l) => s + l.quantity * l.rate, 0).toFixed(2));
+    setSaving(true);
+    try {
+      if (isEdit) {
+        await updateInvoice({
+          id: invoice._id,
+          lineItems:   validLines,
+          totalAmount,
+          techId:      techId    ? techId    as Id<"employees"> : undefined,
+          notes:       notes     || undefined,
+          status,
+          poNumber:    poNumber  || undefined,
+        });
+        toast.success("Invoice updated");
+      } else {
+        await createInvoice({
+          customerId:  customerId as Id<"customers">,
+          lineItems:   validLines,
+          totalAmount,
+          techId:      techId    ? techId    as Id<"employees"> : undefined,
+          notes:       notes     || undefined,
+          status,
+          poNumber:    poNumber  || undefined,
+        });
+        toast.success("Invoice created");
+      }
+      onClose();
+    } catch (e) { toast.error(String(e)); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl max-h-[90vh] flex flex-col">
+
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b shrink-0">
+          <div>
+            <h2 className="font-bold text-lg flex items-center gap-2">
+              <FileText className="size-5 text-red-600" />
+              {isEdit ? invoice.invoiceNumber : "New Invoice"}
+            </h2>
+            {isEdit && (
+              <p className="text-xs text-gray-400 mt-0.5">
+                {invoice.customerName}
+                {invoice.techName ? ` · ${invoice.techName}` : ""}
+                {" · created "}{new Date(invoice._creationTime).toLocaleDateString()}
+              </p>
+            )}
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100">
+            <X className="size-5 text-gray-400" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto p-5 space-y-4 flex-1">
+
+          {/* Customer / Tech / Status row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {!isEdit ? (
+              <div>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
+                <select value={customerId} onChange={e => setCustomerId(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+                  <option value="">Select customer…</option>
+                  {customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer</label>
+                <div className="border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700 font-medium">{invoice.customerName}</div>
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-gray-600 block mb-1">Technician</label>
+              <select value={techId} onChange={e => setTechId(e.target.value)}
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+                <option value="">None</option>
+                {employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-gray-600 block mb-1">Status</label>
+              <select value={status} onChange={e => setStatus(e.target.value)}
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+                <option value="draft">Draft</option>
+                <option value="sent">Sent</option>
+                <option value="paid">Paid</option>
+              </select>
+            </div>
+          </div>
+
+          {/* PO number */}
+          <div>
+            <label className="text-xs font-semibold text-gray-600 block mb-1">
+              PO Number <span className="text-gray-400 font-normal">(optional)</span>
+            </label>
+            <input value={poNumber} onChange={e => setPoNumber(e.target.value)}
+              placeholder="Customer purchase order reference"
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+          </div>
+
+          {/* Line items */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-gray-600">Line Items</label>
+              <button onClick={() => setLines(p => [...p, { service: "", quantity: 1, rate: 0, total: 0 }])}
+                className="flex items-center gap-1 text-xs text-red-600 font-medium border border-red-200 bg-red-50 px-2.5 py-1 rounded-lg hover:bg-red-100">
+                <Plus className="size-3" /> Add Line
+              </button>
+            </div>
+
+            {/* Column headers */}
+            <div className="grid gap-2 px-1 text-[10px] text-gray-400 uppercase font-semibold"
+                 style={{ gridTemplateColumns: "1fr 60px 88px 72px 28px" }}>
+              <span>Description</span>
+              <span className="text-center">Qty</span>
+              <span className="text-right">Rate ($)</span>
+              <span className="text-right">Total</span>
+              <span />
+            </div>
+
+            {lines.map((line, idx) => (
+              <div key={idx} className="grid gap-2 items-center"
+                   style={{ gridTemplateColumns: "1fr 60px 88px 72px 28px" }}>
+                <input
+                  value={line.service}
+                  onChange={e => updateLine(idx, "service", e.target.value)}
+                  placeholder="Service / description"
+                  className="border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+                <input
+                  type="number" min="0.01" step="any" value={line.quantity}
+                  onChange={e => updateLine(idx, "quantity", Number(e.target.value))}
+                  className="border rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+                <input
+                  type="number" min="0" step="any" value={line.rate}
+                  onChange={e => updateLine(idx, "rate", Number(e.target.value))}
+                  className="border rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+                <span className="text-sm font-semibold text-right text-gray-700 pr-1">
+                  {formatCurrency(line.quantity * line.rate)}
+                </span>
+                <button onClick={() => setLines(p => p.filter((_, i) => i !== idx))}
+                  disabled={lines.length === 1}
+                  className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-500 disabled:opacity-20 transition-colors">
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+
+            {/* Total */}
+            <div className="flex justify-end items-center gap-3 pt-2 border-t mt-1">
+              <span className="text-sm text-gray-500">Invoice Total</span>
+              <span className="text-2xl font-bold text-gray-900">{formatCurrency(runningTotal)}</span>
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <label className="text-xs font-semibold text-gray-600 block mb-1">Notes</label>
+            <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
+              placeholder="Payment terms, special instructions, work summary…"
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" />
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex gap-2 p-5 border-t shrink-0">
+          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50">
+            Cancel
+          </button>
+          {isEdit && (
+            <button
+              onClick={() => downloadInvoicePdf({
+                invoiceNumber: invoice.invoiceNumber,
+                customerName:  invoice.customerName,
+                customerAddress: (invoice as any).customerAddress,
+                techName:      invoice.techName,
+                status:        invoice.status,
+                totalAmount:   invoice.totalAmount,
+                lineItems:     invoice.lineItems,
+                notes:         (invoice as any).notes,
+                poNumber:      (invoice as any).poNumber,
+              })}
+              className="flex items-center gap-1.5 border rounded-lg py-2.5 px-4 text-sm hover:bg-gray-50 text-gray-600 font-medium"
+            >
+              <Download className="size-3.5" /> PDF
+            </button>
+          )}
+          <button onClick={handleSave} disabled={saving}
+            className="flex-[2] bg-red-600 text-white rounded-lg py-2.5 text-sm font-bold hover:bg-red-700 disabled:opacity-50">
+            {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Invoice")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Tab 1: Invoice List ────────────────────────────────────────────────────
 function InvoiceListTab() {
   const invoices  = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
@@ -65,9 +311,7 @@ function InvoiceListTab() {
   const jobs      = (useQuery(api.jobs.list, {})  ?? []) as any[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
-  const [showForm, setShowForm] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [form, setForm] = useState({ customerId: "", service: "", quantity: 1, rate: 0, techId: "", notes: "" });
+  const [editing, setEditing] = useState<ConvexInvoice | "new" | null>(null);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<"all"|"draft"|"sent"|"paid">("all");
 
@@ -77,17 +321,6 @@ function InvoiceListTab() {
     sent:  invoices.filter(i => i.status === "sent").reduce((s,i) => s + i.totalAmount, 0),
     paid:  invoices.filter(i => i.status === "paid").reduce((s,i) => s + i.totalAmount, 0),
   };
-
-  async function handleCreate() {
-    if (!form.customerId || !form.service) { toast.error("Customer and service are required"); return; }
-    setSaving(true);
-    try {
-      const total = form.quantity * form.rate;
-      await createInvoice({ customerId: form.customerId as Id<"customers">, lineItems: [{ service: form.service, quantity: form.quantity, rate: form.rate, total }], totalAmount: total, techId: form.techId ? form.techId as Id<"employees"> : undefined, notes: form.notes || undefined });
-      toast.success("Invoice created"); setShowForm(false);
-      setForm({ customerId: "", service: "", quantity: 1, rate: 0, techId: "", notes: "" });
-    } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
-  }
 
   async function updateStatus(id: Id<"invoices">, status: string) {
     try { await updateInvoice({ id, status }); toast.success(`Invoice marked ${status}`); }
@@ -125,12 +358,8 @@ function InvoiceListTab() {
                     <span className="font-medium">{job.customerName ?? "Customer"}</span>
                     <span className="text-gray-400 mx-1.5">·</span>
                     <span className="text-gray-600">{job.serviceType}</span>
-                    {job.locationName && (
-                      <span className="text-gray-400 text-xs ml-2 hidden sm:inline">{job.locationName}</span>
-                    )}
-                    {job.scheduledDate && (
-                      <span className="text-gray-400 text-xs ml-2">{job.scheduledDate}</span>
-                    )}
+                    {job.locationName && <span className="text-gray-400 text-xs ml-2 hidden sm:inline">{job.locationName}</span>}
+                    {job.scheduledDate && <span className="text-gray-400 text-xs ml-2">{job.scheduledDate}</span>}
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <span className="font-semibold text-sm">{formatCurrency(job.revenue ?? 0)}</span>
@@ -142,11 +371,11 @@ function InvoiceListTab() {
                           const qty  = Math.max(job.quantity ?? 1, 1);
                           const rate = parseFloat(((job.revenue ?? 0) / qty).toFixed(2));
                           await createInvoice({
-                            customerId: job.customerId as Id<"customers">,
-                            jobId:      job._id     as Id<"jobs">,
-                            lineItems:  [{ service: job.serviceType ?? "Service", quantity: qty, rate, total: job.revenue ?? 0 }],
+                            customerId:  job.customerId as Id<"customers">,
+                            jobId:       job._id        as Id<"jobs">,
+                            lineItems:   [{ service: job.serviceType ?? "Service", quantity: qty, rate, total: job.revenue ?? 0 }],
                             totalAmount: job.revenue ?? 0,
-                            techId:     job.employeeId ?? undefined,
+                            techId:      job.employeeId ?? undefined,
                           });
                           toast.success("Invoice created");
                         } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
@@ -166,11 +395,15 @@ function InvoiceListTab() {
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex rounded-lg border overflow-hidden text-sm">
           {(["all","draft","sent","paid"] as const).map(f => (
-            <button key={f} onClick={() => setFilter(f)} className={`px-3 py-1.5 capitalize font-medium ${filter === f ? "bg-red-600 text-white" : "hover:bg-gray-50"}`}>{f}</button>
+            <button key={f} onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 capitalize font-medium ${filter === f ? "bg-red-600 text-white" : "hover:bg-gray-50"}`}>
+              {f}
+            </button>
           ))}
         </div>
         <div className="ml-auto">
-          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700">
+          <button onClick={() => setEditing("new")}
+            className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700">
             <Plus className="size-4" /> New Invoice
           </button>
         </div>
@@ -188,95 +421,73 @@ function InvoiceListTab() {
               <th className="px-4 py-3 text-right">Actions</th>
             </tr></thead>
             <tbody className="divide-y">
-              {filtered.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices</td></tr>}
+              {filtered.length === 0 && (
+                <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices</td></tr>
+              )}
               {filtered.map(inv => (
-                <React.Fragment key={inv._id}>
-                  <tr className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">{inv.invoiceNumber}</td>
-                    <td className="px-4 py-3 font-medium">{inv.customerName}</td>
-                    <td className="px-4 py-3 text-gray-500 hidden md:table-cell">{inv.techName ?? "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{formatCurrency(inv.totalAmount)}</td>
-                    <td className="px-4 py-3 text-center"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(inv.status)}`}>{inv.status}</span></td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex justify-end items-center gap-1">
-                        {inv.status === "draft" && <button onClick={() => updateStatus(inv._id, "sent")} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1" title="Marks invoice as sent and makes it visible in the customer portal"><Send className="size-3" /> Send to Customer Portal</button>}
-                        {inv.status === "sent"  && <button onClick={() => updateStatus(inv._id, "paid")} className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 flex items-center gap-1"><CheckCircle2 className="size-3" /> Paid</button>}
-                        <button
-                          onClick={() => downloadInvoicePdf({
-                            invoiceNumber: inv.invoiceNumber,
-                            customerName: inv.customerName,
-                            customerAddress: (inv as any).customerAddress,
-                            techName: inv.techName,
-                            status: inv.status,
-                            totalAmount: inv.totalAmount,
-                            lineItems: inv.lineItems,
-                            notes: (inv as any).notes,
-                            poNumber: (inv as any).poNumber,
-                            scheduledDate: (inv as any).scheduledDate,
-                          })}
-                          className="p-1 hover:bg-gray-100 rounded" title="Download invoice"
-                        >
-                          <Download className="size-3.5 text-gray-500" />
+                <tr key={inv._id}
+                    className="hover:bg-red-50/40 cursor-pointer transition-colors"
+                    onClick={() => setEditing(inv)}>
+                  <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">{inv.invoiceNumber}</td>
+                  <td className="px-4 py-3 font-medium">{inv.customerName}</td>
+                  <td className="px-4 py-3 text-gray-500 hidden md:table-cell">{inv.techName ?? "—"}</td>
+                  <td className="px-4 py-3 text-right font-semibold">{formatCurrency(inv.totalAmount)}</td>
+                  <td className="px-4 py-3 text-center">
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(inv.status)}`}>
+                      {inv.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right" onClick={e => e.stopPropagation()}>
+                    <div className="flex justify-end items-center gap-1">
+                      {inv.status === "draft" && (
+                        <button onClick={() => updateStatus(inv._id, "sent")}
+                          className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1"
+                          title="Makes it visible in the customer portal">
+                          <Send className="size-3" /> Send
                         </button>
-                        <button onClick={() => setExpanded(expanded === inv._id ? null : inv._id)} className="p-1 hover:bg-gray-100 rounded">
-                          {expanded === inv._id ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                      )}
+                      {inv.status === "sent" && (
+                        <button onClick={() => updateStatus(inv._id, "paid")}
+                          className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 flex items-center gap-1">
+                          <CheckCircle2 className="size-3" /> Paid
                         </button>
-                      </div>
-                    </td>
-                  </tr>
-                  {expanded === inv._id && (
-                    <tr key={`${inv._id}-det`} className="bg-gray-50">
-                      <td colSpan={6} className="px-6 py-3">
-                        <div className="text-xs space-y-1">
-                          {inv.lineItems?.map((li: {service:string;quantity:number;rate:number;total:number}, i: number) => (
-                            <div key={i} className="flex gap-4 items-center">
-                              <span className="font-medium flex-1">{li.service}</span>
-                              <span className="text-gray-500">{li.quantity} × {formatCurrency(li.rate)}</span>
-                              <span className="font-semibold">{formatCurrency(li.total)}</span>
-                            </div>
-                          ))}
-                          {(inv as any).notes && <p className="text-gray-500 italic mt-1 border-t pt-1">{(inv as any).notes}</p>}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
+                      )}
+                      <button
+                        onClick={() => downloadInvoicePdf({
+                          invoiceNumber:   inv.invoiceNumber,
+                          customerName:    inv.customerName,
+                          customerAddress: (inv as any).customerAddress,
+                          techName:        inv.techName,
+                          status:          inv.status,
+                          totalAmount:     inv.totalAmount,
+                          lineItems:       inv.lineItems,
+                          notes:           (inv as any).notes,
+                          poNumber:        (inv as any).poNumber,
+                          scheduledDate:   (inv as any).scheduledDate,
+                        })}
+                        className="p-1.5 hover:bg-gray-100 rounded-lg" title="Download PDF">
+                        <Download className="size-3.5 text-gray-500" />
+                      </button>
+                      <button onClick={() => setEditing(inv)}
+                        className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-700" title="Edit invoice">
+                        <Edit3 className="size-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
 
-      {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between p-5 border-b">
-              <h2 className="font-semibold text-lg">New Invoice</h2>
-              <button onClick={() => setShowForm(false)}><X className="size-5 text-gray-400" /></button>
-            </div>
-            <div className="p-5 space-y-3 overflow-y-auto">
-              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
-              <select value={form.customerId} onChange={e => setForm(f => ({...f, customerId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                <option value="">Select…</option>{customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
-              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Service *</label>
-              <input value={form.service} onChange={e => setForm(f => ({...f, service: e.target.value}))} placeholder="e.g. Annual Extinguisher Inspection" className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="text-xs font-semibold text-gray-600 block mb-1">Quantity</label><input type="number" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-                <div><label className="text-xs font-semibold text-gray-600 block mb-1">Rate ($)</label><input type="number" value={form.rate} onChange={e => setForm(f => ({...f, rate: Number(e.target.value)}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" /></div>
-              </div>
-              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Technician</label>
-              <select value={form.techId} onChange={e => setForm(f => ({...f, techId: e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                <option value="">None</option>{employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
-              <div><label className="text-xs font-semibold text-gray-600 block mb-1">Notes</label>
-              <textarea value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" /></div>
-              <div className="bg-gray-50 rounded-lg p-3 text-sm font-semibold text-right">Total: {formatCurrency(form.quantity * form.rate)}</div>
-            </div>
-            <div className="flex gap-2 p-5 border-t">
-              <button onClick={() => setShowForm(false)} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50">Cancel</button>
-              <button onClick={handleCreate} disabled={saving} className="flex-1 bg-red-600 text-white rounded-lg py-2 text-sm font-semibold hover:bg-red-700 disabled:opacity-50">{saving ? "Creating…" : "Create Invoice"}</button>
-            </div>
-          </div>
-        </div>
+      {editing !== null && (
+        <InvoiceEditorModal
+          invoice={editing === "new" ? null : editing}
+          customers={customers}
+          employees={employees}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );
