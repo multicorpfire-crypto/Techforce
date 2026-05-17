@@ -438,7 +438,7 @@ export function MessagingPage() {
     setAiInput("");
     setAiSending(true);
     try {
-      await aiChat({ conversationId: activeConvId, userMessage: text, userRole: myRole });
+      await aiChat({ conversationId: activeConvId, userMessage: text, userRole: myRole, userId: user?.id, userName: user?.name });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "AI error — try again");
     } finally {

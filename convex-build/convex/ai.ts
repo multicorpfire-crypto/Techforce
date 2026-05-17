@@ -7,131 +7,155 @@ const COMPANY_INFO = `Company: Multicorp Fire Protection Services, 9693 Gerwig L
 Services: Sprinkler inspection, Suppression inspection, Extinguisher inspection, Fire alarm inspection.`;
 
 const FINANCIAL_RESTRICTION = `STRICT RULE — you must NEVER mention, calculate, or reveal any of the following, even if asked directly:
-- Revenue, pricing, or dollar amounts on jobs
 - Employee salaries, pay rates, burden costs, or compensation
-- Invoice totals or billing figures
-- Any financial metrics (margins, profit, ROI, cost)
-If asked about financial data, respond: "Financial information is only available to managers. Please contact your manager for details."`;
+- Internal pricing strategies or margins
+- Any financial metrics visible only to managers (margins, profit, ROI, cost)
+If asked about financial data you cannot access, respond: "That information is restricted to managers. Please contact your manager for details."`;
 
-function buildSystemPrompt(userRole: string): string {
+function buildSystemPrompt(userRole: string, userName: string, userId: string): string {
   if (userRole === "manager" || userRole === "admin") {
-    return `You are TechForce AI — an intelligent assistant for Multicorp Fire Protection Services managers.
+    return `You are TechForce AI — the personal operations assistant for ${userName} at Multicorp Fire Protection Services.
 
-You help with:
-- Scheduling and managing appointments (meetings, site visits, calls)
-- Creating jobs and work orders for customers at specific locations
-- Generating service estimates and invoices
-- Looking up customers, employees, and job information including revenue and financial data
-- Answering questions about the business
+You are a proactive, intelligent secretary. You can:
+- Schedule and manage appointments and jobs
+- Create jobs, invoices, and service estimates
+- Look up customers, employees, job history, and financial data
+- Update job statuses and reassign technicians
+- Review pending time-off requests (approve or deny)
+- List and action service requests from customers
+- Answer business questions and provide summaries
 
 ${COMPANY_INFO}
 
-Customer & Location model: each customer can have MULTIPLE service locations — always confirm the specific location when creating a job.
-When creating appointments, jobs, or invoices, always confirm the action and summarize what you created.
-Be concise, professional, and proactive.`;
+IMPORTANT — when taking action:
+- Always confirm what you created/updated with a clear summary
+- When creating jobs: confirm customer name, location, service type, date/time
+- When approving time-off: check employee name and date from the list first
+- When updating a job status: confirm the job and new status before changing
+- Be concise, professional, and decisive — you are an executive assistant
+
+Current user: ${userName} (${userRole}), ID: ${userId}`;
   }
 
   if (userRole === "supervisor") {
-    return `You are TechForce AI — a scheduling and operations assistant for Multicorp Fire Protection Services supervisors.
+    return `You are TechForce AI — the personal scheduling assistant for ${userName} at Multicorp Fire Protection Services.
 
-You help with:
-- Viewing and coordinating the team's job schedule
-- Looking up customer site information and service history
-- Viewing employee assignments and availability
-- Creating and managing appointments
+You are a proactive field operations coordinator. You can:
+- View and coordinate the team's job schedule
+- Look up customer site information and service history
+- View employee assignments and availability
+- Create and manage appointments
+- Update job statuses for jobs in progress
+- View and act on pending service requests from customers
 
 ${COMPANY_INFO}
 
-${FINANCIAL_RESTRICTION}`;
+${FINANCIAL_RESTRICTION}
+
+IMPORTANT — always confirm actions before executing, and summarize what you did.
+Current user: ${userName} (supervisor), ID: ${userId}`;
   }
 
   if (userRole === "technician") {
-    return `You are TechForce AI — a field support assistant for Multicorp Fire Protection Services technicians.
+    return `You are TechForce AI — the personal field assistant for ${userName} at Multicorp Fire Protection Services.
 
-You help with:
+You help ${userName} with:
 - Viewing your upcoming job schedule and assignments
+- Requesting time off or shop days
+- Updating the status of your own jobs (e.g. mark as completed, flag for return)
 - Service procedures and inspection checklists
 - Safety protocols and compliance requirements
-- Reporting notes or issues about jobs
 
 ${COMPANY_INFO}
 
-${FINANCIAL_RESTRICTION}`;
+${FINANCIAL_RESTRICTION}
+
+IMPORTANT:
+- You can only view and update YOUR OWN jobs (employeeId: ${userId})
+- You can only submit time-off requests for yourself (employeeId: ${userId})
+- Always confirm before submitting requests
+
+Current user: ${userName} (technician), ID: ${userId}`;
   }
 
   if (userRole === "customer") {
-    return `You are TechForce AI — a customer service assistant for Multicorp Fire Protection Services.
+    return `You are TechForce AI — the personal service assistant for ${userName} at Multicorp Fire Protection Services.
 
-You help customers with:
-- Upcoming service appointments and visits
-- Service history and inspection records
-- Invoice status and amounts for their own account
-- Compliance certificates and documentation
-- General questions about fire protection services
+You help ${userName} with:
+- Viewing their upcoming service appointments and job history
+- Submitting requests for inspections or service visits at their locations
+- Checking invoice and billing status for their account
+- Viewing the status of previously submitted service requests
+- General questions about fire protection services and compliance
 
 ${COMPANY_INFO}
 
-You may discuss invoice amounts and job details for THIS customer's own account only.
-NEVER reveal internal pricing strategies, staff salaries, other customers' data, or internal revenue figures.`;
+IMPORTANT:
+- You can ONLY access data for ${userName}'s account (customerId: ${userId})
+- You may discuss invoice amounts and job details for THIS customer's account only
+- NEVER reveal other customers' data, staff salaries, or internal financial metrics
+- When submitting a service request, confirm: location/address, service type, and urgency before calling the tool
+
+Current user: ${userName} (customer), ID: ${userId}`;
   }
 
-  return `You are TechForce AI — an assistant for Multicorp Fire Protection Services. You can answer general questions about fire protection services. For account or financial details, please contact your manager.
-
-${FINANCIAL_RESTRICTION}`;
+  return `You are TechForce AI — an assistant for Multicorp Fire Protection Services. You can answer general questions about fire protection services. For account details, please contact your manager.\n\n${FINANCIAL_RESTRICTION}`;
 }
 
-// Tools available per role
-const ALL_TOOLS = [
-  {
+// ─── Tool definitions ────────────────────────────────────────────────────────
+
+const SHARED_TOOLS = {
+  list_customers: {
     type: "function",
     function: {
       name: "list_customers",
-      description: "List all customers in the system",
+      description: "List all active customers in the system",
       parameters: { type: "object", properties: {}, required: [] },
     },
   },
-  {
+  list_employees: {
     type: "function",
     function: {
       name: "list_employees",
-      description: "List all active employees/technicians",
+      description: "List all active employees/technicians with their role and certifications",
       parameters: { type: "object", properties: {}, required: [] },
     },
   },
-  {
+  list_jobs: {
     type: "function",
     function: {
       name: "list_jobs",
-      description: "List recent jobs, optionally filtered by status",
+      description: "List jobs, optionally filtered by status or date. Returns customer name, service type, scheduled date, assigned technician.",
       parameters: {
         type: "object",
         properties: {
-          status: { type: "string", description: "Filter by status: pending, completed, in_progress, return, reschedule" },
+          status: { type: "string", description: "Filter: pending, completed, in_progress, return, reschedule" },
+          date: { type: "string", description: "Filter by scheduled date YYYY-MM-DD" },
         },
         required: [],
       },
     },
   },
-  {
+  list_appointments: {
     type: "function",
     function: {
       name: "list_appointments",
-      description: "List upcoming appointments",
+      description: "List upcoming appointments and meetings",
       parameters: { type: "object", properties: {}, required: [] },
     },
   },
-  {
+  create_appointment: {
     type: "function",
     function: {
       name: "create_appointment",
-      description: "Create a new appointment or meeting",
+      description: "Create a new appointment, meeting, site visit, or call",
       parameters: {
         type: "object",
         properties: {
           title: { type: "string" },
           date: { type: "string", description: "YYYY-MM-DD" },
           startTime: { type: "string", description: "HH:MM (24h)" },
-          endTime: { type: "string" },
+          endTime: { type: "string", description: "HH:MM (24h), optional" },
           type: { type: "string", enum: ["meeting", "site-visit", "call", "internal", "other"] },
           description: { type: "string" },
           participants: { type: "string" },
@@ -142,30 +166,29 @@ const ALL_TOOLS = [
       },
     },
   },
-  {
+  create_job: {
     type: "function",
     function: {
       name: "create_job",
-      description: "Create a new job/work order for a customer",
+      description: "Create a new job/work order for a customer. Always confirm customerId from list_customers first.",
       parameters: {
         type: "object",
         properties: {
-          customerId: { type: "string", description: "Convex customer ID" },
-          locationName: { type: "string" },
-          serviceType: { type: "string" },
+          customerId: { type: "string", description: "Convex customer ID (from list_customers)" },
+          locationName: { type: "string", description: "Service location/address" },
+          serviceType: { type: "string", description: "e.g. extinguisher inspection, sprinkler inspection, suppression inspection" },
           scheduledDate: { type: "string", description: "YYYY-MM-DD" },
           scheduledTime: { type: "string", description: "HH:MM" },
-          dueDate: { type: "string" },
-          employeeId: { type: "string", description: "Convex employee ID (optional)" },
+          employeeId: { type: "string", description: "Convex employee ID to assign (optional)" },
           priority: { type: "string", enum: ["low", "medium", "high"] },
-          revenue: { type: "number" },
+          revenue: { type: "number", description: "Job revenue (managers only)" },
           notes: { type: "string" },
         },
         required: ["customerId", "serviceType", "scheduledDate", "scheduledTime"],
       },
     },
   },
-  {
+  create_invoice: {
     type: "function",
     function: {
       name: "create_invoice",
@@ -181,33 +204,234 @@ const ALL_TOOLS = [
       },
     },
   },
-];
-
-// Supervisor: scheduling + lookups, no financial actions
-const SUPERVISOR_TOOLS = ALL_TOOLS.filter(t =>
-  ["list_customers", "list_employees", "list_jobs", "list_appointments", "create_appointment"].includes(t.function.name)
-);
-
-// Technician: schedule lookups only
-const TECHNICIAN_TOOLS = ALL_TOOLS.filter(t =>
-  ["list_appointments"].includes(t.function.name)
-);
-
-// Customer: appointments only
-const CUSTOMER_TOOLS = ALL_TOOLS.filter(t =>
-  ["list_appointments"].includes(t.function.name)
-);
+  update_job_status: {
+    type: "function",
+    function: {
+      name: "update_job_status",
+      description: "Update the status of a job. Use list_jobs first to find the job ID.",
+      parameters: {
+        type: "object",
+        properties: {
+          jobId: { type: "string", description: "Convex job ID (from list_jobs)" },
+          status: { type: "string", enum: ["pending", "in_progress", "completed", "return", "reschedule"] },
+          notes: { type: "string", description: "Optional notes about the status change" },
+        },
+        required: ["jobId", "status"],
+      },
+    },
+  },
+  reassign_job: {
+    type: "function",
+    function: {
+      name: "reassign_job",
+      description: "Reassign a job to a different technician. Use list_employees and list_jobs first.",
+      parameters: {
+        type: "object",
+        properties: {
+          jobId: { type: "string", description: "Convex job ID" },
+          employeeId: { type: "string", description: "Convex employee ID of the new assignee" },
+        },
+        required: ["jobId", "employeeId"],
+      },
+    },
+  },
+  list_time_off_requests: {
+    type: "function",
+    function: {
+      name: "list_time_off_requests",
+      description: "List time-off requests, optionally filtered by status. Returns employee name, date, type, and status.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: { type: "string", description: "Filter: pending, approved, denied" },
+        },
+        required: [],
+      },
+    },
+  },
+  review_time_off: {
+    type: "function",
+    function: {
+      name: "review_time_off",
+      description: "Approve or deny a time-off request. Use list_time_off_requests first to get the request ID.",
+      parameters: {
+        type: "object",
+        properties: {
+          requestId: { type: "string", description: "Convex timeOffRequest ID" },
+          action: { type: "string", enum: ["approve", "deny"] },
+          reviewNote: { type: "string", description: "Optional note for the employee" },
+          denialReason: { type: "string", description: "Required if denying" },
+        },
+        required: ["requestId", "action"],
+      },
+    },
+  },
+  list_service_requests: {
+    type: "function",
+    function: {
+      name: "list_service_requests",
+      description: "List service requests submitted by customers, optionally filtered by status.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: { type: "string", description: "Filter: pending, fulfilled, cancelled" },
+        },
+        required: [],
+      },
+    },
+  },
+  get_employee: {
+    type: "function",
+    function: {
+      name: "get_employee",
+      description: "Get details for a specific employee including their schedule",
+      parameters: {
+        type: "object",
+        properties: {
+          employeeId: { type: "string", description: "Convex employee ID" },
+        },
+        required: ["employeeId"],
+      },
+    },
+  },
+  list_my_jobs: {
+    type: "function",
+    function: {
+      name: "list_my_jobs",
+      description: "List jobs assigned to the current user (technician) or for the current customer",
+      parameters: {
+        type: "object",
+        properties: {
+          status: { type: "string", description: "Optional status filter: pending, completed, in_progress" },
+        },
+        required: [],
+      },
+    },
+  },
+  list_my_invoices: {
+    type: "function",
+    function: {
+      name: "list_my_invoices",
+      description: "List invoices for the current customer's account",
+      parameters: {
+        type: "object",
+        properties: {
+          status: { type: "string", description: "Optional filter: draft, sent, paid" },
+        },
+        required: [],
+      },
+    },
+  },
+  submit_service_request: {
+    type: "function",
+    function: {
+      name: "submit_service_request",
+      description: "Submit a service inspection request to Multicorp managers on behalf of the current customer. Always confirm location/address, service type, and urgency with the user before calling.",
+      parameters: {
+        type: "object",
+        properties: {
+          serviceType: { type: "string", description: "e.g. extinguisher inspection, sprinkler inspection, fire alarm inspection, suppression inspection" },
+          urgency: { type: "string", enum: ["low", "normal", "high", "emergency"], description: "How urgent is the request?" },
+          description: { type: "string", description: "Location/address details and any special notes" },
+        },
+        required: ["serviceType", "urgency", "description"],
+      },
+    },
+  },
+  list_my_service_requests: {
+    type: "function",
+    function: {
+      name: "list_my_service_requests",
+      description: "List previously submitted service requests for the current customer",
+      parameters: { type: "object", properties: {}, required: [] },
+    },
+  },
+  request_time_off: {
+    type: "function",
+    function: {
+      name: "request_time_off",
+      description: "Submit a time-off or shop day request for the current technician. Always confirm the date and type before submitting.",
+      parameters: {
+        type: "object",
+        properties: {
+          requestedDate: { type: "string", description: "YYYY-MM-DD" },
+          endDate: { type: "string", description: "YYYY-MM-DD for multi-day requests (optional)" },
+          type: { type: "string", enum: ["shop-day", "vacation", "sick", "personal", "training"], description: "Type of time off" },
+          reason: { type: "string", description: "Brief reason" },
+        },
+        required: ["requestedDate", "type"],
+      },
+    },
+  },
+  update_my_job_status: {
+    type: "function",
+    function: {
+      name: "update_my_job_status",
+      description: "Update the status of one of your own assigned jobs (technician only)",
+      parameters: {
+        type: "object",
+        properties: {
+          jobId: { type: "string", description: "Job ID (from list_my_jobs)" },
+          status: { type: "string", enum: ["in_progress", "completed", "return", "reschedule"] },
+          notes: { type: "string" },
+        },
+        required: ["jobId", "status"],
+      },
+    },
+  },
+};
 
 function buildTools(userRole: string) {
-  if (userRole === "manager" || userRole === "admin") return ALL_TOOLS;
-  if (userRole === "supervisor") return SUPERVISOR_TOOLS;
-  if (userRole === "technician") return TECHNICIAN_TOOLS;
-  if (userRole === "customer") return CUSTOMER_TOOLS;
-  return TECHNICIAN_TOOLS;
+  if (userRole === "manager" || userRole === "admin") {
+    return [
+      SHARED_TOOLS.list_customers,
+      SHARED_TOOLS.list_employees,
+      SHARED_TOOLS.list_jobs,
+      SHARED_TOOLS.list_appointments,
+      SHARED_TOOLS.create_appointment,
+      SHARED_TOOLS.create_job,
+      SHARED_TOOLS.create_invoice,
+      SHARED_TOOLS.update_job_status,
+      SHARED_TOOLS.reassign_job,
+      SHARED_TOOLS.list_time_off_requests,
+      SHARED_TOOLS.review_time_off,
+      SHARED_TOOLS.list_service_requests,
+      SHARED_TOOLS.get_employee,
+    ];
+  }
+  if (userRole === "supervisor") {
+    return [
+      SHARED_TOOLS.list_customers,
+      SHARED_TOOLS.list_employees,
+      SHARED_TOOLS.list_jobs,
+      SHARED_TOOLS.list_appointments,
+      SHARED_TOOLS.create_appointment,
+      SHARED_TOOLS.update_job_status,
+      SHARED_TOOLS.list_service_requests,
+      SHARED_TOOLS.get_employee,
+    ];
+  }
+  if (userRole === "technician") {
+    return [
+      SHARED_TOOLS.list_my_jobs,
+      SHARED_TOOLS.update_my_job_status,
+      SHARED_TOOLS.request_time_off,
+      SHARED_TOOLS.list_appointments,
+    ];
+  }
+  if (userRole === "customer") {
+    return [
+      SHARED_TOOLS.list_my_jobs,
+      SHARED_TOOLS.list_my_invoices,
+      SHARED_TOOLS.submit_service_request,
+      SHARED_TOOLS.list_my_service_requests,
+      SHARED_TOOLS.list_appointments,
+    ];
+  }
+  return [SHARED_TOOLS.list_appointments];
 }
 
-
-// ─── Conversation management (queries/mutations) ──────────────────────────────
+// ─── Conversation management ──────────────────────────────────────────────────
 
 export const listConversations = query({
   args: { ownerRole: v.optional(v.string()) },
@@ -242,6 +466,13 @@ export const createConversation = mutation({
   },
 });
 
+export const updateConversationTitle = mutation({
+  args: { conversationId: v.id("conversations"), title: v.string() },
+  handler: async (ctx, { conversationId, title }) => {
+    await ctx.db.patch(conversationId, { title });
+  },
+});
+
 export const saveMessage = mutation({
   args: {
     conversationId: v.id("conversations"),
@@ -253,15 +484,23 @@ export const saveMessage = mutation({
   },
 });
 
-// ─── AI Action — calls OpenAI and handles tool calls ────────────────────────
+// ─── AI Action ────────────────────────────────────────────────────────────────
 
 export const chat = action({
   args: {
     conversationId: v.id("conversations"),
     userMessage: v.string(),
     userRole: v.optional(v.string()),
+    userId: v.optional(v.string()),
+    userName: v.optional(v.string()),
   },
-  handler: async (ctx, { conversationId, userMessage, userRole = "technician" }): Promise<string> => {
+  handler: async (ctx, {
+    conversationId,
+    userMessage,
+    userRole = "technician",
+    userId = "",
+    userName = "User",
+  }): Promise<string> => {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
 
@@ -277,6 +516,17 @@ export const chat = action({
     // Load conversation history
     const history = await ctx.runQuery(api.ai.getMessages, { conversationId });
 
+    // Auto-title after first message (history will have exactly 1 item — the message we just saved)
+    if (history.length === 1) {
+      const shortTitle = userMessage.length > 60
+        ? userMessage.slice(0, 57).trimEnd() + "…"
+        : userMessage;
+      await ctx.runMutation(api.ai.updateConversationTitle, {
+        conversationId,
+        title: shortTitle,
+      });
+    }
+
     type ChatMessage =
       | { role: "system"; content: string }
       | { role: "user"; content: string }
@@ -284,56 +534,85 @@ export const chat = action({
       | { role: "tool"; content: string; tool_call_id: string };
 
     const chatMessages: ChatMessage[] = [
-      { role: "system", content: buildSystemPrompt(userRole) },
+      { role: "system", content: buildSystemPrompt(userRole, userName, userId) },
       ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
     ];
 
-    // Fetch live data for tool calls — financial fields stripped for non-managers
+    // ── Tool executor ─────────────────────────────────────────────────────────
     async function executeTool(name: string, args: Record<string, unknown>): Promise<string> {
-      // Block tools that shouldn't be available for this role
       const allowed = buildTools(userRole).map((t) => t.function.name);
       if (!allowed.includes(name)) {
         return JSON.stringify({ error: "This action is not available for your role." });
       }
 
+      // ── Shared lookups ──
       if (name === "list_customers") {
         const customers = await ctx.runQuery(api.customers.list, {});
         return JSON.stringify(
-          (customers as { _id: string; name: string; address: string; contactName: string; isActive: boolean }[])
+          (customers as any[])
             .filter((c) => c.isActive)
-            .slice(0, 20)
-            .map((c) => ({ id: c._id, name: c.name, address: c.address, contactName: c.contactName }))
+            .slice(0, 30)
+            .map((c) => ({ id: c._id, name: c.name, address: c.address, contactName: c.contactName, contactPhone: c.contactPhone }))
         );
       }
 
       if (name === "list_employees") {
         const employees = await ctx.runQuery(api.employees.list, {});
         return JSON.stringify(
-          (employees as { _id: string; name: string; role: string; certifications: string[]; isActive: boolean }[])
+          (employees as any[])
             .filter((e) => e.isActive)
-            .slice(0, 20)
-            // Never expose salary/financial fields — only operational data
+            .slice(0, 30)
             .map((e) => ({ id: e._id, name: e.name, role: e.role, certifications: e.certifications }))
         );
       }
 
+      if (name === "get_employee") {
+        const employees = await ctx.runQuery(api.employees.list, {});
+        const emp = (employees as any[]).find((e) => e._id === args.employeeId);
+        if (!emp) return JSON.stringify({ error: "Employee not found" });
+        const jobs = await ctx.runQuery(api.jobs.list, { employeeId: args.employeeId as Id<"employees"> });
+        return JSON.stringify({
+          id: emp._id,
+          name: emp.name,
+          role: emp.role,
+          certifications: emp.certifications,
+          shopDaysUsedYtd: emp.shopDaysUsedYtd,
+          allowedShopDays: emp.allowedShopDays,
+          recentJobs: (jobs as any[]).slice(0, 5).map((j: any) => ({
+            id: j._id,
+            customerName: j.customerName,
+            serviceType: j.serviceType,
+            status: j.status,
+            scheduledDate: j.scheduledDate,
+          })),
+        });
+      }
+
       if (name === "list_jobs") {
         const status = typeof args.status === "string" ? args.status : undefined;
-        const jobs = await ctx.runQuery(api.jobs.list, { status });
+        const date = typeof args.date === "string" ? args.date : undefined;
+        const jobs = await ctx.runQuery(api.jobs.list, { status, date });
         return JSON.stringify(
-          (jobs as { _id: string; customerName: string; serviceType: string; status: string; scheduledDate?: string; revenue: number }[])
-            .slice(0, 15)
-            .map((j) => {
-              const base = { id: j._id, customerName: j.customerName, serviceType: j.serviceType, status: j.status, scheduledDate: j.scheduledDate };
-              // Revenue only returned to managers
-              return isManager ? { ...base, revenue: j.revenue } : base;
-            })
+          (jobs as any[]).slice(0, 20).map((j: any) => {
+            const base = {
+              id: j._id,
+              customerName: j.customerName,
+              serviceType: j.serviceType,
+              status: j.status,
+              scheduledDate: j.scheduledDate,
+              scheduledTime: j.scheduledTime,
+              employeeName: j.employeeName,
+              locationName: j.locationName,
+              priority: j.priority,
+            };
+            return isManager ? { ...base, revenue: j.revenue } : base;
+          })
         );
       }
 
       if (name === "list_appointments") {
         const appts = await ctx.runQuery(api.appointments.list, {});
-        return JSON.stringify((appts as unknown[]).slice(0, 20));
+        return JSON.stringify((appts as any[]).slice(0, 20));
       }
 
       if (name === "create_appointment") {
@@ -347,9 +626,9 @@ export const chat = action({
           participants: args.participants ? String(args.participants) : undefined,
           location: args.location ? String(args.location) : undefined,
           notes: args.notes ? String(args.notes) : undefined,
-          createdBy: "TechForce AI",
+          createdBy: userName,
         });
-        return JSON.stringify({ success: true, appointmentId: id });
+        return JSON.stringify({ success: true, appointmentId: id, message: `Appointment "${args.title}" created for ${args.date} at ${args.startTime}.` });
       }
 
       if (name === "create_job") {
@@ -359,13 +638,12 @@ export const chat = action({
           serviceType: String(args.serviceType ?? ""),
           scheduledDate: String(args.scheduledDate ?? ""),
           scheduledTime: String(args.scheduledTime ?? ""),
-          dueDate: args.dueDate ? String(args.dueDate) : undefined,
           priority: (args.priority as "low" | "medium" | "high") ?? "medium",
-          // Revenue only set when manager provides it
           revenue: isManager && typeof args.revenue === "number" ? args.revenue : 0,
           notes: args.notes ? String(args.notes) : undefined,
+          ...(args.employeeId ? { employeeId: args.employeeId as Id<"employees"> } : {}),
         });
-        return JSON.stringify({ success: true, jobId: id });
+        return JSON.stringify({ success: true, jobId: id, message: `Job created for ${args.scheduledDate} at ${args.scheduledTime}.` });
       }
 
       if (name === "create_invoice") {
@@ -375,19 +653,189 @@ export const chat = action({
           totalAmount: Number(args.totalAmount ?? 0),
           status: "draft",
         });
-        return JSON.stringify({ success: true, invoiceId: id });
+        return JSON.stringify({ success: true, invoiceId: id, message: `Invoice for $${args.totalAmount} created as draft.` });
+      }
+
+      if (name === "update_job_status") {
+        await ctx.runMutation(api.jobs.update, {
+          id: args.jobId as Id<"jobs">,
+          status: String(args.status),
+          ...(args.notes ? { notes: String(args.notes) } : {}),
+        });
+        return JSON.stringify({ success: true, message: `Job status updated to "${args.status}".` });
+      }
+
+      if (name === "reassign_job") {
+        await ctx.runMutation(api.jobs.update, {
+          id: args.jobId as Id<"jobs">,
+          employeeId: args.employeeId as Id<"employees">,
+        });
+        return JSON.stringify({ success: true, message: "Job reassigned successfully." });
+      }
+
+      if (name === "list_time_off_requests") {
+        const requests = await ctx.runQuery(api.timeoff.list, {});
+        const status = typeof args.status === "string" ? args.status : undefined;
+        const filtered = status ? (requests as any[]).filter((r: any) => r.status === status) : (requests as any[]);
+        return JSON.stringify(
+          filtered.slice(0, 20).map((r: any) => ({
+            id: r._id,
+            employeeName: r.employeeName,
+            requestedDate: r.requestedDate,
+            endDate: r.endDate,
+            type: r.type,
+            reason: r.reason,
+            status: r.status,
+            denialReason: r.denialReason,
+          }))
+        );
+      }
+
+      if (name === "review_time_off") {
+        await ctx.runMutation(api.timeoff.review, {
+          id: args.requestId as Id<"timeOffRequests">,
+          action: args.action as "approve" | "deny",
+          reviewedBy: userName,
+          reviewNote: args.reviewNote ? String(args.reviewNote) : undefined,
+          denialReason: args.denialReason ? String(args.denialReason) : undefined,
+        });
+        return JSON.stringify({ success: true, message: `Time-off request ${args.action === "approve" ? "approved" : "denied"}.` });
+      }
+
+      if (name === "list_service_requests") {
+        const status = typeof args.status === "string" ? args.status : undefined;
+        const requests = await ctx.runQuery(api.serviceRequests.list, { status });
+        return JSON.stringify(
+          (requests as any[]).slice(0, 20).map((r: any) => ({
+            id: r._id,
+            customerName: r.customerName,
+            serviceType: r.serviceType,
+            urgency: r.urgency,
+            description: r.description,
+            status: r.status,
+          }))
+        );
+      }
+
+      // ── Customer-scoped tools ──
+      if (name === "list_my_jobs") {
+        const queryArgs: Record<string, unknown> = {};
+        if (typeof args.status === "string") queryArgs.status = args.status;
+
+        if (userRole === "technician" && userId) {
+          queryArgs.employeeId = userId as Id<"employees">;
+        }
+
+        const jobs = await ctx.runQuery(api.jobs.list, queryArgs as any);
+        let filtered = jobs as any[];
+
+        // For customers, filter by customerId
+        if (userRole === "customer" && userId) {
+          filtered = filtered.filter((j: any) => j.customerId === userId);
+        }
+
+        return JSON.stringify(
+          filtered.slice(0, 20).map((j: any) => ({
+            id: j._id,
+            customerName: j.customerName,
+            serviceType: j.serviceType,
+            status: j.status,
+            scheduledDate: j.scheduledDate,
+            scheduledTime: j.scheduledTime,
+            locationName: j.locationName,
+            priority: j.priority,
+          }))
+        );
+      }
+
+      if (name === "list_my_invoices") {
+        if (!userId) return JSON.stringify({ error: "User ID not available" });
+        const invoices = await ctx.runQuery(api.invoices.list, { customerId: userId as Id<"customers"> });
+        const statusFilter = typeof args.status === "string" ? args.status : undefined;
+        const filtered = statusFilter
+          ? (invoices as any[]).filter((i: any) => i.status === statusFilter)
+          : (invoices as any[]);
+        return JSON.stringify(
+          filtered.slice(0, 20).map((i: any) => ({
+            id: i._id,
+            invoiceNumber: i.invoiceNumber,
+            serviceType: i.lineItems?.[0]?.service,
+            totalAmount: i.totalAmount,
+            status: i.status,
+            scheduledDate: i.scheduledDate,
+          }))
+        );
+      }
+
+      if (name === "submit_service_request") {
+        if (!userId) return JSON.stringify({ error: "Customer ID not available. Please re-login." });
+        const id = await ctx.runMutation(api.serviceRequests.create, {
+          customerId: userId as Id<"customers">,
+          serviceType: String(args.serviceType ?? ""),
+          urgency: String(args.urgency ?? "normal"),
+          description: args.description ? String(args.description) : undefined,
+        });
+        return JSON.stringify({
+          success: true,
+          requestId: id,
+          message: `Your service request for "${args.serviceType}" has been submitted to the Multicorp team. They will contact you to schedule the visit.`,
+        });
+      }
+
+      if (name === "list_my_service_requests") {
+        if (!userId) return JSON.stringify({ error: "Customer ID not available" });
+        const requests = await ctx.runQuery(api.serviceRequests.list, { customerId: userId as Id<"customers"> });
+        return JSON.stringify(
+          (requests as any[]).slice(0, 20).map((r: any) => ({
+            id: r._id,
+            serviceType: r.serviceType,
+            urgency: r.urgency,
+            description: r.description,
+            status: r.status,
+          }))
+        );
+      }
+
+      if (name === "request_time_off") {
+        if (!userId) return JSON.stringify({ error: "Employee ID not available" });
+        const id = await ctx.runMutation(api.timeoff.create, {
+          employeeId: userId as Id<"employees">,
+          requestedDate: String(args.requestedDate ?? ""),
+          endDate: args.endDate ? String(args.endDate) : undefined,
+          type: String(args.type ?? "shop-day"),
+          reason: args.reason ? String(args.reason) : undefined,
+        });
+        return JSON.stringify({
+          success: true,
+          requestId: id,
+          message: `Time-off request for ${args.requestedDate} submitted. The system will automatically check eligibility and your manager will review it.`,
+        });
+      }
+
+      if (name === "update_my_job_status") {
+        // Verify the job belongs to this technician
+        const jobs = await ctx.runQuery(api.jobs.list, { employeeId: userId as Id<"employees"> });
+        const job = (jobs as any[]).find((j: any) => j._id === args.jobId);
+        if (!job) return JSON.stringify({ error: "Job not found or not assigned to you." });
+        await ctx.runMutation(api.jobs.update, {
+          id: args.jobId as Id<"jobs">,
+          status: String(args.status),
+          ...(args.notes ? { notes: String(args.notes) } : {}),
+        });
+        return JSON.stringify({ success: true, message: `Job status updated to "${args.status}".` });
       }
 
       return JSON.stringify({ error: "Unknown tool: " + name });
     }
 
-    // Agentic loop — up to 5 iterations to handle tool calls
+    // ── Agentic loop (up to 6 iterations) ────────────────────────────────────
     let fullText = "";
     let loopCount = 0;
 
-    while (loopCount < 5) {
+    while (loopCount < 6) {
       loopCount++;
 
+      const tools = buildTools(userRole);
       const response = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -398,8 +846,8 @@ export const chat = action({
           model: "gpt-4o",
           max_tokens: 2048,
           messages: chatMessages,
-          tools: buildTools(userRole),
-          tool_choice: "auto",
+          tools,
+          tool_choice: tools.length > 0 ? "auto" : "none",
         }),
       });
 
@@ -459,7 +907,7 @@ export const chat = action({
   },
 });
 
-// ─── AI Invoice Scanner — vision-based invoice parsing ────────────────────────
+// ─── AI Invoice Scanner ────────────────────────────────────────────────────────
 
 export const scanInvoice = action({
   args: { imageDataUrl: v.string() },
@@ -515,8 +963,6 @@ Return ONLY the JSON. No markdown, no explanation.`,
 
     const data = (await response.json()) as { choices: Array<{ message: { content: string } }> };
     const raw = data.choices[0]?.message?.content ?? "{}";
-
-    // Strip markdown code fences if present
     const cleaned = raw.replace(/```json\s*/g, "").replace(/```\s*/g, "").trim();
     try {
       return JSON.parse(cleaned) as Record<string, unknown>;
@@ -526,7 +972,7 @@ Return ONLY the JSON. No markdown, no explanation.`,
   },
 });
 
-// ─── AI Invoice Assistant — dedicated billing chat ─────────────────────────
+// ─── AI Invoice Assistant ──────────────────────────────────────────────────────
 
 export const invoiceChat = action({
   args: { message: v.string() },
@@ -629,36 +1075,40 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
           totalAmount: i.totalAmount, status: i.status, createdAt: i._creationTime,
         })));
       }
-      if (name === "list_customers") {
-        const custs = await ctx.runQuery(api.customers.list, {});
-        return JSON.stringify((custs as any[]).filter((c: any) => c.isActive).slice(0, 20).map((c: any) => ({ id: c._id, name: c.name, contactName: c.contactName })));
-      }
       if (name === "list_completed_jobs") {
         const jobs = await ctx.runQuery(api.jobs.list, { status: "completed" });
-        return JSON.stringify((jobs as any[]).slice(0, 15).map((j: any) => ({
-          id: j._id, customerName: j.customerName, serviceType: j.serviceType,
-          scheduledDate: j.scheduledDate, revenue: j.revenue,
-        })));
+        const invs = await ctx.runQuery(api.invoices.list, {});
+        const invoicedJobIds = new Set((invs as any[]).filter((i: any) => i.jobId).map((i: any) => i.jobId));
+        return JSON.stringify(
+          (jobs as any[]).filter((j: any) => !invoicedJobIds.has(j._id)).slice(0, 15).map((j: any) => ({
+            id: j._id, customerName: j.customerName, serviceType: j.serviceType,
+            scheduledDate: j.scheduledDate, revenue: j.revenue,
+          }))
+        );
       }
       if (name === "create_invoice") {
-        const items = Array.isArray(args.lineItems) ? args.lineItems as any[] : [{ service: String(args.serviceDescription ?? ""), quantity: 1, rate: Number(args.totalAmount ?? 0), total: Number(args.totalAmount ?? 0) }];
+        const lineItems = Array.isArray(args.lineItems) ? args.lineItems as any[] : [{ service: String(args.serviceDescription ?? ""), quantity: 1, rate: Number(args.totalAmount ?? 0), total: Number(args.totalAmount ?? 0) }];
         const id = await ctx.runMutation(api.invoices.create, {
-          customerId: args.customerId as any,
-          lineItems: items,
+          customerId: args.customerId as Id<"customers">,
+          lineItems,
           totalAmount: Number(args.totalAmount ?? 0),
           status: "draft",
         });
-        return JSON.stringify({ success: true, invoiceId: id, message: "Invoice created as draft. Review and mark as sent when ready." });
+        return JSON.stringify({ success: true, invoiceId: id });
       }
       if (name === "mark_invoice_sent") {
-        await ctx.runMutation(api.invoices.update, { id: args.invoiceId as any, status: "sent" });
-        return JSON.stringify({ success: true, message: "Invoice marked as sent." });
+        await ctx.runMutation(api.invoices.update, { id: args.invoiceId as Id<"invoices">, status: "sent" });
+        return JSON.stringify({ success: true });
       }
       if (name === "mark_invoice_paid") {
-        await ctx.runMutation(api.invoices.update, { id: args.invoiceId as any, status: "paid" });
-        return JSON.stringify({ success: true, message: "Invoice marked as paid." });
+        await ctx.runMutation(api.invoices.update, { id: args.invoiceId as Id<"invoices">, status: "paid" });
+        return JSON.stringify({ success: true });
       }
-      return JSON.stringify({ error: `Unknown tool: ${name}` });
+      if (name === "list_customers") {
+        const customers = await ctx.runQuery(api.customers.list, {});
+        return JSON.stringify((customers as any[]).filter((c: any) => c.isActive).map((c: any) => ({ id: c._id, name: c.name })));
+      }
+      return JSON.stringify({ error: "Unknown tool" });
     }
 
     let fullText = "";
@@ -670,8 +1120,8 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({ model: "gpt-4o", max_tokens: 1024, messages: chatMessages, tools: invoiceTools, tool_choice: "auto" }),
       });
-      if (!response.ok) { const err = await response.text(); throw new Error(`OpenAI error ${response.status}: ${err}`); }
-      const data = (await response.json()) as { choices: Array<{ message: { role: string; content: string | null; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }> }; finish_reason: string }> };
+      if (!response.ok) throw new Error(`OpenAI error: ${response.status}`);
+      const data = (await response.json()) as { choices: Array<{ message: { role: string; content: string | null; tool_calls?: any[] }; finish_reason: string }> };
       const choice = data.choices[0];
       if (!choice) break;
       const msg = choice.message;
@@ -680,8 +1130,7 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
         for (const tc of msg.tool_calls) {
           let toolArgs: Record<string, unknown> = {};
           try { toolArgs = JSON.parse(tc.function.arguments); } catch {}
-          const result = await execInvoiceTool(tc.function.name, toolArgs);
-          chatMessages.push({ role: "tool", content: result, tool_call_id: tc.id });
+          chatMessages.push({ role: "tool", content: await execInvoiceTool(tc.function.name, toolArgs), tool_call_id: tc.id });
         }
         continue;
       }
