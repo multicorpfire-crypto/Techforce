@@ -35,6 +35,7 @@ function decodeToken(token: string): InvitePayload | null {
 
 const ROLE_LABELS: Record<Role, string> = {
   manager: "Manager / Admin",
+  admin: "Manager / Admin",
   supervisor: "Supervisor",
   technician: "Technician",
   customer: "Customer",
@@ -42,6 +43,7 @@ const ROLE_LABELS: Record<Role, string> = {
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
   manager: "Full access to all management features",
+  admin: "Full access to all management features",
   supervisor: "Team scheduling and field oversight",
   technician: "Personal schedule and job management",
   customer: "Service history and upcoming visits",
@@ -49,6 +51,7 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
 
 const ROLE_REDIRECT: Record<Role, string> = {
   manager: "/dashboard",
+  admin: "/dashboard",
   supervisor: "/supervisor",
   technician: "/tech-portal",
   customer: "/customer-portal",
@@ -56,6 +59,7 @@ const ROLE_REDIRECT: Record<Role, string> = {
 
 const ROLE_COLORS: Record<Role, string> = {
   manager: "bg-primary",
+  admin: "bg-primary",
   supervisor: "bg-blue-600",
   technician: "bg-emerald-600",
   customer: "bg-amber-600",

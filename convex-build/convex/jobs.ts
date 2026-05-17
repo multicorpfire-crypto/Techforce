@@ -38,10 +38,25 @@ export const list = query({
     date: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    let jobs = await ctx.db.query("jobs").collect();
-    if (args.status) jobs = jobs.filter((j: any) => j.status === args.status);
-    if (args.employeeId) jobs = jobs.filter((j: any) => j.employeeId === args.employeeId);
-    if (args.date) jobs = jobs.filter((j: any) => j.scheduledDate === args.date);
+    // Use indexes for single-field filters to avoid full table scans
+    let jobs: any[];
+    if (args.status && !args.employeeId && !args.date) {
+      jobs = await ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", args.status!)).collect();
+    } else if (args.employeeId && !args.status && !args.date) {
+      jobs = await ctx.db.query("jobs").withIndex("by_employee", (q) => q.eq("employeeId", args.employeeId!)).collect();
+    } else if (args.date && !args.status && !args.employeeId) {
+      jobs = await ctx.db.query("jobs").withIndex("by_date", (q) => q.eq("scheduledDate", args.date!)).collect();
+    } else if (args.employeeId) {
+      // employeeId + optional status/date: use employee index, filter remainder in memory
+      jobs = await ctx.db.query("jobs").withIndex("by_employee", (q) => q.eq("employeeId", args.employeeId!)).collect();
+      if (args.status) jobs = jobs.filter((j: any) => j.status === args.status);
+      if (args.date) jobs = jobs.filter((j: any) => j.scheduledDate === args.date);
+    } else {
+      // No usable single index — bounded scan (prevents unbounded reads as data grows)
+      jobs = await ctx.db.query("jobs").order("desc").take(500);
+      if (args.status) jobs = jobs.filter((j: any) => j.status === args.status);
+      if (args.date) jobs = jobs.filter((j: any) => j.scheduledDate === args.date);
+    }
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -77,8 +92,12 @@ export const get = query({
 export const listReturns = query({
   args: {},
   handler: async (ctx) => {
-    const jobs = await ctx.db.query("jobs").collect();
-    const returns = jobs.filter((j: any) => j.status === "return" || j.status === "will_return");
+    // Use by_status index for each status value — avoids full table scan
+    const [returnJobs, willReturnJobs] = await Promise.all([
+      ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "return")).collect(),
+      ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "will_return")).collect(),
+    ]);
+    const returns = [...returnJobs, ...willReturnJobs];
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -95,8 +114,8 @@ export const listReturns = query({
 export const listReschedules = query({
   args: {},
   handler: async (ctx) => {
-    const jobs = await ctx.db.query("jobs").collect();
-    const reschedules = jobs.filter((j: any) => j.status === "reschedule");
+    // Use by_status index — avoids full table scan
+    const reschedules = await ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "reschedule")).collect();
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -234,7 +253,13 @@ export const search = query({
     locationSearch: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    let jobs = await ctx.db.query("jobs").collect();
+    // Use by_customer index when customerId is provided; otherwise bounded scan
+    let jobs: any[];
+    if (args.customerId) {
+      jobs = await ctx.db.query("jobs").withIndex("by_customer", (q) => q.eq("customerId", args.customerId!)).collect();
+    } else {
+      jobs = await ctx.db.query("jobs").order("desc").take(500);
+    }
 
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();

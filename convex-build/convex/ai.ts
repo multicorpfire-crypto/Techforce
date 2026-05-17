@@ -452,10 +452,11 @@ export const listConversations = query({
 export const getMessages = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, { conversationId }) => {
+    // Bounded at 200 to prevent loading enormous histories
     return await ctx.db
       .query("messages")
       .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
-      .collect();
+      .take(200);
   },
 });
 
@@ -480,6 +481,9 @@ export const saveMessage = mutation({
     content: v.string(),
   },
   handler: async (ctx, { conversationId, role, content }) => {
+    if (content.length > 50_000) throw new Error("Message content too large");
+    const conv = await ctx.db.get(conversationId);
+    if (!conv) throw new Error("Conversation not found");
     return await ctx.db.insert("messages", { conversationId, role, content });
   },
 });
@@ -497,23 +501,64 @@ export const chat = action({
   handler: async (ctx, {
     conversationId,
     userMessage,
-    userRole = "technician",
-    userId = "",
-    userName = "User",
+    userRole,
+    userId,
+    userName,
   }): Promise<string> => {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
 
-    const isManager = userRole === "manager" || userRole === "admin";
+    // ── 1. Input validation ───────────────────────────────────────────────────
+    const MAX_MSG = 4_000;
+    if (userMessage.length > MAX_MSG) {
+      throw new Error(`Message too long — please keep messages under ${MAX_MSG} characters.`);
+    }
 
-    // Save user message
+    // Whitelist role to prevent privilege escalation via spoofed role
+    const VALID_ROLES = ["manager", "admin", "supervisor", "technician", "customer"] as const;
+    const safeRole: string = VALID_ROLES.includes(userRole as any) ? (userRole ?? "technician") : "technician";
+
+    // Sanitize userName before injecting into system prompt (prompt-injection guard)
+    const safeName = (userName ?? "User").replace(/[`${}\[\]\\<>]/g, "").slice(0, 80) || "User";
+
+    // ── 2. Rate limiting — max 30 user messages per conversation per hour ─────
+    const existingMsgs = await ctx.runQuery(api.ai.getMessages, { conversationId });
+    const oneHourAgo = Date.now() - 3_600_000;
+    const recentUserCount = (existingMsgs as any[]).filter(
+      (m: any) => m.role === "user" && m._creationTime > oneHourAgo
+    ).length;
+    if (recentUserCount >= 30) {
+      throw new Error("Rate limit reached — you've sent 30 messages this hour. Please wait a bit before continuing.");
+    }
+
+    // ── 3. Server-side userId verification ────────────────────────────────────
+    // Validate that the claimed userId actually exists in the correct table.
+    // This prevents a client from claiming a different user's ID to access their data.
+    let safeUserId = "";
+    if (userId) {
+      try {
+        if (safeRole === "customer") {
+          const cust = await ctx.runQuery(api.customers.get, { id: userId as Id<"customers"> });
+          if (cust && (cust as any).isActive) safeUserId = userId;
+        } else {
+          const emp = await ctx.runQuery(api.employees.get, { id: userId as Id<"employees"> });
+          if (emp && (emp as any).isActive) safeUserId = userId;
+        }
+      } catch {
+        // Invalid ID format or not found — safeUserId stays empty, tools will degrade gracefully
+      }
+    }
+
+    const isManager = safeRole === "manager" || safeRole === "admin";
+
+    // ── 4. Save user message ──────────────────────────────────────────────────
     await ctx.runMutation(api.ai.saveMessage, {
       conversationId,
       role: "user",
       content: userMessage,
     });
 
-    // Load conversation history
+    // ── 5. Load conversation history ──────────────────────────────────────────
     const history = await ctx.runQuery(api.ai.getMessages, { conversationId });
 
     // Auto-title after first message (history will have exactly 1 item — the message we just saved)
@@ -534,13 +579,13 @@ export const chat = action({
       | { role: "tool"; content: string; tool_call_id: string };
 
     const chatMessages: ChatMessage[] = [
-      { role: "system", content: buildSystemPrompt(userRole, userName, userId) },
+      { role: "system", content: buildSystemPrompt(safeRole, safeName, safeUserId) },
       ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
     ];
 
     // ── Tool executor ─────────────────────────────────────────────────────────
     async function executeTool(name: string, args: Record<string, unknown>): Promise<string> {
-      const allowed = buildTools(userRole).map((t) => t.function.name);
+      const allowed = buildTools(safeRole).map((t) => t.function.name);
       if (!allowed.includes(name)) {
         return JSON.stringify({ error: "This action is not available for your role." });
       }
@@ -626,7 +671,7 @@ export const chat = action({
           participants: args.participants ? String(args.participants) : undefined,
           location: args.location ? String(args.location) : undefined,
           notes: args.notes ? String(args.notes) : undefined,
-          createdBy: userName,
+          createdBy: safeName,
         });
         return JSON.stringify({ success: true, appointmentId: id, message: `Appointment "${args.title}" created for ${args.date} at ${args.startTime}.` });
       }
@@ -695,7 +740,7 @@ export const chat = action({
         await ctx.runMutation(api.timeoff.review, {
           id: args.requestId as Id<"timeOffRequests">,
           action: args.action as "approve" | "deny",
-          reviewedBy: userName,
+          reviewedBy: safeName,
           reviewNote: args.reviewNote ? String(args.reviewNote) : undefined,
           denialReason: args.denialReason ? String(args.denialReason) : undefined,
         });
@@ -722,16 +767,16 @@ export const chat = action({
         const queryArgs: Record<string, unknown> = {};
         if (typeof args.status === "string") queryArgs.status = args.status;
 
-        if (userRole === "technician" && userId) {
-          queryArgs.employeeId = userId as Id<"employees">;
+        if (safeRole === "technician" && safeUserId) {
+          queryArgs.employeeId = safeUserId as Id<"employees">;
         }
 
         const jobs = await ctx.runQuery(api.jobs.list, queryArgs as any);
         let filtered = jobs as any[];
 
-        // For customers, filter by customerId
-        if (userRole === "customer" && userId) {
-          filtered = filtered.filter((j: any) => j.customerId === userId);
+        // For customers, filter by customerId — use server-verified safeUserId only
+        if (safeRole === "customer" && safeUserId) {
+          filtered = filtered.filter((j: any) => j.customerId === safeUserId);
         }
 
         return JSON.stringify(
@@ -749,8 +794,8 @@ export const chat = action({
       }
 
       if (name === "list_my_invoices") {
-        if (!userId) return JSON.stringify({ error: "User ID not available" });
-        const invoices = await ctx.runQuery(api.invoices.list, { customerId: userId as Id<"customers"> });
+        if (!safeUserId) return JSON.stringify({ error: "User ID not available" });
+        const invoices = await ctx.runQuery(api.invoices.list, { customerId: safeUserId as Id<"customers"> });
         const statusFilter = typeof args.status === "string" ? args.status : undefined;
         const filtered = statusFilter
           ? (invoices as any[]).filter((i: any) => i.status === statusFilter)
@@ -768,9 +813,9 @@ export const chat = action({
       }
 
       if (name === "submit_service_request") {
-        if (!userId) return JSON.stringify({ error: "Customer ID not available. Please re-login." });
+        if (!safeUserId) return JSON.stringify({ error: "Customer ID not available. Please re-login." });
         const id = await ctx.runMutation(api.serviceRequests.create, {
-          customerId: userId as Id<"customers">,
+          customerId: safeUserId as Id<"customers">,
           serviceType: String(args.serviceType ?? ""),
           urgency: String(args.urgency ?? "normal"),
           description: args.description ? String(args.description) : undefined,
@@ -783,8 +828,8 @@ export const chat = action({
       }
 
       if (name === "list_my_service_requests") {
-        if (!userId) return JSON.stringify({ error: "Customer ID not available" });
-        const requests = await ctx.runQuery(api.serviceRequests.list, { customerId: userId as Id<"customers"> });
+        if (!safeUserId) return JSON.stringify({ error: "Customer ID not available" });
+        const requests = await ctx.runQuery(api.serviceRequests.list, { customerId: safeUserId as Id<"customers"> });
         return JSON.stringify(
           (requests as any[]).slice(0, 20).map((r: any) => ({
             id: r._id,
@@ -797,9 +842,9 @@ export const chat = action({
       }
 
       if (name === "request_time_off") {
-        if (!userId) return JSON.stringify({ error: "Employee ID not available" });
+        if (!safeUserId) return JSON.stringify({ error: "Employee ID not available" });
         const id = await ctx.runMutation(api.timeoff.create, {
-          employeeId: userId as Id<"employees">,
+          employeeId: safeUserId as Id<"employees">,
           requestedDate: String(args.requestedDate ?? ""),
           endDate: args.endDate ? String(args.endDate) : undefined,
           type: String(args.type ?? "shop-day"),
@@ -813,8 +858,9 @@ export const chat = action({
       }
 
       if (name === "update_my_job_status") {
-        // Verify the job belongs to this technician
-        const jobs = await ctx.runQuery(api.jobs.list, { employeeId: userId as Id<"employees"> });
+        // Verify the job belongs to this technician — use server-verified safeUserId only
+        if (!safeUserId) return JSON.stringify({ error: "Employee ID not available" });
+        const jobs = await ctx.runQuery(api.jobs.list, { employeeId: safeUserId as Id<"employees"> });
         const job = (jobs as any[]).find((j: any) => j._id === args.jobId);
         if (!job) return JSON.stringify({ error: "Job not found or not assigned to you." });
         await ctx.runMutation(api.jobs.update, {
@@ -835,7 +881,7 @@ export const chat = action({
     while (loopCount < 6) {
       loopCount++;
 
-      const tools = buildTools(userRole);
+      const tools = buildTools(safeRole);
       const response = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {

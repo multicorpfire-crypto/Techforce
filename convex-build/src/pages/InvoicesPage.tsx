@@ -86,7 +86,7 @@ function InvoiceEditorModal({
   const [poNumber,   setPoNumber]   = useState<string>(isEdit ? ((invoice as any).poNumber ?? "") : "");
   const [lines, setLines] = useState<LineItem[]>(() => {
     if (isEdit && invoice.lineItems?.length) {
-      return invoice.lineItems.map(li => ({ service: li.service, quantity: li.quantity, rate: li.rate, total: li.total }));
+      return invoice.lineItems.map((li: { service: string; quantity: number; rate: number; total: number }) => ({ service: li.service, quantity: li.quantity, rate: li.rate, total: li.total }));
     }
     if (prefill?.lines?.length) return prefill.lines;
     return [{ service: "", quantity: 1, rate: 0, total: 0 }];
