@@ -190,6 +190,50 @@
   }
 }
 
+/* ── Dark-mode overrides for hardcoded Tailwind color utilities ───────────
+   These rules are placed outside @layer so they automatically outrank any
+   layered Tailwind utility, giving full dark-mode coverage across every
+   page without touching individual component files.
+   Semantic mappings mirror the .dark block above:
+     bg-white / bg-gray-50/100  →  --card / elevated card surfaces
+     text-gray-900/800/700      →  --foreground (near-white)
+     text-gray-600/500/400      →  --muted-foreground
+     border-gray-*              →  --border (translucent white)          */
+
+.dark .bg-white   { background-color: var(--card); }
+.dark .bg-gray-50 { background-color: oklch(0.20 0.01 260); }
+.dark .bg-gray-100{ background-color: oklch(0.23 0.01 260); }
+.dark .bg-gray-200{ background-color: oklch(0.28 0.01 260); }
+
+.dark .border-gray-50  { border-color: var(--border); }
+.dark .border-gray-100 { border-color: var(--border); }
+.dark .border-gray-200 { border-color: var(--border); }
+.dark .border-gray-300 { border-color: oklch(1 0 0 / 18%); }
+
+.dark .text-gray-950 { color: var(--foreground); }
+.dark .text-gray-900 { color: var(--foreground); }
+.dark .text-gray-800 { color: var(--foreground); }
+.dark .text-gray-700 { color: oklch(0.82 0.008 260); }
+.dark .text-gray-600 { color: var(--muted-foreground); }
+.dark .text-gray-500 { color: var(--muted-foreground); }
+.dark .text-gray-400 { color: oklch(0.52 0.01 260); }
+
+/* Tinted surface colors: darken the very-light tints used in badges/rows */
+.dark .bg-red-50     { background-color: oklch(0.18 0.05 25); }
+.dark .bg-orange-50  { background-color: oklch(0.18 0.04 55); }
+.dark .bg-amber-50   { background-color: oklch(0.18 0.04 75); }
+.dark .bg-yellow-50  { background-color: oklch(0.18 0.04 95); }
+.dark .bg-green-50   { background-color: oklch(0.18 0.04 150); }
+.dark .bg-emerald-50 { background-color: oklch(0.18 0.04 150); }
+.dark .bg-teal-50    { background-color: oklch(0.18 0.04 185); }
+.dark .bg-cyan-50    { background-color: oklch(0.18 0.04 210); }
+.dark .bg-blue-50    { background-color: oklch(0.18 0.04 260); }
+.dark .bg-indigo-50  { background-color: oklch(0.18 0.05 290); }
+.dark .bg-violet-50  { background-color: oklch(0.18 0.05 305); }
+.dark .bg-purple-50  { background-color: oklch(0.18 0.05 315); }
+.dark .bg-pink-50    { background-color: oklch(0.18 0.04 355); }
+.dark .bg-rose-50    { background-color: oklch(0.18 0.05 15); }
+
 /* ── Smooth theme transition ───────────────────────────────────────────────
    Applied only while the toggle is animating (class removed after 350ms)
    to avoid interfering with normal hover/animation transitions.           */
