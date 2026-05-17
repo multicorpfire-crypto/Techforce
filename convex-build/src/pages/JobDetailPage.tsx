@@ -713,7 +713,10 @@ export function JobDetailPage() {
   const { user }     = useAuth();
   const role         = user?.role ?? "technician";
   const isManager    = role === "manager";
+  const isTech       = role === "technician";
   const canEdit      = role === "manager" || role === "supervisor";
+  // Statuses a tech is allowed to set directly (excludes management-only types)
+  const TECH_STATUSES = ["pending","in_progress","completed","return","will_return","reschedule"];
 
   // Dynamic statuses from Convex (manager can configure these)
   const dynamicStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string; bgColor: string; color: string; borderColor: string }>;
@@ -773,7 +776,7 @@ export function JobDetailPage() {
   const mapsUrl    = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([job.locationName, job.customerAddress].filter(Boolean).join(", "))}`;
 
   async function advanceStatus() {
-    if (!canEdit) return;
+    if (!canEdit && !isTech) return;
     const idx  = allStatusKeys.indexOf(job!.status);
     const next = allStatusKeys[(idx + 1) % allStatusKeys.length];
     setSaving(true);
@@ -1095,12 +1098,15 @@ export function JobDetailPage() {
                 <StatusIcon className={`size-4 ${statusCols.text}`} />
                 <span className={`font-semibold text-sm ${statusCols.text}`}>{getStatusLabel(job.status)}</span>
               </div>
-              {canEdit && (
+              {(canEdit || isTech) && (
                 <div className="mt-3 space-y-1.5">
                   <p className="text-[10px] text-gray-400">Change to:</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {allStatusKeys.filter(s => s !== job.status).map(s => {
-                      const sc   = getStatusColor(s);
+                    {(isTech && !canEdit
+                      ? allStatusKeys.filter(s => TECH_STATUSES.includes(s))
+                      : allStatusKeys
+                    ).filter(s => s !== job.status).map(s => {
+                      const sc    = getStatusColor(s);
                       const SIcon = STATUS_ICONS[s] ?? Clock;
                       return (
                         <button key={s} disabled={saving}
