@@ -1,4 +1,5 @@
 import { initials, serviceTypeLabel, cn } from "@/lib/utils";
+import type { Id } from "@/convex/_generated/dataModel";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { ProfitPulseWidget } from "@/components/ProfitPulseWidget";
 import { useNavigate } from "react-router-dom";
@@ -17,6 +18,7 @@ import {
   LogOut,
   MapPin,
   MessageSquare,
+  RotateCcw,
   Upload,
   UserRound,
   Wrench,
@@ -68,7 +70,19 @@ function saveStatuses(s: Record<string, TechStatus>) {
 function jobStatusToTechStatus(s: string): TechStatus {
   if (s === "completed") return "completed";
   if (s === "in-progress" || s === "in_progress") return "in-progress";
+  if (s === "en-route"  || s === "en_route")  return "en-route";
+  if (s === "on-site"   || s === "on_site")   return "on-site";
   return "pending";
+}
+function techStatusToConvex(s: TechStatus): string {
+  const map: Record<TechStatus, string> = {
+    pending:       "pending",
+    "en-route":    "en_route",
+    "on-site":     "on_site",
+    "in-progress": "in_progress",
+    completed:     "completed",
+  };
+  return map[s];
 }
 
 // ─── Open job assignments from localStorage ──────────────────────────────
@@ -439,6 +453,12 @@ export function TechPortalPage() {
     return employees.find(e => techRoles.includes(e.role)) ?? employees[0];
   }, [employees, user?.id, user?.name]);
 
+  const allReturns = (useQuery(api.jobs.listReturns) ?? []) as any[];
+  const myReturns  = useMemo(
+    () => allReturns.filter((j: any) => String(j.employeeId) === String(currentTech?._id)),
+    [allReturns, currentTech],
+  );
+
   // All regular jobs assigned to this tech — past, present, and future.
   const regularJobs = useMemo((): TechJob[] => {
     if (!currentTech) return [];
@@ -469,6 +489,7 @@ export function TechPortalPage() {
 
   const convexClockIn  = useMutation(api.timeEntries.clockIn);
   const convexClockOut = useMutation(api.timeEntries.clockOut);
+  const updateJob      = useMutation(api.jobs.update);
 
   // Real-time clock state from Convex — no localStorage
   const myClockEntries = (useQuery(
@@ -568,11 +589,17 @@ export function TechPortalPage() {
       return;
     }
     updateStatus(job._id, next);
+    if (!job._isOpenJob) {
+      updateJob({ id: job._id as Id<"jobs">, status: techStatusToConvex(next) }).catch(() => {});
+    }
   }
 
   function confirmComplete() {
     if (!completingJob) return;
     updateStatus(completingJob._id, "completed");
+    if (!completingJob._isOpenJob) {
+      updateJob({ id: completingJob._id as Id<"jobs">, status: "completed" }).catch(() => {});
+    }
     setCompletingJob(null);
     setCompleteOpen(false);
   }
@@ -671,6 +698,27 @@ export function TechPortalPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Returns Alert Banner ── */}
+      {myReturns.length > 0 && (
+        <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-800 p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm text-red-800 dark:text-red-300 flex items-center gap-1.5">
+              <RotateCcw className="size-4 text-red-600 shrink-0" />
+              {myReturns.length} return visit{myReturns.length !== 1 ? "s" : ""} pending
+            </div>
+            <div className="text-xs text-red-700 dark:text-red-400 mt-0.5">
+              You have jobs awaiting a return visit — confirm completion when done
+            </div>
+          </div>
+          <button
+            className="shrink-0 text-xs bg-red-600 text-white rounded-lg px-3 py-1.5 font-medium hover:bg-red-700 transition-colors flex items-center gap-1"
+            onClick={() => navigate("/tech-returns")}
+          >
+            View Returns <ChevronRight className="size-3" />
+          </button>
+        </div>
+      )}
 
       {/* ── Profit Pulse ── */}
       <ProfitPulseWidget
@@ -840,6 +888,30 @@ export function TechPortalPage() {
             <div className="flex-1">
               <div className="text-sm font-semibold">My Jobs</div>
               <div className="text-xs text-muted-foreground">View all assigned work — past, today & upcoming</div>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </CardContent>
+        </Card>
+        <Card
+          className={`cursor-pointer hover:shadow-md transition-shadow col-span-2 ${myReturns.length > 0 ? "border-red-200" : ""}`}
+          onClick={() => navigate("/tech-returns")}
+        >
+          <CardContent className="p-4 flex items-center gap-3">
+            <RotateCcw className={`size-5 shrink-0 ${myReturns.length > 0 ? "text-red-600" : "text-muted-foreground"}`} />
+            <div className="flex-1">
+              <div className="text-sm font-semibold flex items-center gap-2">
+                My Returns
+                {myReturns.length > 0 && (
+                  <span className="text-[10px] bg-red-600 text-white rounded-full px-1.5 py-0.5 font-bold leading-none">
+                    {myReturns.length}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {myReturns.length > 0
+                  ? `${myReturns.length} job${myReturns.length !== 1 ? "s" : ""} waiting for your return visit`
+                  : "Jobs requiring a return visit"}
+              </div>
             </div>
             <ChevronRight className="size-4 text-muted-foreground" />
           </CardContent>

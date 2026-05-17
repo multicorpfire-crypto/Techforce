@@ -48,4 +48,5 @@ export { TechJobsPage } from "./TechJobsPage";
 export { TeamClockPage } from "./TeamClockPage";
 export { ReturnsPage } from "./ReturnsPage";
 export { ReschedulePage } from "./ReschedulePage";
+export { TechReturnsPage } from "./TechReturnsPage";
 export { JobStatusConfigPage } from "./JobStatusConfigPage";

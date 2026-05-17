@@ -54,6 +54,7 @@ import {
   AdvancedAnalyticsPage,
   NotificationsPage,
   TechJobsPage,
+  TechReturnsPage,
   TeamClockPage,
   ReturnsPage,
   ReschedulePage,
@@ -184,6 +185,7 @@ function App() {
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />
               <Route path="/tech-jobs"        element={<TechJobsPage />} />
+              <Route path="/tech-returns"     element={<TechReturnsPage />} />
               <Route path="/supervisor"       element={<SupervisorPortalPage />} />
               <Route path="/customer-portal"           element={<CustomerPortalPage />} />
               <Route path="/customer-jobs"             element={<CustomerJobsPage />} />

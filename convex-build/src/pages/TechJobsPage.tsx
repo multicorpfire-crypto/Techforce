@@ -37,7 +37,19 @@ function saveStatuses(s: Record<string, TechStatus>) {
 function jobStatusToTechStatus(s: string): TechStatus {
   if (s === "completed") return "completed";
   if (s === "in-progress" || s === "in_progress") return "in-progress";
+  if (s === "en-route"  || s === "en_route")  return "en-route";
+  if (s === "on-site"   || s === "on_site")   return "on-site";
   return "pending";
+}
+function techStatusToConvex(s: TechStatus): string {
+  const map: Record<TechStatus, string> = {
+    pending:       "pending",
+    "en-route":    "en_route",
+    "on-site":     "on_site",
+    "in-progress": "in_progress",
+    completed:     "completed",
+  };
+  return map[s];
 }
 
 function getStatusBg(status: TechStatus) {
@@ -514,6 +526,9 @@ export function TechJobsPage() {
       return;
     }
     updateStatus(job._id, next);
+    if (!job._isOpenJob) {
+      updateJob({ id: job._id as Id<"jobs">, status: techStatusToConvex(next) }).catch(() => {});
+    }
   }
 
   async function confirmComplete() {
