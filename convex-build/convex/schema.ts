@@ -233,7 +233,8 @@ export default defineSchema({
 
   conversations: defineTable({
     title: v.optional(v.string()),
-  }),
+    ownerRole: v.optional(v.string()),
+  }).index("by_role", ["ownerRole"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),

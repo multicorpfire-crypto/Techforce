@@ -353,7 +353,7 @@ export function MessagingPage() {
     activeThreadId ? { threadId: activeThreadId } : "skip",
   ) ?? []) as any[];
 
-  const conversations = (useQuery(api.ai.listConversations) ?? []) as ConvexConversation[];
+  const conversations = (useQuery(api.ai.listConversations, { ownerRole: myRole }) ?? []) as ConvexConversation[];
   const aiMessages = (useQuery(
     api.ai.getMessages,
     activeConvId ? { conversationId: activeConvId } : "skip",
@@ -427,7 +427,7 @@ export function MessagingPage() {
 
   // ── AI handlers ──
   async function handleNewAiConv() {
-    const id = await createConversation({ title: "New conversation" });
+    const id = await createConversation({ title: "New conversation", ownerRole: myRole });
     setActiveConvId(id as Id<"conversations">);
     setAiInput("");
   }

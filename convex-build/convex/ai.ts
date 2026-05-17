@@ -210,9 +210,17 @@ function buildTools(userRole: string) {
 // ─── Conversation management (queries/mutations) ──────────────────────────────
 
 export const listConversations = query({
-  args: {},
-  handler: async (ctx) => {
-    const convs = await ctx.db.query("conversations").collect();
+  args: { ownerRole: v.optional(v.string()) },
+  handler: async (ctx, { ownerRole }) => {
+    let convs;
+    if (ownerRole) {
+      convs = await ctx.db
+        .query("conversations")
+        .withIndex("by_role", (q) => q.eq("ownerRole", ownerRole))
+        .collect();
+    } else {
+      convs = await ctx.db.query("conversations").collect();
+    }
     return convs.reverse();
   },
 });
@@ -228,9 +236,9 @@ export const getMessages = query({
 });
 
 export const createConversation = mutation({
-  args: { title: v.string() },
-  handler: async (ctx, { title }) => {
-    return await ctx.db.insert("conversations", { title });
+  args: { title: v.string(), ownerRole: v.optional(v.string()) },
+  handler: async (ctx, { title, ownerRole }) => {
+    return await ctx.db.insert("conversations", { title, ownerRole });
   },
 });
 
