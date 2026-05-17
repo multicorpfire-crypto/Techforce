@@ -14,6 +14,8 @@ export function OpenJobsPage() {
   const openJobs   = (useQuery(api.openJobs.list)    ?? []) as any[];
   const employees  = (useQuery(api.employees.list)   ?? []) as any[];
   const customers  = (useQuery(api.customers.list)   ?? []) as any[];
+  const rawSvcTypes = (useQuery(api.serviceTypes.listActive) ?? []) as any[];
+  const dynamicServiceTypes = rawSvcTypes.map((s: any) => s.label);
   const [showForm, setShowForm] = useState(false);
   const [addJobOpen, setAddJobOpen] = useState(false);
   const [searchCriteria, setSearchCriteria] = useState<JobSearchCriteria>({ c1: { type: "", value: "" }, c2: { type: "", value: "" }, freeText: "" });
@@ -97,7 +99,7 @@ export function OpenJobsPage() {
       {/* Search */}
       <JobSearchBar
         customers={customers}
-        serviceTypes={[]}
+        serviceTypes={dynamicServiceTypes}
         value={searchCriteria}
         onChange={setSearchCriteria}
         placeholder="Search open jobs by client, location, ZIP…"

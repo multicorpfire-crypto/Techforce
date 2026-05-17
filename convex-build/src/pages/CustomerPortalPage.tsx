@@ -456,7 +456,10 @@ export function CustomerPortalPage() {
     myCust ? { customerId: myCust._id } : "skip",
   ) ?? []) as Array<{ _id: string; name: string; address: string; contactName?: string; contactPhone?: string; isPrimary: boolean; _creationTime: number }>;
   const createServiceRequest = useMutation(api.serviceRequests.create);
-  const staffList = allEmployees.filter(e => e.role === "admin" || e.role === "suppression_lead");
+  const staffList = allEmployees.filter((e: any) => {
+    const r = (e.role ?? "").toLowerCase();
+    return r === "admin" || r === "manager" || r === "supervisor" || r.includes("lead");
+  });
 
   // Derived: jobs + invoices scoped to this customer — never fall back to all data while loading
   const myJobs     = myCust ? apiJobs.filter(j     => j.customerId    === myCust._id) : [];
@@ -500,12 +503,12 @@ export function CustomerPortalPage() {
   const [reqNotes, setReqNotes] = useState("");
   const [reqSaving, setReqSaving] = useState(false);
 
-  // Compose recipients — only manager and supervisor
-  const empRecipients = staffList.map(e => ({
-    id: String(e.id),
+  // Compose recipients — managers and supervisors
+  const empRecipients = staffList.map((e: any) => ({
+    id: String(e._id),
     name: e.name,
-    role: e.role === "admin" ? "Manager" : "Supervisor",
-    subtitle: e.role.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()),
+    role: (e.role === "admin" || e.role === "manager") ? "Manager" : "Supervisor",
+    subtitle: (e.role ?? "").replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()),
   }));
 
   // ── Overview state ──

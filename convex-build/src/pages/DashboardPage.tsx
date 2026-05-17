@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -6,11 +6,12 @@ import type { ConvexJob, ConvexInvoice, ConvexEmployee, ConvexCustomer } from "@
 import {
   AlertTriangle, ArrowRight, CalendarOff, Clock,
   DollarSign, Flame, TrendingDown, TrendingUp, Users, Wrench, Zap,
-  FileText, Receipt, PlusCircle, ClipboardList, Building2,
+  FileText, Receipt, PlusCircle, ClipboardList, Building2, LogIn, LogOut,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { cn, formatCurrency, initials } from "@/lib/utils";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 function getStatusColor(status: string) {
   if (status === "completed") return "bg-emerald-600";
@@ -28,6 +29,8 @@ export function DashboardPage() {
     customerId: "", employeeId: "", description: "", revenue: "",
   });
 
+  const { user } = useAuth();
+
   const summary = useQuery(api.dashboard.summary);
   const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
   const jobs = (useQuery(api.jobs.list, {}) ?? []) as ConvexJob[];
@@ -35,6 +38,49 @@ export function DashboardPage() {
   const leaks = (useQuery(api.dashboard.profitLeaks) ?? []) as { title: string; description: string; impact?: number }[];
   const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   const createJob = useMutation(api.jobs.create);
+
+  // ── Clock-in (manager) ────────────────────────────────────────────────
+  const currentEmployee = useMemo(
+    () => employees.find(e => e.name?.toLowerCase() === (user?.name ?? "").toLowerCase()),
+    [employees, user?.name],
+  );
+  const mgrClockEntries = (useQuery(
+    api.timeEntries.listByEmployee,
+    currentEmployee?._id ? { employeeId: currentEmployee._id } : "skip",
+  ) ?? []) as any[];
+  const convexClockIn  = useMutation(api.timeEntries.clockIn);
+  const convexClockOut = useMutation(api.timeEntries.clockOut);
+  const [clockedIn,  setClockedIn]  = useState(false);
+  const [clockTime,  setClockTime]  = useState("—");
+  const clockSynced = useRef(false);
+  useEffect(() => {
+    if (!clockSynced.current && mgrClockEntries !== undefined) {
+      const sorted = [...mgrClockEntries].sort((a: any, b: any) =>
+        (b.timestamp as string).localeCompare(a.timestamp as string),
+      );
+      const isIn = sorted[0]?.type === "in";
+      setClockedIn(isIn);
+      if (isIn) setClockTime(new Date(sorted[0].timestamp as string).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+      clockSynced.current = true;
+    }
+  }, [mgrClockEntries]);
+
+  async function handleClockToggle() {
+    const newState = !clockedIn;
+    setClockedIn(newState);
+    const ts = new Date().toISOString();
+    if (newState) setClockTime(new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+    if (!currentEmployee?._id) { toast.error("No employee record found for your account"); return; }
+    try {
+      if (newState) {
+        await convexClockIn({ employeeId: currentEmployee._id, empName: user?.name ?? "Manager", location: "Office — Columbia MD", timestamp: ts });
+        toast.success("Clocked in");
+      } else {
+        await convexClockOut({ employeeId: currentEmployee._id, empName: user?.name ?? "Manager", location: "Office — Columbia MD", timestamp: ts });
+        toast.success("Clocked out");
+      }
+    } catch (e) { toast.error(String(e)); }
+  }
 
   const loading = summary === undefined;
 
@@ -193,6 +239,31 @@ export function DashboardPage() {
           </div>
         </div>
       )}
+
+      {/* ── Clock-In Widget ── */}
+      <div className="rounded-xl border bg-white p-4 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className={`size-10 rounded-full flex items-center justify-center shrink-0 ${clockedIn ? "bg-emerald-100" : "bg-gray-100"}`}>
+            <Clock className={`size-5 ${clockedIn ? "text-emerald-600" : "text-gray-500"}`} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold">{clockedIn ? "Clocked In" : "Not Clocked In"}</p>
+            <p className="text-xs text-gray-500">
+              {clockedIn ? `Since ${clockTime} — Office, Columbia MD` : "Clock in to log your hours for today"}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={handleClockToggle}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            clockedIn
+              ? "bg-red-600 text-white hover:bg-red-700"
+              : "bg-emerald-600 text-white hover:bg-emerald-700"
+          }`}
+        >
+          {clockedIn ? <><LogOut className="size-3.5" /> Clock Out</> : <><LogIn className="size-3.5" /> Clock In</>}
+        </button>
+      </div>
 
       {/* Quick Actions */}
       <div className="flex flex-wrap gap-2">
