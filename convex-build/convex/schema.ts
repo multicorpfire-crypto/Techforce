@@ -226,4 +226,8 @@ export default defineSchema({
   })
     .index("by_thread", ["threadId"])
     .index("by_recipient", ["toName"]),
+
+  catalogState: defineTable({
+    data: v.string(),
+  }),
 });

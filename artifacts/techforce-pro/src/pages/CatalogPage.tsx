@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   Check,
+  Cloud,
   DollarSign,
   Edit2,
   Package,
@@ -14,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -413,9 +416,34 @@ export function CatalogPage() {
   const [addingProductTo, setAddingProductTo] = useState<string | null>(null);
   const [editingKey, setEditingKey] = useState<{ catalogId: string; productId: string } | null>(null);
 
-  // Persist to localStorage whenever catalogs change
+  // ── Convex sync ────────────────────────────────────────────────────────────
+  const convexData        = useQuery(api.catalog.get);
+  const saveCatalogConvex = useMutation(api.catalog.save);
+  const hasSynced         = useRef(false);
+
+  // One-time initialisation: load from Convex if data exists, else push local up
+  useEffect(() => {
+    if (convexData === undefined) return; // still loading
+    if (hasSynced.current) return;
+    hasSynced.current = true;
+    if (convexData !== null) {
+      try {
+        setCatalogs(JSON.parse(convexData) as Catalog[]);
+      } catch { /* ignore malformed data */ }
+    } else {
+      // No cloud data yet — bootstrap from localStorage
+      saveCatalogConvex({ data: JSON.stringify(loadCatalogs()) }).catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [convexData]);
+
+  // Persist to localStorage AND Convex whenever catalogs change
   useEffect(() => {
     saveCatalogs(catalogs);
+    if (hasSynced.current) {
+      saveCatalogConvex({ data: JSON.stringify(catalogs) }).catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogs]);
 
   const toggleExpanded = useCallback((id: string) => {
@@ -495,7 +523,12 @@ export function CatalogPage() {
             Manage products &amp; services for invoicing — prices are saved automatically
           </p>
         </div>
-        <div className="flex gap-2 self-start sm:self-auto">
+        <div className="flex gap-2 self-start sm:self-auto items-center">
+          {convexData !== undefined && (
+            <span className="flex items-center gap-1 text-[10px] text-emerald-600 font-medium" title="Prices synced across all users">
+              <Cloud className="size-3" /> Synced
+            </span>
+          )}
           <Button
             variant="outline"
             size="sm"

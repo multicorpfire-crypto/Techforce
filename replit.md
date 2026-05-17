@@ -60,6 +60,28 @@ Workforce management platform for Multicorp Fire Protection Services — schedul
 - Managers can: add vans, edit van details, install tracker (with serial + model), remove tracker, delete van from fleet
 - Color coding: blue=moving (>5mph), amber=idle (<5mph), green=parked, gray=no tracker
 
+## Scheduling
+
+- `SchedulePage` shows a 7-day Mon→Sun grid with week navigation (prev/next/today buttons)
+- Every day cell is clickable → opens "Schedule Job" modal (manager + supervisor only)
+- Modal lets you assign any active employee (all roles including supervisors) to any customer + service type + date/time/priority/revenue/notes
+- Job creation calls `api.jobs.create`; if revenue is left blank, server auto-fills from `customerPricing` table
+- Day cells show individual job cards with color-coded status dots; team overview table shows per-employee job counts across the week
+- Assigned jobs appear immediately in Supervisor portal and Technician portal (Convex real-time sync)
+
+## Catalog (Sitewide)
+
+- Catalog prices are now stored in Convex (`catalogState` table) — changes are shared across all users/browsers in real time
+- On first load, CatalogPage bootstraps Convex from localStorage if no cloud data exists
+- Subsequent saves write to both localStorage (fast local access) and Convex (sitewide sync)
+- "Synced" badge visible in header when cloud connection is active
+- `convex-build/convex/catalog.ts` — `get` query + `save` mutation
+
+## Invoices
+
+- Download button (↓) on every invoice row; uses `downloadInvoicePdf()` from `lib/docDownload.ts`
+- New Invoice modal fixed to `max-h-[90vh]` with `flex-col` scroll — stays within viewport on any screen
+
 ## Gotchas
 
 - Always run `pnpm --filter @workspace/api-spec run codegen` after changing `openapi.yaml`
