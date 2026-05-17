@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -106,7 +107,7 @@ function DocumentItem({ doc }: { doc: JobDocument }) {
 
 // ─── Job Card (used in grouped views) ───────────────────────────────────
 
-function JobCard({ job, onToggleDocs }: { job: Job; onToggleDocs: (id: string) => void }) {
+function JobCard({ job, onToggleDocs, isManager }: { job: Job; onToggleDocs: (id: string) => void; isManager: boolean }) {
   const [showDocs, setShowDocs] = useState(false);
   const hasDocuments = job.documents.length > 0;
 
@@ -141,7 +142,9 @@ function JobCard({ job, onToggleDocs }: { job: Job; onToggleDocs: (id: string) =
           )}
         </div>
         <div className="text-right shrink-0">
-          <div className="text-sm font-bold text-emerald-600">${job.revenue.toLocaleString()}</div>
+          {isManager && (
+            <div className="text-sm font-bold text-emerald-600">${job.revenue.toLocaleString()}</div>
+          )}
           <div className="text-[10px] text-muted-foreground">{job.priority} priority</div>
         </div>
       </div>
@@ -177,6 +180,8 @@ function JobCard({ job, onToggleDocs }: { job: Job; onToggleDocs: (id: string) =
 
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const customer = customers.find(c => c.id === id);
   const [selectedLocation, setSelectedLocation] = useState<string>("all");
   const [groupBy, setGroupBy] = useState<"dueDate" | "serviceType">("dueDate");
@@ -284,13 +289,15 @@ export function CustomerDetailPage() {
 
       {/* KPI Cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4 text-center">
-            <DollarSign className="size-4 text-emerald-600 mx-auto mb-1" />
-            <div className="text-xl font-extrabold text-emerald-600">${totalRevenue.toLocaleString()}</div>
-            <div className="text-xs text-muted-foreground">Total Revenue</div>
-          </CardContent>
-        </Card>
+        {isManager && (
+          <Card>
+            <CardContent className="p-4 text-center">
+              <DollarSign className="size-4 text-emerald-600 mx-auto mb-1" />
+              <div className="text-xl font-extrabold text-emerald-600">${totalRevenue.toLocaleString()}</div>
+              <div className="text-xs text-muted-foreground">Total Revenue</div>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardContent className="p-4 text-center">
             <Building2 className="size-4 text-primary mx-auto mb-1" />
@@ -405,15 +412,18 @@ export function CustomerDetailPage() {
                   {group.label}
                 </h3>
                 <Badge variant="secondary" className="text-[10px]">{group.jobs.length} job{group.jobs.length > 1 ? "s" : ""}</Badge>
-                <span className="text-xs text-emerald-600 font-semibold ml-auto">
-                  ${group.jobs.reduce((s, j) => s + j.revenue, 0).toLocaleString()}
-                </span>
+                {isManager && (
+                  <span className="text-xs text-emerald-600 font-semibold ml-auto">
+                    ${group.jobs.reduce((s, j) => s + j.revenue, 0).toLocaleString()}
+                  </span>
+                )}
               </div>
               <div className="space-y-3 ml-3">
                 {group.jobs.map(job => (
                   <JobCard
                     key={job.id}
                     job={job}
+                    isManager={isManager}
                     onToggleDocs={(id) => {
                       setExpandedDocs(prev => {
                         const next = new Set(prev);

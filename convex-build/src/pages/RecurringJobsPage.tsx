@@ -6,6 +6,7 @@ import type { ConvexRecurringSchedule, ConvexCustomer, ConvexEmployee } from "@/
 import { RefreshCw, Plus, X, Pause, Play, Bell, Info, Zap, Calendar } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 import { CustomerCombobox } from "@/components/CustomerCombobox";
 import { AddressAutocomplete } from "@/components/AddressAutocomplete";
 
@@ -71,6 +72,8 @@ const EMPTY_FORM = {
 };
 
 export function RecurringJobsPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const schedules  = (useQuery(api.recurringSchedules.list) ?? []) as ConvexRecurringSchedule[];
   const dueSoon    = (useQuery(api.recurringSchedules.dueSoon, { days: 30 }) ?? []) as any[];
   const customers  = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
@@ -299,7 +302,7 @@ export function RecurringJobsPage() {
               <th className="px-4 py-3 text-left">Interval</th>
               <th className="px-4 py-3 text-left">Next Due</th>
               <th className="px-4 py-3 text-left">Technician</th>
-              <th className="px-4 py-3 text-right">Revenue</th>
+              {isManager && <th className="px-4 py-3 text-right">Revenue</th>}
               <th className="px-4 py-3 text-center">Status</th>
               <th className="px-4 py-3" />
             </tr>
@@ -356,7 +359,7 @@ export function RecurringJobsPage() {
                   <td className="px-4 py-3 text-gray-500">
                     {s.employeeId ? empMap[s.employeeId as string] ?? "—" : "Unassigned"}
                   </td>
-                  <td className="px-4 py-3 text-right">{formatCurrency(s.revenue)}</td>
+                  {isManager && <td className="px-4 py-3 text-right">{formatCurrency(s.revenue)}</td>}
                   <td className="px-4 py-3 text-center">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[s.status] ?? ""}`}>
                       {s.status}

@@ -1,6 +1,7 @@
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useMemo } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Clock, LogIn, LogOut, Users, Timer, CalendarDays, CheckCircle2,
 } from "lucide-react";
@@ -53,6 +54,8 @@ function roleLabel(role: string) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function TeamClockPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const employees   = (useQuery(api.employees.list)     ?? []) as any[];
   const todayEntries = (useQuery(api.timeEntries.listToday) ?? []) as any[];
   const allEntries  = (useQuery(api.timeEntries.listAll)   ?? []) as any[];
@@ -211,8 +214,8 @@ export function TeamClockPage() {
                 <span className="font-semibold">{avgHoursPerDay > 0 ? `${avgHoursPerDay.toFixed(1)}h/day` : "—"}</span>
               </div>
 
-              {/* Hourly cost */}
-              {emp.hourlyRate && (
+              {/* Hourly cost — managers only */}
+              {isManager && emp.hourlyRate && (
                 <div className="flex items-center justify-between text-xs border-t pt-1.5 mt-1">
                   <span className="text-muted-foreground">Labor cost today</span>
                   <span className="font-semibold text-red-600">

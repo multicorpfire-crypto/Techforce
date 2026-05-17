@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useAuth } from "@/contexts/AuthContext";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,9 @@ export function AddJobDialog({
   const serviceTypes    = rawServiceTypes.length > 0
     ? rawServiceTypes.map((s: any) => s.label)
     : FALLBACK_SERVICE_TYPES;
+
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
 
   const createJob     = useMutation(api.jobs.create);
   const createOpenJob = useMutation(api.openJobs.create);
@@ -307,8 +311,8 @@ export function AddJobDialog({
             </div>
           </div>
 
-          {/* Revenue — job mode only */}
-          {mode === "job" && (
+          {/* Revenue — job mode, managers only */}
+          {isManager && mode === "job" && (
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Revenue ($)</Label>
               <Input type="number" min="0" value={revenue} onChange={e => setRevenue(e.target.value)}

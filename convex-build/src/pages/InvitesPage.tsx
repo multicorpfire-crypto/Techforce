@@ -12,7 +12,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { generateInviteToken } from "./InvitePage";
-import type { Role } from "@/contexts/AuthContext";
+import { useAuth, type Role } from "@/contexts/AuthContext";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
@@ -77,7 +77,7 @@ function EmptyState({ icon, message }: { icon: React.ReactNode; message: string 
 
 // ─── Staff Card ───────────────────────────────────────────────────────────────
 
-function StaffInviteCard({ emp }: { emp: any }) {
+function StaffInviteCard({ emp, isManager }: { emp: any; isManager: boolean }) {
   const [selectedRole, setSelectedRole] = useState<Role>(
     emp.role?.toLowerCase().includes("lead") || emp.role?.toLowerCase().includes("suppression")
       ? "supervisor"
@@ -105,9 +105,11 @@ function StaffInviteCard({ emp }: { emp: any }) {
           <div className="flex items-center gap-2 flex-wrap">
             {/* Directory tags */}
             <Badge variant="outline" className="text-[10px] font-mono">ID #{emp.id}</Badge>
-            <Badge variant="secondary" className="text-[10px]">
-              ${emp.salary.toLocaleString()}/yr
-            </Badge>
+            {isManager && (
+              <Badge variant="secondary" className="text-[10px]">
+                ${emp.salary.toLocaleString()}/yr
+              </Badge>
+            )}
             <Badge variant={emp.isActive ? "default" : "secondary"} className={`text-[10px] ${emp.isActive ? "bg-emerald-600" : ""}`}>
               {emp.isActive ? "active" : "inactive"}
             </Badge>
@@ -141,7 +143,7 @@ function StaffInviteCard({ emp }: { emp: any }) {
           </div>
           <div>
             <div className="text-muted-foreground">Bill Rate</div>
-            <div className="font-medium">${emp.billableRate.toLocaleString()}/wk</div>
+            <div className="font-medium">{isManager ? `$${emp.billableRate.toLocaleString()}/wk` : "—"}</div>
           </div>
           <div>
             <div className="text-muted-foreground">Utilization</div>
@@ -208,6 +210,8 @@ function CustomerInviteCard({ cust }: { cust: any }) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function InvitesPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const employees = (useQuery(api.employees.list) ?? []) as any[];
   const customers = (useQuery(api.customers.list) ?? []) as any[];
 
@@ -251,7 +255,7 @@ export function InvitesPage() {
           {employees.length === 0 ? (
             <EmptyState icon={<Users className="size-8" />} message="No employees yet. Add employees to generate invite links." />
           ) : (
-            employees.map(emp => <StaffInviteCard key={String(emp._id)} emp={emp} />)
+            employees.map(emp => <StaffInviteCard key={String(emp._id)} emp={emp} isManager={isManager} />)
           )}
         </TabsContent>
 

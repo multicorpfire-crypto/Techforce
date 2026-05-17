@@ -76,6 +76,7 @@ function formatCurrency(n: number) {
 export function CustomerJobsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const showRevenue = user?.role === "customer" || user?.role === "manager";
   const allJobs = (useQuery(api.jobs.list) ?? []) as ConvexJob[];
   const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   // Sort by creation time for deterministic ordering, then index by numeric auth ID
@@ -298,7 +299,7 @@ export function CustomerJobsPage() {
                           <span className="flex items-center gap-1"><Clock className="size-3" /> {formatDate(job.scheduledDate)}</span>
                           {job.employeeName && <span>Tech: {job.employeeName}</span>}
                         </div>
-                        {job.revenue > 0 && (
+                        {showRevenue && job.revenue > 0 && (
                           <div className="flex items-center gap-1 text-xs text-muted-foreground">
                             <Receipt className="size-3" /> {formatCurrency(job.revenue)}
                             {isDone && <span className="text-emerald-600 font-medium ml-1">· Invoiced</span>}
@@ -336,7 +337,7 @@ export function CustomerJobsPage() {
                           {job.notes && (
                             <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{job.notes}</div>
                           )}
-                          {isDone && job.revenue > 0 && (
+                          {showRevenue && isDone && job.revenue > 0 && (
                             <div className="flex items-center gap-1 mt-0.5 text-xs text-emerald-600 font-medium">
                               <Receipt className="size-3" /> Invoiced · {formatCurrency(job.revenue)}
                             </div>
@@ -344,7 +345,7 @@ export function CustomerJobsPage() {
                         </div>
                         <div className="text-right">
                           <div className="text-sm font-medium whitespace-nowrap">{formatDate(job.scheduledDate)}</div>
-                          {job.revenue > 0 && !isDone && (
+                          {showRevenue && job.revenue > 0 && !isDone && (
                             <div className="text-xs text-muted-foreground">{formatCurrency(job.revenue)}</div>
                           )}
                         </div>

@@ -136,8 +136,8 @@ export function ProfilePage() {
 
           {/* Stats row for employees */}
           {empBase && (
-            <div className={`grid gap-3 mt-5 pt-5 border-t ${userRole === "technician" ? "grid-cols-2" : "grid-cols-3"}`}>
-              {userRole !== "technician" && (
+            <div className={`grid gap-3 mt-5 pt-5 border-t ${userRole === "manager" ? "grid-cols-3" : "grid-cols-2"}`}>
+              {userRole === "manager" && (
                 <div className="text-center">
                   <div className="text-lg font-extrabold text-emerald-600">
                     ${revenueYTD.toLocaleString()}
@@ -145,7 +145,7 @@ export function ProfilePage() {
                   <div className="text-[10px] text-muted-foreground">Revenue YTD</div>
                 </div>
               )}
-              {userRole !== "technician" && (
+              {userRole === "manager" && (
                 <div className="text-center">
                   <div className="text-lg font-extrabold">{empBase.utilization}%</div>
                   <div className="text-[10px] text-muted-foreground">Utilization</div>
