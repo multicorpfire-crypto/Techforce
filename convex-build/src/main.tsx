@@ -11,6 +11,15 @@ const convex = new ConvexReactClient(
   import.meta.env.VITE_CONVEX_URL ?? "https://quixotic-partridge-824.convex.cloud"
 );
 
+// Register service worker — required for PWA install prompt to fire
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .catch(() => { /* non-fatal — app still works without SW */ });
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ConvexProvider client={convex}>

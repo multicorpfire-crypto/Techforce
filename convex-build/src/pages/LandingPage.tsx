@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   ArrowRight, Building2, CalendarDays, Check, ChevronRight, DollarSign, AlertTriangle,
   Edit3, Flame, LayoutDashboard, Shield, Smartphone, TrendingUp, Users, Wrench, X, Zap,
@@ -6,6 +6,8 @@ import {
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { toast } from "sonner";
 
 const FEATURE_ICONS = [CalendarDays, DollarSign, AlertTriangle, Users, TrendingUp, Shield];
 const STORAGE_KEY   = "tfpro_landing_content";
@@ -156,28 +158,16 @@ const PORTALS = [
 export function LandingPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
-  const [content,  setContent]  = useState<Content>(loadContent);
-  const [editing,  setEditing]  = useState<Field>(null);
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
-  const [isInstalled,   setIsInstalled]   = useState(false);
+  const [content, setContent] = useState<Content>(loadContent);
+  const [editing, setEditing] = useState<Field>(null);
+  const { installPrompt, isInstalled, isIos, handleInstall } = usePwaInstall();
 
-  useEffect(() => {
-    const onPrompt    = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
-    const onInstalled = () => { setIsInstalled(true); setInstallPrompt(null); };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled",        onInstalled);
-    if (window.matchMedia("(display-mode: standalone)").matches) setIsInstalled(true);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled",        onInstalled);
-    };
-  }, []);
-
-  async function handleInstall() {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") setInstallPrompt(null);
+  function handleInstallClick() {
+    if (installPrompt) {
+      handleInstall();
+    } else if (isIos) {
+      toast.info('To install on iPhone/iPad: tap Share then "Add to Home Screen"', { duration: 6000 });
+    }
   }
 
   function startEdit(field: string, _val: string) { setEditing(field); }
@@ -235,10 +225,10 @@ export function LandingPage() {
                 </Link>
               </Button>
 
-              {!isInstalled && installPrompt && (
+              {!isInstalled && (installPrompt || isIos) && (
                 <Button size="lg" variant="outline"
-                  className="gap-2 border-gray-600 text-white hover:bg-white/10 hover:text-white hover:border-gray-500"
-                  onClick={handleInstall}>
+                  className="gap-2 border-white/30 text-white bg-white/5 hover:bg-white/15 hover:text-white hover:border-white/50"
+                  onClick={handleInstallClick}>
                   <Smartphone className="size-4" /> Install App
                 </Button>
               )}
@@ -249,8 +239,8 @@ export function LandingPage() {
                 </div>
               )}
 
-              <Button size="lg" variant="ghost"
-                className="text-gray-400 hover:text-white hover:bg-white/10" asChild>
+              <Button size="lg" variant="outline"
+                className="border-white/30 text-white bg-white/5 hover:bg-white/15 hover:text-white hover:border-white/50" asChild>
                 <Link to="/signup">Create Account</Link>
               </Button>
             </div>

@@ -7,8 +7,9 @@ import {
   AlertTriangle, ArrowRight, CalendarOff, Clock,
   DollarSign, Flame, TrendingDown, TrendingUp, Users, Wrench, Zap,
   FileText, Receipt, PlusCircle, ClipboardList, Building2, LogIn, LogOut,
-  BarChart3, Star, CalendarDays, Percent, Award,
+  BarChart3, Star, CalendarDays, Percent, Award, Smartphone, Check,
 } from "lucide-react";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { useNavigate } from "react-router-dom";
 import { cn, formatCurrency, initials } from "@/lib/utils";
 import { toast } from "sonner";
@@ -34,6 +35,15 @@ export function DashboardPage() {
   });
 
   const { user } = useAuth();
+  const { installPrompt, isInstalled, isIos, handleInstall } = usePwaInstall();
+
+  function handleInstallClick() {
+    if (installPrompt) {
+      handleInstall();
+    } else if (isIos) {
+      toast.info('To install on iPhone/iPad: tap Share then "Add to Home Screen"', { duration: 6000 });
+    }
+  }
 
   const summary        = useQuery(api.dashboard.summary);
   const employees      = (useQuery(api.employees.list)         ?? []) as ConvexEmployee[];
@@ -204,12 +214,27 @@ export function DashboardPage() {
           </h1>
           <p className="text-gray-500 mt-1 text-sm">Multicorp Fire Protection Services — Columbia, MD</p>
         </div>
-        <button
-          onClick={() => setEmergencyOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors self-start sm:self-auto"
-        >
-          <Zap className="size-3.5" /> Emergency Override
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {!isInstalled && (installPrompt || isIos) && (
+            <button
+              onClick={handleInstallClick}
+              className="flex items-center gap-1.5 px-3 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
+            >
+              <Smartphone className="size-3.5" /> Install App
+            </button>
+          )}
+          {isInstalled && (
+            <span className="flex items-center gap-1.5 px-3 py-2 text-emerald-600 text-sm font-medium">
+              <Check className="size-3.5" /> Installed
+            </span>
+          )}
+          <button
+            onClick={() => setEmergencyOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
+          >
+            <Zap className="size-3.5" /> Emergency Override
+          </button>
+        </div>
       </div>
 
       {emergencyOpen && (
