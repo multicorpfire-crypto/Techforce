@@ -507,7 +507,7 @@ export function ProfitabilityPage() {
 
   function setParam(k: keyof BurdenParams) { return (v: number) => setParams(p => ({ ...p, [k]: v })); }
 
-  // ── Revenue override helpers ───────────────────────────────────────────────
+  // ── Revenue override helpers (day grid) ──────────────────────────────────
   function saveRevOverride(cellKey: string, val: number) {
     setRevOverridesRaw(prev => {
       const next = { ...prev, [cellKey]: val };
@@ -516,13 +516,35 @@ export function ProfitabilityPage() {
     });
   }
 
-  function resetAllOverrides() {
-    setRevOverridesRaw({});
-    setDayOverrides(() => ({}));
-    try { localStorage.removeItem("pl-rev-overrides"); } catch {}
+  // ── ROI table revenue overrides ───────────────────────────────────────────
+  const [roiRevOverrides, setRoiRevOverridesRaw] = useState<Record<string, number>>(() => {
+    try {
+      const s = localStorage.getItem("pl-roi-rev-overrides");
+      return s ? JSON.parse(s) : {};
+    } catch { return {}; }
+  });
+  const [editingRoiCell, setEditingRoiCell] = useState<string | null>(null);
+  const [editingRoiVal,  setEditingRoiVal]  = useState<string>("");
+
+  function saveRoiRevOverride(empId: string, val: number) {
+    setRoiRevOverridesRaw(prev => {
+      const next = { ...prev, [empId]: val };
+      try { localStorage.setItem("pl-roi-rev-overrides", JSON.stringify(next)); } catch {}
+      return next;
+    });
   }
 
-  const hasAnyOverrides = Object.keys(revOverrides).length > 0 || Object.keys(dayOverrides).length > 0;
+  function resetAllOverrides() {
+    setRevOverridesRaw({});
+    setRoiRevOverridesRaw({});
+    setDayOverrides(() => ({}));
+    try {
+      localStorage.removeItem("pl-rev-overrides");
+      localStorage.removeItem("pl-roi-rev-overrides");
+    } catch {}
+  }
+
+  const hasAnyOverrides = Object.keys(revOverrides).length > 0 || Object.keys(dayOverrides).length > 0 || Object.keys(roiRevOverrides).length > 0;
 
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1040,8 +1062,9 @@ export function ProfitabilityPage() {
                                   </div>
                                 ) : (
                                   <button
-                                    onClick={() => {
+                                    onClick={(e) => {
                                       if (!canEdit) return;
+                                      e.stopPropagation();
                                       setEditingCell(cellKey);
                                       setEditingVal(String(dayRev));
                                     }}
@@ -1063,7 +1086,10 @@ export function ProfitabilityPage() {
                                       ? "CALL"
                                       : dayRev > 0 ? fmtCompact(dayRev) : "$0"}
                                     {canEdit && (
-                                      <Pencil className="size-2.5 opacity-0 group-hover:opacity-40 transition-opacity ml-0.5 shrink-0" />
+                                      <Pencil className={cn(
+                                        "size-2.5 transition-opacity ml-0.5 shrink-0",
+                                        hasOverride ? "opacity-60 text-blue-500" : "opacity-20 group-hover:opacity-60"
+                                      )} />
                                     )}
                                   </button>
                                 )}
@@ -1267,9 +1293,13 @@ export function ProfitabilityPage() {
             </thead>
             <tbody className="divide-y">
               {roi.map((row: any) => {
+                const empKey      = String(row.employeeId);
+                const hasRoiOverride = roiRevOverrides[empKey] !== undefined;
+                const effectiveRev   = hasRoiOverride ? roiRevOverrides[empKey] : row.revenue;
                 const adjCost   = row.burdenCost * (1 + (params.burdenPct - 30) / 100);
-                const adjProfit = row.revenue - adjCost;
-                const adjMargin = row.revenue > 0 ? (adjProfit / row.revenue) * 100 : 0;
+                const adjProfit = effectiveRev - adjCost;
+                const adjMargin = effectiveRev > 0 ? (adjProfit / effectiveRev) * 100 : 0;
+                const isEditingRoi = editingRoiCell === empKey;
                 return (
                   <tr key={row.employeeId} className="hover:bg-gray-50">
                     <td className="py-3 px-4">
@@ -1280,7 +1310,60 @@ export function ProfitabilityPage() {
                         <span className="font-medium text-gray-900">{row.name}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-right font-medium">{formatCurrency(row.revenue)}</td>
+                    {/* Revenue — inline editable */}
+                    <td className="py-3 px-4 text-right">
+                      {isEditingRoi ? (
+                        <div className="flex items-center justify-end gap-1">
+                          <span className="text-xs text-gray-400">$</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={editingRoiVal}
+                            autoFocus
+                            onChange={e => setEditingRoiVal(e.target.value)}
+                            onBlur={() => {
+                              const v = parseFloat(editingRoiVal);
+                              if (!isNaN(v) && v >= 0) saveRoiRevOverride(empKey, v);
+                              setEditingRoiCell(null);
+                            }}
+                            onKeyDown={e => {
+                              if (e.key === "Enter") e.currentTarget.blur();
+                              if (e.key === "Escape") setEditingRoiCell(null);
+                            }}
+                            className="w-24 text-right font-semibold border-b-2 border-blue-500 bg-transparent focus:outline-none text-sm"
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => { setEditingRoiCell(empKey); setEditingRoiVal(String(effectiveRev)); }}
+                          title="Click to edit revenue"
+                          className={cn(
+                            "flex items-center gap-1 justify-end w-full group font-medium hover:opacity-70 transition-opacity cursor-text",
+                            hasRoiOverride ? "text-blue-700" : "text-gray-900"
+                          )}>
+                          {formatCurrency(effectiveRev)}
+                          <Pencil className={cn(
+                            "size-3 transition-opacity shrink-0",
+                            hasRoiOverride ? "opacity-60 text-blue-500" : "opacity-0 group-hover:opacity-40"
+                          )} />
+                        </button>
+                      )}
+                      {hasRoiOverride && (
+                        <div className="text-[9px] text-blue-400 text-right mt-0.5 flex items-center justify-end gap-1">
+                          edited
+                          <button
+                            onClick={() => {
+                              setRoiRevOverridesRaw(prev => {
+                                const next = { ...prev };
+                                delete next[empKey];
+                                try { localStorage.setItem("pl-roi-rev-overrides", JSON.stringify(next)); } catch {}
+                                return next;
+                              });
+                            }}
+                            className="underline hover:text-blue-600 transition-colors">reset</button>
+                        </div>
+                      )}
+                    </td>
                     <td className="py-3 px-4 text-right text-gray-500">{formatCurrency(adjCost)}</td>
                     <td className={cn("py-3 px-4 text-right font-semibold", adjProfit >= 0 ? "text-emerald-700" : "text-red-600")}>
                       {formatCurrency(adjProfit)}
@@ -1312,15 +1395,28 @@ export function ProfitabilityPage() {
               <tfoot>
                 <tr className="border-t-2 border-gray-200 bg-gray-50 font-semibold">
                   <td className="py-3 px-4 text-xs uppercase text-gray-500">Totals</td>
-                  <td className="py-3 px-4 text-right">{formatCurrency(roi.reduce((s: number, r: any) => s + r.revenue, 0))}</td>
-                  <td className="py-3 px-4 text-right text-gray-500">{formatCurrency(roi.reduce((s: number, r: any) => s + r.burdenCost, 0))}</td>
-                  <td className={cn("py-3 px-4 text-right", grossProfit >= 0 ? "text-emerald-700" : "text-red-600")}>{formatCurrency(grossProfit)}</td>
-                  <td className="py-3 px-4 text-right">
-                    <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold",
-                      margin >= 40 ? "bg-emerald-100 text-emerald-700" : margin >= 20 ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700")}>
-                      {margin.toFixed(1)}%
-                    </span>
-                  </td>
+                  <td className="py-3 px-4 text-right">{formatCurrency(roi.reduce((s: number, r: any) => {
+                    const k = String(r.employeeId);
+                    return s + (roiRevOverrides[k] !== undefined ? roiRevOverrides[k] : r.revenue);
+                  }, 0))}</td>
+                  <td className="py-3 px-4 text-right text-gray-500">{formatCurrency(roi.reduce((s: number, r: any) => s + r.burdenCost * (1 + (params.burdenPct - 30) / 100), 0))}</td>
+                  {(() => {
+                    const totalRev  = roi.reduce((s: number, r: any) => { const k = String(r.employeeId); return s + (roiRevOverrides[k] !== undefined ? roiRevOverrides[k] : r.revenue); }, 0);
+                    const totalCost = roi.reduce((s: number, r: any) => s + r.burdenCost * (1 + (params.burdenPct - 30) / 100), 0);
+                    const gp  = totalRev - totalCost;
+                    const mgn = totalRev > 0 ? (gp / totalRev) * 100 : 0;
+                    return (
+                      <>
+                        <td className={cn("py-3 px-4 text-right", gp >= 0 ? "text-emerald-700" : "text-red-600")}>{formatCurrency(gp)}</td>
+                        <td className="py-3 px-4 text-right">
+                          <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold",
+                            mgn >= 40 ? "bg-emerald-100 text-emerald-700" : mgn >= 20 ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700")}>
+                            {mgn.toFixed(1)}%
+                          </span>
+                        </td>
+                      </>
+                    );
+                  })()}
                   <td colSpan={2} />
                 </tr>
               </tfoot>
