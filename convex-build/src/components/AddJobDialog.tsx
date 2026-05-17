@@ -225,6 +225,17 @@ export function AddJobDialog({
             />
           </div>
 
+          {/* Address */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Job Address / Location</Label>
+            <AddressAutocomplete
+              value={address}
+              onChange={handleAddressChange}
+              savedLocations={locations}
+              placeholder="Select saved location or type new address…"
+            />
+          </div>
+
           {/* Service Type */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Service Type {mode === "job" ? "*" : ""}</Label>
@@ -238,17 +249,6 @@ export function AddJobDialog({
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-          </div>
-
-          {/* Address */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Address / Location</Label>
-            <AddressAutocomplete
-              value={address}
-              onChange={handleAddressChange}
-              savedLocations={locations}
-              placeholder="Select saved location or type new address…"
-            />
           </div>
 
           {/* Scheduled date — for job mode only */}

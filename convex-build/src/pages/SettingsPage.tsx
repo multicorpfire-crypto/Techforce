@@ -3,9 +3,12 @@ import {
   Bot,
   Calendar,
   Camera,
+  Check,
   FileImage,
+  ListChecks,
   Moon,
   Palette,
+  Plus,
   Save,
   Settings2,
   Shield,
@@ -17,6 +20,9 @@ import {
   Wrench,
 } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { useNavigate } from "react-router-dom";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -96,6 +102,15 @@ export function SettingsPage() {
   );
   const [permsSaved, setPermsSaved] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  // Service types (Convex)
+  const allServiceTypes = (useQuery(api.serviceTypes.list) ?? []) as any[];
+  const createSvcType   = useMutation(api.serviceTypes.create);
+  const updateSvcType   = useMutation(api.serviceTypes.update);
+  const removeSvcType   = useMutation(api.serviceTypes.remove);
+  const seedSvcTypes    = useMutation(api.serviceTypes.seed);
+  const [newSvcLabel, setNewSvcLabel] = useState("");
+  const [svcSaving,  setSvcSaving]   = useState(false);
 
   // Invoice templates (localStorage-backed)
   type InvoiceTemplateAnalysis = { companyName: string; address: string; services: { name: string; description: string; qty: number; unitPrice: number }[]; notes: string };
@@ -199,6 +214,7 @@ export function SettingsPage() {
               <TabsTrigger value="scheduling" className="gap-1.5"><Calendar className="size-3.5" />Scheduling</TabsTrigger>
               <TabsTrigger value="supervisor-access" className="gap-1.5"><Users className="size-3.5" />Supervisor Access</TabsTrigger>
               <TabsTrigger value="security" className="gap-1.5"><Shield className="size-3.5" />Security</TabsTrigger>
+              <TabsTrigger value="service-types" className="gap-1.5"><ListChecks className="size-3.5" />Service Types</TabsTrigger>
             </>
           )}
         </TabsList>
@@ -677,6 +693,116 @@ export function SettingsPage() {
               <Button variant="outline" onClick={() => navigate("/invites")}>
                 Manage Portal Invites →
               </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        {/* Service Types */}
+        <TabsContent value="service-types" className="space-y-4 mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <ListChecks className="size-4 text-red-600" /> Service Types
+              </CardTitle>
+              <CardDescription>
+                Manage the service types available when creating jobs. Toggle active/inactive or add custom types.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* Seed defaults button if empty */}
+              {allServiceTypes.length === 0 && (
+                <div className="rounded-lg border border-dashed p-6 text-center space-y-3">
+                  <p className="text-sm text-muted-foreground">No service types found. Seed the default list to get started.</p>
+                  <Button
+                    variant="outline"
+                    onClick={async () => { try { await seedSvcTypes({}); } catch (e) { /* already seeded */ } }}
+                  >
+                    Load Default Service Types
+                  </Button>
+                </div>
+              )}
+
+              {/* Existing service types list */}
+              {allServiceTypes.length > 0 && (
+                <div className="rounded-xl border divide-y overflow-hidden">
+                  {allServiceTypes.map((svc: any) => (
+                    <div key={svc._id} className="flex items-center justify-between px-4 py-3 bg-white hover:bg-gray-50 gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          title={svc.isActive ? "Click to deactivate" : "Click to activate"}
+                          onClick={() => updateSvcType({ id: svc._id as Id<"serviceTypes">, isActive: !svc.isActive })}
+                          className={`shrink-0 size-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                            svc.isActive
+                              ? "border-green-500 bg-green-500 text-white"
+                              : "border-gray-300 bg-white text-gray-300"
+                          }`}
+                        >
+                          {svc.isActive && <Check className="size-3" />}
+                        </button>
+                        <div className="min-w-0">
+                          <p className={`text-sm font-medium truncate ${svc.isActive ? "text-gray-900" : "text-gray-400 line-through"}`}>
+                            {svc.label}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground font-mono">{svc.key}</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={async () => {
+                          if (!confirm(`Remove "${svc.label}"? This cannot be undone.`)) return;
+                          try { await removeSvcType({ id: svc._id as Id<"serviceTypes"> }); }
+                          catch (e) { alert(String(e)); }
+                        }}
+                        className="text-gray-300 hover:text-red-500 shrink-0 transition-colors"
+                        title="Delete service type"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Add new service type */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-gray-700">Add New Service Type</p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newSvcLabel}
+                    onChange={e => setNewSvcLabel(e.target.value)}
+                    onKeyDown={async e => {
+                      if (e.key === "Enter" && newSvcLabel.trim()) {
+                        setSvcSaving(true);
+                        try {
+                          await createSvcType({ label: newSvcLabel.trim() });
+                          setNewSvcLabel("");
+                        } catch (err) { alert(String(err)); }
+                        finally { setSvcSaving(false); }
+                      }
+                    }}
+                    placeholder="e.g. Backflow Prevention Test"
+                    className="flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    disabled={svcSaving}
+                  />
+                  <Button
+                    disabled={svcSaving || !newSvcLabel.trim()}
+                    onClick={async () => {
+                      setSvcSaving(true);
+                      try {
+                        await createSvcType({ label: newSvcLabel.trim() });
+                        setNewSvcLabel("");
+                      } catch (err) { alert(String(err)); }
+                      finally { setSvcSaving(false); }
+                    }}
+                    className="bg-red-600 hover:bg-red-700 text-white shrink-0"
+                  >
+                    <Plus className="size-4 mr-1" />
+                    {svcSaving ? "Adding…" : "Add"}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Press Enter or click Add. The key is auto-generated from the label. Toggle the circle to enable/disable.
+                </p>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
