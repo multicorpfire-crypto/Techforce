@@ -9,8 +9,8 @@ import {
   ArrowLeft, Navigation, Camera, MapPin, Info, FileText,
   Upload, CheckCircle2, Clock, AlertCircle,
   RotateCcw, CalendarClock, RefreshCw, Save, X,
-  Edit2, User, DollarSign, Calendar, ChevronRight,
-  Phone, Mail, UserPlus, Users, Trash2, Receipt, Paperclip, Download,
+  Edit2, User, DollarSign, Calendar, ChevronRight, ChevronLeft,
+  Phone, Mail, UserPlus, Users, Trash2, Receipt, Paperclip, Download, Eye,
 } from "lucide-react";
 import { downloadInvoicePdf } from "@/lib/docDownload";
 import { formatCurrency, statusColor } from "@/lib/utils";
@@ -92,7 +92,9 @@ function MapTab({ address }: { address: string }) {
 function PhotoTab({ jobId }: { jobId: string }) {
   const key = `job_photos_${jobId}`;
   const [photos, setPhotos] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { return []; } });
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
   function handleFiles(files: FileList | null) {
     if (!files) return;
     Array.from(files).forEach(file => {
@@ -107,45 +109,106 @@ function PhotoTab({ jobId }: { jobId: string }) {
   function removePhoto(idx: number) {
     setPhotos(prev => { const next = prev.filter((_,i) => i !== idx); localStorage.setItem(key, JSON.stringify(next)); return next; });
   }
+
+  useEffect(() => {
+    if (lightboxIdx === null) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setLightboxIdx(null);
+      if (e.key === "ArrowRight") setLightboxIdx(i => i !== null ? Math.min(i + 1, photos.length - 1) : null);
+      if (e.key === "ArrowLeft")  setLightboxIdx(i => i !== null ? Math.max(i - 1, 0) : null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxIdx, photos.length]);
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{photos.length} photo{photos.length !== 1 ? "s" : ""}</p>
-        <button onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 text-sm bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium">
-          <Upload className="size-3.5" /> Add Photo
-        </button>
-        <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleFiles(e.target.files)} />
-      </div>
-      {photos.length === 0 ? (
-        <div onClick={() => fileRef.current?.click()} className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-14 cursor-pointer hover:bg-gray-50">
-          <Camera className="size-10 text-gray-300" />
-          <p className="text-sm text-gray-400">Click to add photos</p>
+    <>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-gray-500">{photos.length} photo{photos.length !== 1 ? "s" : ""} · click any to expand</p>
+          <button onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 text-sm bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium">
+            <Upload className="size-3.5" /> Add Photo
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleFiles(e.target.files)} />
         </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {photos.map((src, i) => (
-            <div key={i} className="relative group rounded-lg overflow-hidden aspect-square bg-gray-100">
-              <img src={src} alt={`Photo ${i+1}`} className="w-full h-full object-cover" />
-              <button onClick={() => removePhoto(i)} className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"><X className="size-3" /></button>
+        {photos.length === 0 ? (
+          <div onClick={() => fileRef.current?.click()} className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-14 cursor-pointer hover:bg-gray-50">
+            <Camera className="size-10 text-gray-300" />
+            <p className="text-sm text-gray-400">Click to add photos</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {photos.map((src, i) => (
+              <div key={i} className="relative group rounded-lg overflow-hidden aspect-square bg-gray-100 cursor-pointer"
+                   onClick={() => setLightboxIdx(i)}>
+                <img src={src} alt={`Photo ${i+1}`} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                  <Eye className="size-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                </div>
+                <button
+                  onClick={e => { e.stopPropagation(); removePhoto(i); }}
+                  className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                  <X className="size-3" />
+                </button>
+              </div>
+            ))}
+            <div onClick={() => fileRef.current?.click()} className="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-lg aspect-square cursor-pointer hover:bg-gray-50">
+              <Upload className="size-5 text-gray-300" />
+              <span className="text-xs text-gray-400">Add</span>
             </div>
-          ))}
-          <div onClick={() => fileRef.current?.click()} className="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-lg aspect-square cursor-pointer hover:bg-gray-50">
-            <Upload className="size-5 text-gray-300" />
-            <span className="text-xs text-gray-400">Add</span>
+          </div>
+        )}
+      </div>
+
+      {/* ── Photo Lightbox ── */}
+      {lightboxIdx !== null && (
+        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col" onClick={() => setLightboxIdx(null)}>
+          <div className="flex items-center justify-between px-4 py-3 shrink-0" onClick={e => e.stopPropagation()}>
+            <span className="text-white/70 text-sm">Photo {lightboxIdx + 1} of {photos.length}</span>
+            <div className="flex items-center gap-2">
+              <a href={photos[lightboxIdx]} download={`photo-${lightboxIdx + 1}.jpg`}
+                 className="flex items-center gap-1.5 text-white/70 hover:text-white text-xs border border-white/20 px-2.5 py-1 rounded-lg"
+                 onClick={e => e.stopPropagation()}>
+                <Download className="size-3.5" /> Save
+              </a>
+              <button onClick={() => setLightboxIdx(null)} className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10">
+                <X className="size-5" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 flex items-center justify-center px-4 pb-4 min-h-0 relative" onClick={e => e.stopPropagation()}>
+            {lightboxIdx > 0 && (
+              <button onClick={() => setLightboxIdx(i => Math.max((i ?? 1) - 1, 0))}
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white z-10">
+                <ChevronLeft className="size-6" />
+              </button>
+            )}
+            <img
+              src={photos[lightboxIdx]}
+              alt={`Photo ${lightboxIdx + 1}`}
+              className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+            />
+            {lightboxIdx < photos.length - 1 && (
+              <button onClick={() => setLightboxIdx(i => Math.min((i ?? 0) + 1, photos.length - 1))}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white z-10">
+                <ChevronRight className="size-6" />
+              </button>
+            )}
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
 // ── Docs Tab ──────────────────────────────────────────────────────────────────
 function DocsTab({ jobId, jobInvoice, job }: { jobId: string; jobInvoice: any; job: any }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const docs    = (useQuery(api.jobDocuments.list, jobId ? { jobId: jobId as Id<"jobs"> } : "skip") ?? []) as any[];
-  const addDoc  = useMutation(api.jobDocuments.add);
+  const docs      = (useQuery(api.jobDocuments.list, jobId ? { jobId: jobId as Id<"jobs"> } : "skip") ?? []) as any[];
+  const addDoc    = useMutation(api.jobDocuments.add);
   const removeDoc = useMutation(api.jobDocuments.remove);
-  const [uploading, setUploading] = useState(false);
+  const [uploading,  setUploading]  = useState(false);
+  const [viewingDoc, setViewingDoc] = useState<any>(null);
 
   async function handleFiles(files: FileList | null) {
     if (!files) return;
@@ -174,136 +237,206 @@ function DocsTab({ jobId, jobInvoice, job }: { jobId: string; jobInvoice: any; j
     finally { setUploading(false); }
   }
 
-  function openDoc(doc: any) {
-    const win = window.open();
-    if (!win) return;
-    if (doc.fileType.startsWith("image/")) {
-      win.document.write(`<html><body style="margin:0;background:#111"><img src="${doc.dataUrl}" style="max-width:100%;display:block;margin:auto" /></body></html>`);
-    } else {
-      const a = win.document.createElement("a");
-      a.href = doc.dataUrl;
-      a.download = doc.name;
-      win.document.body.appendChild(a);
-      a.click();
-      win.close();
-    }
+  function forceDownload(doc: any) {
+    const a = document.createElement("a");
+    a.href = doc.dataUrl;
+    a.download = doc.name;
+    a.click();
   }
 
-  const isImage = (type: string) => type.startsWith("image/");
+  useEffect(() => {
+    if (!viewingDoc) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setViewingDoc(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewingDoc]);
+
+  const isImage  = (type: string) => type.startsWith("image/");
+  const isPdf    = (type: string) => type === "application/pdf";
+  const canPreview = (type: string) => isImage(type) || isPdf(type);
   const fileIcon = (type: string) => {
     if (isImage(type)) return "🖼️";
-    if (type === "application/pdf") return "📄";
+    if (isPdf(type))   return "📄";
     if (type.includes("word")) return "📝";
     return "📎";
   };
 
   return (
-    <div className="space-y-5">
-      {/* Invoice section */}
-      {jobInvoice && (
-        <div className="bg-white rounded-xl border p-4 space-y-3">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
-            <Receipt className="size-3" /> Linked Invoice
-          </p>
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="space-y-0.5">
-              <p className="font-mono font-semibold text-sm text-red-700">{jobInvoice.invoiceNumber}</p>
-              <p className="text-xs text-gray-500">{jobInvoice.customerName} · {formatCurrency(jobInvoice.totalAmount)}</p>
+    <>
+      <div className="space-y-5">
+        {/* Invoice section */}
+        {jobInvoice && (
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
+              <Receipt className="size-3" /> Linked Invoice
+            </p>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="space-y-0.5">
+                <p className="font-mono font-semibold text-sm text-red-700">{jobInvoice.invoiceNumber}</p>
+                <p className="text-xs text-gray-500">{jobInvoice.customerName} · {formatCurrency(jobInvoice.totalAmount)}</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => downloadInvoicePdf({
+                    invoiceNumber: jobInvoice.invoiceNumber,
+                    customerName: jobInvoice.customerName,
+                    customerAddress: jobInvoice.customerAddress,
+                    techName: jobInvoice.techName,
+                    status: jobInvoice.status,
+                    totalAmount: jobInvoice.totalAmount,
+                    lineItems: jobInvoice.lineItems,
+                    notes: jobInvoice.notes,
+                    scheduledDate: job?.scheduledDate,
+                    jobNumber: jobId?.slice(-8).toUpperCase(),
+                  })}
+                  className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium"
+                >
+                  <Download className="size-3.5" /> Download Invoice
+                </button>
+              </div>
             </div>
-            <div className="flex gap-2">
+            <div className="space-y-1">
+              {(jobInvoice.lineItems ?? []).map((li: any, i: number) => (
+                <div key={i} className="flex justify-between text-xs text-gray-600">
+                  <span className="flex-1">{li.service}</span>
+                  <span>{li.quantity} × {formatCurrency(li.rate)}</span>
+                  <span className="font-semibold ml-3">{formatCurrency(li.total)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Uploaded documents */}
+        <div className="bg-white rounded-xl border p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
+              <Paperclip className="size-3" /> Job Documents ({docs.length})
+            </p>
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium disabled:opacity-50"
+            >
+              <Upload className="size-3.5" /> {uploading ? "Uploading…" : "Add File"}
+            </button>
+            <input ref={fileRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt" className="hidden"
+              onChange={e => handleFiles(e.target.files)} />
+          </div>
+
+          {docs.length === 0 ? (
+            <div onClick={() => fileRef.current?.click()}
+              className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-10 cursor-pointer hover:bg-gray-50">
+              <Paperclip className="size-8 text-gray-300" />
+              <p className="text-sm text-gray-400">Click to attach files (PDF, images, docs)</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {docs.map((doc: any) => (
+                <div key={doc._id}
+                  className="flex items-center gap-3 p-2.5 rounded-lg border hover:bg-gray-50 group cursor-pointer"
+                  onClick={() => setViewingDoc(doc)}>
+                  {isImage(doc.fileType) ? (
+                    <img src={doc.dataUrl} alt={doc.name}
+                      className="w-10 h-10 object-cover rounded-md border shrink-0" />
+                  ) : (
+                    <div className="w-10 h-10 rounded-md border bg-gray-100 flex items-center justify-center text-lg shrink-0">
+                      {fileIcon(doc.fileType)}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{doc.name}</p>
+                    <p className="text-xs text-gray-400">
+                      {doc.fileSize ? `${(doc.fileSize / 1024).toFixed(0)} KB · ` : ""}
+                      {new Date(doc.uploadedAt).toLocaleDateString()}
+                      {canPreview(doc.fileType) ? " · click to view" : " · click to download"}
+                    </p>
+                  </div>
+                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                    {canPreview(doc.fileType) && (
+                      <button onClick={() => setViewingDoc(doc)}
+                        className="p-1.5 rounded-lg hover:bg-blue-100 text-blue-600" title="View">
+                        <Eye className="size-3.5" />
+                      </button>
+                    )}
+                    <button onClick={() => forceDownload(doc)}
+                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500" title="Download">
+                      <Download className="size-3.5" />
+                    </button>
+                    <button onClick={async () => { await removeDoc({ id: doc._id as Id<"jobDocuments"> }); toast.success("Removed"); }}
+                      className="p-1.5 rounded-lg hover:bg-red-100 text-red-500" title="Remove">
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <p className="text-[11px] text-gray-400 text-center">
+          Documents are stored in the cloud and accessible from any device.
+        </p>
+      </div>
+
+      {/* ── File Viewer Overlay ── */}
+      {viewingDoc && (
+        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col" onClick={() => setViewingDoc(null)}>
+          {/* Toolbar */}
+          <div className="flex items-center justify-between px-4 py-3 shrink-0 bg-black/50"
+               onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-white font-medium text-sm truncate">{viewingDoc.name}</span>
+              <span className="text-white/40 text-xs shrink-0">
+                {viewingDoc.fileSize ? `${(viewingDoc.fileSize / 1024).toFixed(0)} KB` : ""}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => downloadInvoicePdf({
-                  invoiceNumber: jobInvoice.invoiceNumber,
-                  customerName: jobInvoice.customerName,
-                  customerAddress: jobInvoice.customerAddress,
-                  techName: jobInvoice.techName,
-                  status: jobInvoice.status,
-                  totalAmount: jobInvoice.totalAmount,
-                  lineItems: jobInvoice.lineItems,
-                  notes: jobInvoice.notes,
-                  scheduledDate: job?.scheduledDate,
-                  jobNumber: jobId?.slice(-8).toUpperCase(),
-                })}
-                className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium"
-              >
-                <Download className="size-3.5" /> Download Invoice
+                onClick={() => forceDownload(viewingDoc)}
+                className="flex items-center gap-1.5 text-white/80 hover:text-white text-xs border border-white/20 px-2.5 py-1 rounded-lg hover:bg-white/10 transition-colors">
+                <Download className="size-3.5" /> Download
+              </button>
+              <button
+                onClick={() => setViewingDoc(null)}
+                className="text-white/70 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors">
+                <X className="size-5" />
               </button>
             </div>
           </div>
-          <div className="space-y-1">
-            {(jobInvoice.lineItems ?? []).map((li: any, i: number) => (
-              <div key={i} className="flex justify-between text-xs text-gray-600">
-                <span className="flex-1">{li.service}</span>
-                <span>{li.quantity} × {formatCurrency(li.rate)}</span>
-                <span className="font-semibold ml-3">{formatCurrency(li.total)}</span>
+
+          {/* Content */}
+          <div className="flex-1 overflow-hidden flex items-center justify-center p-4"
+               onClick={e => e.stopPropagation()}>
+            {isImage(viewingDoc.fileType) ? (
+              <img
+                src={viewingDoc.dataUrl}
+                alt={viewingDoc.name}
+                className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+              />
+            ) : isPdf(viewingDoc.fileType) ? (
+              <iframe
+                src={viewingDoc.dataUrl}
+                title={viewingDoc.name}
+                className="w-full h-full rounded-lg bg-white shadow-2xl"
+                style={{ minHeight: "calc(100vh - 120px)" }}
+              />
+            ) : (
+              <div className="text-center space-y-4 text-white">
+                <div className="text-7xl">{fileIcon(viewingDoc.fileType)}</div>
+                <p className="text-lg font-medium">{viewingDoc.name}</p>
+                <p className="text-white/50 text-sm">This file type can't be previewed</p>
+                <button
+                  onClick={() => forceDownload(viewingDoc)}
+                  className="flex items-center gap-2 mx-auto bg-white text-gray-900 font-semibold px-5 py-2.5 rounded-xl hover:bg-gray-100">
+                  <Download className="size-4" /> Download to Open
+                </button>
               </div>
-            ))}
+            )}
           </div>
         </div>
       )}
-
-      {/* Uploaded documents */}
-      <div className="bg-white rounded-xl border p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
-            <Paperclip className="size-3" /> Job Documents ({docs.length})
-          </p>
-          <button
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading}
-            className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium disabled:opacity-50"
-          >
-            <Upload className="size-3.5" /> {uploading ? "Uploading…" : "Add File"}
-          </button>
-          <input ref={fileRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt" className="hidden"
-            onChange={e => handleFiles(e.target.files)} />
-        </div>
-
-        {docs.length === 0 ? (
-          <div onClick={() => fileRef.current?.click()}
-            className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-10 cursor-pointer hover:bg-gray-50">
-            <Paperclip className="size-8 text-gray-300" />
-            <p className="text-sm text-gray-400">Click to attach files (PDF, images, docs)</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {docs.map((doc: any) => (
-              <div key={doc._id} className="flex items-center gap-3 p-2.5 rounded-lg border hover:bg-gray-50 group">
-                {isImage(doc.fileType) ? (
-                  <img src={doc.dataUrl} alt={doc.name}
-                    className="w-10 h-10 object-cover rounded-md border shrink-0" />
-                ) : (
-                  <div className="w-10 h-10 rounded-md border bg-gray-100 flex items-center justify-center text-lg shrink-0">
-                    {fileIcon(doc.fileType)}
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{doc.name}</p>
-                  <p className="text-xs text-gray-400">
-                    {doc.fileSize ? `${(doc.fileSize / 1024).toFixed(0)} KB · ` : ""}
-                    {new Date(doc.uploadedAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={() => openDoc(doc)}
-                    className="p-1.5 rounded-lg hover:bg-blue-100 text-blue-600" title="View / Download">
-                    <Download className="size-3.5" />
-                  </button>
-                  <button onClick={async () => { await removeDoc({ id: doc._id as Id<"jobDocuments"> }); toast.success("Removed"); }}
-                    className="p-1.5 rounded-lg hover:bg-red-100 text-red-500" title="Remove">
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <p className="text-[11px] text-gray-400 text-center">
-        Documents are stored in the cloud and accessible from any device. Recurring jobs share their document history.
-      </p>
-    </div>
+    </>
   );
 }
 
@@ -737,6 +870,61 @@ export function JobDetailPage() {
             {/* ── INFO TAB ── */}
             {tab === "info" && (
               <div className="space-y-4">
+
+                {/* ── Completion Report (completed jobs only) ── */}
+                {job.status === "completed" && (
+                  <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="size-5 text-emerald-600 shrink-0" />
+                      <div>
+                        <p className="font-bold text-emerald-800 text-sm">Job Completed</p>
+                        <p className="text-[11px] text-emerald-600">
+                          {job.serviceType.replace(/_/g, " ")} — {job.scheduledDate ?? "No date"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-white rounded-lg border border-emerald-100 p-2.5 space-y-0.5">
+                        <p className="text-gray-400 uppercase tracking-wide font-semibold" style={{ fontSize: 9 }}>Performed by</p>
+                        <p className="font-semibold text-gray-800 truncate">{job.employeeName ?? "—"}</p>
+                        {(job.additionalTechnicianNames ?? []).length > 0 && (
+                          <p className="text-gray-500 truncate">+ {(job.additionalTechnicianNames ?? []).join(", ")}</p>
+                        )}
+                      </div>
+                      <div className="bg-white rounded-lg border border-emerald-100 p-2.5 space-y-0.5">
+                        <p className="text-gray-400 uppercase tracking-wide font-semibold" style={{ fontSize: 9 }}>Location</p>
+                        <p className="font-semibold text-gray-800 truncate">{job.customerName}</p>
+                        <p className="text-gray-500 truncate text-[10px]">{job.customerAddress ?? "—"}</p>
+                      </div>
+                    </div>
+
+                    {job.notes && (
+                      <div className="bg-white rounded-lg border border-emerald-100 p-3 space-y-1">
+                        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">Field Notes</p>
+                        <p className="text-xs text-gray-700 whitespace-pre-wrap leading-relaxed">{job.notes}</p>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2 flex-wrap">
+                      <button onClick={() => setTab("photo")}
+                        className="flex items-center gap-1.5 text-xs bg-white border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-lg hover:bg-emerald-50 font-medium">
+                        <Camera className="size-3.5" /> View Photos
+                      </button>
+                      <button onClick={() => setTab("docs")}
+                        className="flex items-center gap-1.5 text-xs bg-white border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-lg hover:bg-emerald-50 font-medium">
+                        <Paperclip className="size-3.5" /> View Docs
+                      </button>
+                      {jobInvoice && (
+                        <button onClick={() => setTab("docs")}
+                          className="flex items-center gap-1.5 text-xs bg-white border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-lg hover:bg-emerald-50 font-medium">
+                          <Receipt className="size-3.5" /> View Invoice
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Key metrics */}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   <div className="bg-white border rounded-xl p-3">
