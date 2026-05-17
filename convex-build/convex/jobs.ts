@@ -8,11 +8,26 @@ async function enrichJob(ctx: any, job: any) {
     const emp = await ctx.db.get(job.employeeId);
     employeeName = emp?.name ?? null;
   }
+  // Resolve additional technician names
+  let additionalTechnicianNames: string[] = [];
+  if (job.additionalEmployeeIds && job.additionalEmployeeIds.length > 0) {
+    const names = await Promise.all(
+      job.additionalEmployeeIds.map(async (eid: any) => {
+        const emp = await ctx.db.get(eid);
+        return emp?.name ?? null;
+      })
+    );
+    additionalTechnicianNames = names.filter(Boolean) as string[];
+  }
   return {
     ...job,
     customerName: customer?.name ?? "Unknown",
     customerAddress: customer?.address ?? "",
+    customerContactName: customer?.contactName ?? "",
+    customerContactPhone: customer?.contactPhone ?? "",
+    customerContactEmail: customer?.contactEmail ?? "",
     employeeName,
+    additionalTechnicianNames,
   };
 }
 
@@ -31,13 +46,22 @@ export const list = query({
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
-    return jobs.map((j: any) => ({
-      ...j,
-      customerName: custMap[j.customerId]?.name ?? "Unknown",
-      customerAddress: custMap[j.customerId]?.address ?? "",
-      employeeName: j.employeeId ? (empMap[j.employeeId]?.name ?? null) : null,
-      revenue: Number(j.revenue) || Number(j.amount) || 0,
-    }));
+    return jobs.map((j: any) => {
+      const additionalTechnicianNames = (j.additionalEmployeeIds ?? [])
+        .map((eid: any) => empMap[eid]?.name ?? null)
+        .filter(Boolean);
+      return {
+        ...j,
+        customerName: custMap[j.customerId]?.name ?? "Unknown",
+        customerAddress: custMap[j.customerId]?.address ?? "",
+        customerContactName: custMap[j.customerId]?.contactName ?? "",
+        customerContactPhone: custMap[j.customerId]?.contactPhone ?? "",
+        customerContactEmail: custMap[j.customerId]?.contactEmail ?? "",
+        employeeName: j.employeeId ? (empMap[j.employeeId]?.name ?? null) : null,
+        additionalTechnicianNames,
+        revenue: Number(j.revenue) || Number(j.amount) || 0,
+      };
+    });
   },
 });
 
@@ -90,6 +114,7 @@ export const create = mutation({
   args: {
     customerId: v.id("customers"),
     employeeId: v.optional(v.id("employees")),
+    additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
     locationId: v.optional(v.id("customerLocations")),
     locationName: v.optional(v.string()),
     serviceType: v.string(),
@@ -136,6 +161,7 @@ export const update = mutation({
   args: {
     id: v.id("jobs"),
     employeeId: v.optional(v.id("employees")),
+    additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
     locationId: v.optional(v.id("customerLocations")),
     locationName: v.optional(v.string()),
     serviceType: v.optional(v.string()),

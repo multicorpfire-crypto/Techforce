@@ -66,6 +66,7 @@ export default defineSchema({
     certificationRequired: v.string(),
     nonComplianceReason: v.optional(v.string()),
     nonComplianceNotifiedAt: v.optional(v.number()),
+    additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
   })
     .index("by_customer", ["customerId"])
     .index("by_employee", ["employeeId"])
@@ -230,4 +231,28 @@ export default defineSchema({
   catalogState: defineTable({
     data: v.string(),
   }),
+
+  estimates: defineTable({
+    customerId: v.id("customers"),
+    customerName: v.string(),
+    contactName: v.optional(v.string()),
+    assignedToId: v.optional(v.id("employees")),
+    assignedToName: v.optional(v.string()),
+    status: v.string(),
+    lineItems: v.array(v.object({
+      id: v.string(),
+      service: v.string(),
+      description: v.string(),
+      qty: v.number(),
+      unitPrice: v.number(),
+    })),
+    notes: v.optional(v.string()),
+    taxPct: v.number(),
+    validUntil: v.optional(v.string()),
+    sentDate: v.optional(v.string()),
+    acceptedDate: v.optional(v.string()),
+    convertedJobId: v.optional(v.id("jobs")),
+  })
+    .index("by_customer", ["customerId"])
+    .index("by_status", ["status"]),
 });
