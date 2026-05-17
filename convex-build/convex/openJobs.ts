@@ -139,6 +139,42 @@ export const fillShopDays = mutation({
   },
 });
 
+// Bulk-create open jobs from imported rows (no FK resolution needed — uses names)
+export const bulkCreate = mutation({
+  args: {
+    jobs: v.array(v.object({
+      title:        v.string(),
+      clientName:   v.string(),
+      clientAddress: v.optional(v.string()),
+      zipCode:      v.optional(v.string()),
+      certRequired: v.optional(v.string()),
+      priority:     v.optional(v.string()),
+      notes:        v.optional(v.string()),
+    })),
+  },
+  handler: async (ctx, { jobs }) => {
+    // Try to link customer IDs by name
+    const customers = await ctx.db.query("customers").collect();
+    const custByName = new Map(customers.map((c: any) => [c.name.toLowerCase().trim(), c._id]));
+    let created = 0;
+    for (const job of jobs) {
+      const custId = custByName.get(job.clientName.toLowerCase().trim());
+      await ctx.db.insert("openJobs", {
+        title:         job.title,
+        clientName:    job.clientName,
+        clientAddress: job.clientAddress,
+        zipCode:       job.zipCode,
+        certRequired:  job.certRequired ?? "any",
+        priority:      job.priority ?? "medium",
+        customerId:    custId,
+        notes:         job.notes,
+      });
+      created++;
+    }
+    return { created };
+  },
+});
+
 export const search = query({
   args: {
     customerId:  v.optional(v.id("customers")),

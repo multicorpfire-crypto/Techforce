@@ -4,7 +4,8 @@ import { api } from "@/convex/_generated/api";
 import {
   AlertTriangle, CheckCircle2, Database, Download, FileJson,
   FileSpreadsheet, FileText, Play, Trash2, Upload, Users,
-  Building2, Briefcase, Car, Clock, ClipboardList,
+  Building2, Briefcase, Car, Clock, ClipboardList, RefreshCw,
+  ListTodo, Info,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -347,6 +348,56 @@ async function downloadXlsx(filename: string, sheets: Record<string, Record<stri
   XLSX.writeFile(wb, filename);
 }
 
+// ─── NFPA interval defaults (mirrors backend for UI hints) ───────────────────
+
+type JobClass = "regular" | "open" | "recurring";
+
+const NFPA_HINTS: Record<string, { interval: string; code: string }> = {
+  suppression:          { interval: "biannual", code: "NFPA 17A — every 6 months" },
+  "kitchen suppression":{ interval: "biannual", code: "NFPA 17A — every 6 months" },
+  "hood suppression":   { interval: "biannual", code: "NFPA 17A — every 6 months" },
+  hood:                 { interval: "biannual", code: "NFPA 17A — every 6 months" },
+  extinguisher:         { interval: "annual",   code: "NFPA 10 — annual inspection" },
+  "fire extinguisher":  { interval: "annual",   code: "NFPA 10 — annual inspection" },
+  sprinkler:            { interval: "annual",   code: "NFPA 25 — annual inspection" },
+  "fire alarm":         { interval: "annual",   code: "NFPA 72 — annual inspection" },
+  alarm:                { interval: "annual",   code: "NFPA 72 — annual inspection" },
+  backflow:             { interval: "annual",   code: "State/Local — annual" },
+  "hood cleaning":      { interval: "quarterly",code: "NFPA 96 — quarterly (high-vol cooking)" },
+  "emergency lighting": { interval: "annual",   code: "NFPA 101 — annual test" },
+  "exit light":         { interval: "annual",   code: "NFPA 101 — annual test" },
+  standpipe:            { interval: "annual",   code: "NFPA 25 — annual" },
+  "clean agent":        { interval: "biannual", code: "NFPA 2001 — every 6 months" },
+};
+
+function getNfpaHint(serviceType: string) {
+  const lower = serviceType.toLowerCase();
+  for (const [key, val] of Object.entries(NFPA_HINTS)) {
+    if (lower.includes(key)) return val;
+  }
+  return null;
+}
+
+const INTERVAL_OPTIONS = [
+  { value: "monthly",   label: "Monthly" },
+  { value: "quarterly", label: "Quarterly (every 3 months)" },
+  { value: "biannual",  label: "Every 6 months (semi-annual)" },
+  { value: "annual",    label: "Annual (every year)" },
+  { value: "custom",    label: "Custom (enter days)" },
+];
+
+const CLASS_STYLES: Record<JobClass, string> = {
+  regular:   "bg-gray-100 text-gray-600",
+  open:      "bg-blue-100 text-blue-700",
+  recurring: "bg-green-100 text-green-700",
+};
+
+const CLASS_LABELS: Record<JobClass, string> = {
+  regular:   "Regular",
+  open:      "Open Job",
+  recurring: "Recurring",
+};
+
 // ─── Entity config ────────────────────────────────────────────────────────────
 
 const CSV_ENTITIES = [
@@ -374,9 +425,69 @@ export function DataManagementPage() {
   const [editingCell,   setEditingCell]     = useState<{ row: number; col: string } | null>(null);
   const [editingHeader, setEditingHeader]   = useState<string | null>(null);
 
+  // ── Job classification state ───────────────────────────────────────────────
+  const [jobClassMap,      setJobClassMap]      = useState<Record<number, JobClass>>({});
+  const [selectedJobRows,  setSelectedJobRows]  = useState<Set<number>>(new Set());
+  const [recurringConfig,  setRecurringConfig]  = useState({
+    intervalType:     "annual",
+    customDays:       "",
+    autoSchedule:     true,
+    promptDaysBefore: 14,
+  });
+
+  // Derived job classification counts
+  const jobRows = editedImport["jobs"]?.rows ?? [];
+  const jobClassCounts = jobRows.reduce<Record<JobClass, number>>(
+    (acc, _, i) => { const c = jobClassMap[i] ?? "regular"; acc[c]++; return acc; },
+    { regular: 0, open: 0, recurring: 0 }
+  );
+
+  function toggleJobRow(ri: number) {
+    setSelectedJobRows(prev => {
+      const next = new Set(prev);
+      if (next.has(ri)) next.delete(ri); else next.add(ri);
+      return next;
+    });
+  }
+
+  function toggleSelectAllJobs() {
+    if (selectedJobRows.size === jobRows.length) {
+      setSelectedJobRows(new Set());
+    } else {
+      setSelectedJobRows(new Set(jobRows.map((_, i) => i)));
+    }
+  }
+
+  function bulkClassifyJobs(cls: JobClass) {
+    if (!selectedJobRows.size) return;
+    setJobClassMap(prev => {
+      const next = { ...prev };
+      for (const ri of selectedJobRows) next[ri] = cls;
+      return next;
+    });
+    setSelectedJobRows(new Set());
+  }
+
+  // Auto-suggest NFPA interval when first recurring rows are selected
+  function suggestNfpaInterval() {
+    const recurringRows = Array.from(selectedJobRows);
+    if (!recurringRows.length) return;
+    const firstRow = jobRows[recurringRows[0]];
+    if (!firstRow) return;
+    const svcType = firstRow.serviceType ?? firstRow.service_type ?? firstRow.ServiceType ?? "";
+    const hint = getNfpaHint(String(svcType));
+    if (hint) {
+      setRecurringConfig(c => ({ ...c, intervalType: hint.interval }));
+    }
+  }
+
   // Sync editable grid when preview changes
   useEffect(() => {
-    if (!importPreview) { setEditedImport({}); setEditingSheet(""); return; }
+    if (!importPreview) {
+      setEditedImport({}); setEditingSheet("");
+      setJobClassMap({}); setSelectedJobRows(new Set());
+      return;
+    }
     const SKIP = new Set(["fingerprint", "fileLabel", "duplicate"]);
     const sheets: EditedImport = {};
     for (const [key, val] of Object.entries(importPreview)) {
@@ -400,10 +511,12 @@ export function DataManagementPage() {
     setEditingSheet(Object.keys(sheets)[0] ?? "");
   }, [importPreview]);
 
-  const seedDemo   = useMutation(api.admin.seedDemo);
-  const clearAll   = useMutation(api.admin.clearAll);
-  const importAll  = useMutation(api.admin.importAll);
-  const exportData = useQuery(api.admin.exportAll);
+  const seedDemo              = useMutation(api.admin.seedDemo);
+  const clearAll              = useMutation(api.admin.clearAll);
+  const importAll             = useMutation(api.admin.importAll);
+  const exportData            = useQuery(api.admin.exportAll);
+  const bulkCreateRecurring   = useMutation(api.recurringSchedules.bulkCreateFromImport);
+  const bulkCreateOpenJobs    = useMutation(api.openJobs.bulkCreate);
 
   // ── Demo: seed ──────────────────────────────────────────────────────────────
   async function handleSeed() {
@@ -590,23 +703,99 @@ export function DataManagementPage() {
     setLoading("import");
     try {
       const data: DataBundle = {};
+      const openJobsToCreate:      Array<Record<string, string>> = [];
+      const recurringJobsToCreate: Array<Record<string, string>> = [];
+
       for (const [key, sheet] of Object.entries(editedImport)) {
-        (data as Record<string, unknown[]>)[key] = sheet.rows.map(row => {
-          const obj: Record<string, unknown> = {};
-          // Iterate ALL row keys — includes hidden _id needed for FK linking
-          for (const [h, v] of Object.entries(row)) {
-            const n = Number(v);
-            obj[h] = v !== "" && !isNaN(n) ? n : v;
-          }
-          return obj;
-        });
+        if (key === "jobs") {
+          // Split by classification
+          const regularRows: Record<string, unknown>[] = [];
+          sheet.rows.forEach((row, ri) => {
+            const cls = jobClassMap[ri] ?? "regular";
+            const parsed: Record<string, unknown> = {};
+            for (const [h, v] of Object.entries(row)) {
+              const n = Number(v);
+              parsed[h] = v !== "" && !isNaN(n) ? n : v;
+            }
+            if (cls === "open") {
+              openJobsToCreate.push(row);
+            } else if (cls === "recurring") {
+              recurringJobsToCreate.push(row);
+              regularRows.push(parsed); // also keep as job history
+            } else {
+              regularRows.push(parsed);
+            }
+          });
+          if (regularRows.length) (data as Record<string, unknown[]>)["jobs"] = regularRows;
+        } else {
+          (data as Record<string, unknown[]>)[key] = sheet.rows.map(row => {
+            const obj: Record<string, unknown> = {};
+            for (const [h, v] of Object.entries(row)) {
+              const n = Number(v);
+              obj[h] = v !== "" && !isNaN(n) ? n : v;
+            }
+            return obj;
+          });
+        }
       }
+
+      // 1. Regular import (customers, employees, regular + recurring jobs, invoices, etc.)
       const result = await importAll({ data: data as Parameters<typeof importAll>[0]["data"], clearFirst }) as { imported?: Record<string, number> };
       const imp = result?.imported ?? {};
-      const summary = Object.entries(imp).map(([k, n]) => `${n} ${k}`).join(", ");
+
+      // 2. Open jobs → openJobs table
+      let openCreated = 0;
+      if (openJobsToCreate.length) {
+        const mapped = openJobsToCreate.map(row => ({
+          title:         String(row.serviceType ?? row.ServiceType ?? row.title ?? "Open Job"),
+          clientName:    String(row.customer ?? row.customerName ?? row.clientName ?? row.ClientName ?? "Unknown"),
+          clientAddress: row.address ? String(row.address) : undefined,
+          zipCode:       row.zipCode ? String(row.zipCode) : undefined,
+          certRequired:  row.certificationRequired ? String(row.certificationRequired) : undefined,
+          priority:      row.priority ? String(row.priority) : undefined,
+          notes:         row.notes ? String(row.notes) : undefined,
+        }));
+        const r = await bulkCreateOpenJobs({ jobs: mapped }) as { created: number };
+        openCreated = r.created;
+      }
+
+      // 3. Recurring jobs → recurringSchedules table
+      let recurringCreated = 0;
+      let recurringSkipped = 0;
+      if (recurringJobsToCreate.length) {
+        const mapped = recurringJobsToCreate.map(row => ({
+          customerName:    String(row.customer ?? row.customerName ?? row.ClientName ?? "Unknown"),
+          serviceType:     String(row.serviceType ?? row.ServiceType ?? row.service_type ?? ""),
+          scheduledDate:   row.scheduledDate ? String(row.scheduledDate) : undefined,
+          revenue:         row.revenue ? Number(row.revenue) : undefined,
+          notes:           row.notes ? String(row.notes) : undefined,
+          locationAddress: row.address ? String(row.address) : undefined,
+        }));
+        const r = await bulkCreateRecurring({
+          jobs: mapped,
+          config: {
+            intervalType:     recurringConfig.intervalType,
+            customDays:       recurringConfig.customDays ? Number(recurringConfig.customDays) : undefined,
+            autoSchedule:     recurringConfig.autoSchedule,
+            promptDaysBefore: recurringConfig.promptDaysBefore,
+          },
+        }) as { created: number; skipped: number };
+        recurringCreated = r.created;
+        recurringSkipped = r.skipped;
+      }
+
+      const summary = [
+        ...Object.entries(imp).map(([k, n]) => `${n} ${k}`),
+        openCreated  ? `${openCreated} open jobs`       : "",
+        recurringCreated ? `${recurringCreated} recurring schedules` : "",
+        recurringSkipped ? `(${recurringSkipped} recurring skipped — customer not found)` : "",
+      ].filter(Boolean).join(", ");
+
       toast.success(`Import complete — ${summary || "no records"}`);
       recordImport(importPreview.fingerprint, importPreview.fileLabel);
       setImportPreview(null);
+      setJobClassMap({});
+      setSelectedJobRows(new Set());
       setClearFirst(false);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import failed");
@@ -951,13 +1140,156 @@ export function DataManagementPage() {
                         </div>
                       )}
 
+                      {/* ── Job Classification Panel ── */}
+                      {editingSheet === "jobs" && editedImport["jobs"] && editedImport["jobs"].rows.length > 0 && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-3">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="text-xs font-semibold text-amber-800 flex items-center gap-1.5">
+                              <Briefcase className="size-3.5" />
+                              Route jobs — select rows then classify
+                            </p>
+                            <div className="flex gap-1.5 flex-wrap">
+                              <button
+                                onClick={() => bulkClassifyJobs("regular")}
+                                disabled={!selectedJobRows.size}
+                                className="px-2.5 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 disabled:opacity-40 transition-colors"
+                              >
+                                Regular Job
+                              </button>
+                              <button
+                                onClick={() => { suggestNfpaInterval(); bulkClassifyJobs("open"); }}
+                                disabled={!selectedJobRows.size}
+                                className="px-2.5 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-700 hover:bg-blue-200 disabled:opacity-40 transition-colors flex items-center gap-1"
+                              >
+                                <ListTodo className="size-3" /> Open Job
+                              </button>
+                              <button
+                                onClick={() => { suggestNfpaInterval(); bulkClassifyJobs("recurring"); }}
+                                disabled={!selectedJobRows.size}
+                                className="px-2.5 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700 hover:bg-green-200 disabled:opacity-40 transition-colors flex items-center gap-1"
+                              >
+                                <RefreshCw className="size-3" /> Recurring
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Counts summary */}
+                          <div className="flex gap-3 text-xs flex-wrap">
+                            <span className="flex items-center gap-1">
+                              <span className="size-2 rounded-full bg-gray-400 inline-block" />
+                              <span className="text-gray-600">{jobClassCounts.regular} regular</span>
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <span className="size-2 rounded-full bg-blue-500 inline-block" />
+                              <span className="text-blue-700">{jobClassCounts.open} open jobs</span>
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <span className="size-2 rounded-full bg-green-500 inline-block" />
+                              <span className="text-green-700">{jobClassCounts.recurring} recurring schedules</span>
+                            </span>
+                            {selectedJobRows.size > 0 && (
+                              <span className="ml-auto text-amber-700 font-medium">{selectedJobRows.size} selected</span>
+                            )}
+                          </div>
+
+                          {/* Recurring schedule config — shown when any rows are classified as recurring */}
+                          {jobClassCounts.recurring > 0 && (
+                            <div className="border-t border-amber-200 pt-3 space-y-3">
+                              <p className="text-xs font-semibold text-green-800 flex items-center gap-1.5">
+                                <RefreshCw className="size-3.5" />
+                                Recurring Schedule Settings ({jobClassCounts.recurring} job{jobClassCounts.recurring !== 1 ? "s" : ""})
+                              </p>
+
+                              {/* NFPA hint */}
+                              {(() => {
+                                const recurringRow = jobRows.find((_, i) => (jobClassMap[i] ?? "regular") === "recurring");
+                                if (!recurringRow) return null;
+                                const svcType = recurringRow.serviceType ?? recurringRow.service_type ?? recurringRow.ServiceType ?? "";
+                                const hint = getNfpaHint(String(svcType));
+                                if (!hint) return null;
+                                return (
+                                  <div className="flex items-start gap-2 text-xs bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                                    <Info className="size-3.5 text-green-700 shrink-0 mt-0.5" />
+                                    <span className="text-green-800">
+                                      <strong>NFPA code suggests:</strong> {hint.code} — interval pre-set below.
+                                    </span>
+                                  </div>
+                                );
+                              })()}
+
+                              <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <label className="text-xs font-medium text-gray-700">Inspection Interval</label>
+                                  <select
+                                    value={recurringConfig.intervalType}
+                                    onChange={e => setRecurringConfig(c => ({ ...c, intervalType: e.target.value }))}
+                                    className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white"
+                                  >
+                                    {INTERVAL_OPTIONS.map(o => (
+                                      <option key={o.value} value={o.value}>{o.label}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                {recurringConfig.intervalType === "custom" ? (
+                                  <div className="space-y-1">
+                                    <label className="text-xs font-medium text-gray-700">Every (days)</label>
+                                    <input
+                                      type="number" min="1"
+                                      value={recurringConfig.customDays}
+                                      onChange={e => setRecurringConfig(c => ({ ...c, customDays: e.target.value }))}
+                                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white"
+                                      placeholder="e.g. 180"
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1">
+                                    <label className="text-xs font-medium text-gray-700">Prompt before due (days)</label>
+                                    <input
+                                      type="number" min="1" max="90"
+                                      value={recurringConfig.promptDaysBefore}
+                                      onChange={e => setRecurringConfig(c => ({ ...c, promptDaysBefore: Number(e.target.value) }))}
+                                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+
+                              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={recurringConfig.autoSchedule}
+                                  onChange={e => setRecurringConfig(c => ({ ...c, autoSchedule: e.target.checked }))}
+                                  className="accent-green-600 size-3.5"
+                                />
+                                <span className="text-gray-700">
+                                  <span className="font-medium">Auto-schedule</span> — automatically create a job when the next occurrence is due
+                                </span>
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {/* Editable spreadsheet */}
                       {editingSheet && editedImport[editingSheet] && (
                         <div className="rounded-xl border overflow-auto max-h-72 bg-background">
                           <table className="text-xs w-full border-collapse">
                             <thead className="sticky top-0 bg-muted/80 backdrop-blur-sm z-10">
                               <tr>
+                                {editingSheet === "jobs" && (
+                                  <th className="px-2 py-2 border-b border-r border-border w-6 text-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={jobRows.length > 0 && selectedJobRows.size === jobRows.length}
+                                      onChange={toggleSelectAllJobs}
+                                      className="accent-primary size-3"
+                                    />
+                                  </th>
+                                )}
                                 <th className="px-2 py-2 text-muted-foreground/60 font-normal w-8 border-r border-b border-border text-center">#</th>
+                                {editingSheet === "jobs" && (
+                                  <th className="px-2 py-2 border-b border-r border-border font-medium text-center w-20 text-muted-foreground/70">Type</th>
+                                )}
                                 {editedImport[editingSheet].headers.map((h, hi) => (
                                   <th key={hi} className="px-1 py-1 border-b border-r border-border font-medium min-w-[90px]">
                                     {editingHeader === `${editingSheet}:${hi}` ? (
@@ -988,7 +1320,31 @@ export function DataManagementPage() {
                             <tbody>
                               {editedImport[editingSheet].rows.map((row, ri) => (
                                 <tr key={ri} className="border-b border-border/50 hover:bg-muted/30 group">
+                                  {editingSheet === "jobs" && (
+                                    <td className="px-2 py-1 text-center border-r border-border/40">
+                                      <input
+                                        type="checkbox"
+                                        checked={selectedJobRows.has(ri)}
+                                        onChange={() => toggleJobRow(ri)}
+                                        className="accent-primary size-3"
+                                      />
+                                    </td>
+                                  )}
                                   <td className="px-2 py-1 text-muted-foreground/40 text-center border-r border-border/40 select-none">{ri + 1}</td>
+                                  {editingSheet === "jobs" && (
+                                    <td className="px-1.5 py-1 border-r border-border/40 text-center">
+                                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium cursor-pointer ${CLASS_STYLES[jobClassMap[ri] ?? "regular"]}`}
+                                        onClick={() => {
+                                          const cur = jobClassMap[ri] ?? "regular";
+                                          const next: JobClass = cur === "regular" ? "open" : cur === "open" ? "recurring" : "regular";
+                                          setJobClassMap(p => ({ ...p, [ri]: next }));
+                                        }}
+                                        title="Click to cycle: Regular → Open Job → Recurring"
+                                      >
+                                        {CLASS_LABELS[jobClassMap[ri] ?? "regular"]}
+                                      </span>
+                                    </td>
+                                  )}
                                   {editedImport[editingSheet].headers.map((h, hi) => {
                                     const isEditing = editingCell?.row === ri && editingCell?.col === h;
                                     return (

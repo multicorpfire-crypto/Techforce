@@ -97,6 +97,10 @@ export default defineSchema({
     status: v.string(),
     revenue: v.number(),
     notes: v.optional(v.string()),
+    autoSchedule: v.optional(v.boolean()),
+    promptDaysBefore: v.optional(v.number()),
+    locationAddress: v.optional(v.string()),
+    nfpaCode: v.optional(v.string()),
   }).index("by_customer", ["customerId"]),
 
   invoices: defineTable({
