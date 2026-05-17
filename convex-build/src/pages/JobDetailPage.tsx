@@ -10,9 +10,9 @@ import {
   Upload, CheckCircle2, Clock, AlertCircle,
   RotateCcw, CalendarClock, RefreshCw, Save, X,
   Edit2, User, DollarSign, Calendar, ChevronRight,
-  Phone, Mail, UserPlus, Users, Trash2,
+  Phone, Mail, UserPlus, Users, Trash2, Receipt,
 } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, statusColor } from "@/lib/utils";
 import type { ConvexJob } from "@/lib/convex-types";
 
 const STATUSES = [
@@ -438,13 +438,19 @@ export function JobDetailPage() {
 
   const employees = (useQuery(api.employees.list) ?? []) as Array<{ _id: string; name: string; isActive: boolean }>;
 
-  const updateJob = useMutation(api.jobs.update);
+  const updateJob     = useMutation(api.jobs.update);
+  const createInvoice = useMutation(api.invoices.create);
+  const allInvoices   = (useQuery(api.invoices.list, job?.customerId ? { customerId: job.customerId as Id<"customers"> } : "skip") ?? []) as any[];
+  const jobInvoice    = allInvoices.find((inv: any) => inv.jobId === id);
 
   const [tab, setTab]             = useState<Tab>("info");
   const [saving, setSaving]       = useState(false);
   const [notesEdit, setNotesEdit] = useState("");
   const [editingNotes, setEditingNotes] = useState(false);
   const [editOpen, setEditOpen]   = useState(false);
+  const [invoiceOpen, setInvoiceOpen]   = useState(false);
+  const [invoiceSaving, setInvoiceSaving] = useState(false);
+  const [invRevenue, setInvRevenue] = useState("");
 
   const fromPath = (location.state as { from?: string } | null)?.from;
 
@@ -471,6 +477,26 @@ export function JobDetailPage() {
     setSaving(true);
     try { await updateJob({ id: id as Id<"jobs">, status: next }); toast.success(`Status → ${getStatusLabel(next)}`); }
     catch (e) { toast.error(String(e)); } finally { setSaving(false); }
+  }
+
+  async function handleCreateInvoice() {
+    if (!job) return;
+    const amount = invRevenue ? Number(invRevenue) : (job.revenue ?? 0);
+    setInvoiceSaving(true);
+    try {
+      await createInvoice({
+        customerId: job.customerId as Id<"customers">,
+        jobId: id as Id<"jobs">,
+        techId: job.employeeId ? (job.employeeId as Id<"employees">) : undefined,
+        lineItems: [{ service: job.serviceType.replace(/_/g," "), quantity: 1, rate: amount, total: amount }],
+        totalAmount: amount,
+        status: "draft",
+      });
+      toast.success("Invoice created — visible in Finance → Invoices");
+      setInvoiceOpen(false);
+      setInvRevenue("");
+    } catch (e) { toast.error(String(e)); }
+    finally { setInvoiceSaving(false); }
   }
 
   async function saveNotes() {
@@ -772,6 +798,39 @@ export function JobDetailPage() {
               </div>
             )}
 
+            {/* Invoice card — manager + completed */}
+            {isManager && job.status === "completed" && (
+              <div className="bg-white rounded-xl border p-4 space-y-2.5">
+                <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
+                  <Receipt className="size-3" /> Invoice
+                </p>
+                {jobInvoice ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(jobInvoice.status)}`}>
+                        {jobInvoice.status}
+                      </span>
+                      <span className="font-mono text-xs text-red-700">{jobInvoice.invoiceNumber}</span>
+                    </div>
+                    <p className="text-sm font-semibold">{formatCurrency(jobInvoice.totalAmount)}</p>
+                    <button
+                      onClick={() => navigate("/invoices")}
+                      className="w-full flex items-center gap-2 text-sm px-3 py-2 rounded-lg border hover:bg-gray-50 font-medium"
+                    >
+                      <Receipt className="size-3.5 text-gray-500" /> View in Invoices
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => { setInvRevenue(String(job.revenue ?? "")); setInvoiceOpen(true); }}
+                    className="w-full flex items-center justify-center gap-2 bg-green-600 text-white text-sm px-3 py-2.5 rounded-lg hover:bg-green-700 font-semibold"
+                  >
+                    <Receipt className="size-4" /> Create Invoice
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Quick actions */}
             {canEdit && (
               <div className="bg-white rounded-xl border p-4">
@@ -793,6 +852,53 @@ export function JobDetailPage() {
       </div>
 
       <EditJobModal job={job} employees={employees} isManager={isManager} open={editOpen} onClose={() => setEditOpen(false)} />
+
+      {/* ── Create Invoice Modal ──────────────────────────────────────── */}
+      {invoiceOpen && job && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-lg flex items-center gap-2">
+                <Receipt className="size-5 text-green-600" /> Create Invoice
+              </h2>
+              <button onClick={() => setInvoiceOpen(false)}><X className="size-5 text-gray-400" /></button>
+            </div>
+
+            <div className="rounded-xl bg-gray-50 border p-3 space-y-1.5 text-sm">
+              <div className="flex justify-between"><span className="text-gray-500">Customer</span><span className="font-medium">{job.customerName}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="font-medium capitalize">{job.serviceType.replace(/_/g," ")}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Date</span><span className="font-medium">{job.scheduledDate ?? "—"}</span></div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-gray-700">Invoice Amount ($)</label>
+              <input
+                type="number" min="0" step="0.01"
+                value={invRevenue}
+                onChange={e => setInvRevenue(e.target.value)}
+                placeholder={String(job.revenue ?? 0)}
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+              />
+              <p className="text-[11px] text-gray-400">Leave blank to use the job revenue ({formatCurrency(job.revenue ?? 0)})</p>
+            </div>
+
+            <p className="text-xs text-gray-500 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+              The invoice will be saved as a <strong>Draft</strong>. Open Finance → Invoices to review and send it to the customer portal.
+            </p>
+
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => setInvoiceOpen(false)} className="flex-1 border py-2.5 rounded-lg text-sm hover:bg-gray-50">Cancel</button>
+              <button
+                onClick={handleCreateInvoice}
+                disabled={invoiceSaving}
+                className="flex-1 bg-green-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-green-700 disabled:opacity-50"
+              >
+                {invoiceSaving ? "Creating…" : "Create Draft Invoice"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

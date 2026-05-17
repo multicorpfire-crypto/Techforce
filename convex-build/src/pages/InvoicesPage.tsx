@@ -198,7 +198,7 @@ function InvoiceListTab() {
                     <td className="px-4 py-3 text-center"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(inv.status)}`}>{inv.status}</span></td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end items-center gap-1">
-                        {inv.status === "draft" && <button onClick={() => updateStatus(inv._id, "sent")} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1"><Send className="size-3" /> Send</button>}
+                        {inv.status === "draft" && <button onClick={() => updateStatus(inv._id, "sent")} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1" title="Marks invoice as sent and makes it visible in the customer portal"><Send className="size-3" /> Send to Customer Portal</button>}
                         {inv.status === "sent"  && <button onClick={() => updateStatus(inv._id, "paid")} className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 flex items-center gap-1"><CheckCircle2 className="size-3" /> Paid</button>}
                         <button onClick={() => setExpanded(expanded === inv._id ? null : inv._id)} className="p-1 hover:bg-gray-100 rounded">
                           {expanded === inv._id ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
