@@ -244,6 +244,14 @@ export default defineSchema({
     description: v.optional(v.string()),
   }).index("by_key", ["key"]).index("by_order", ["order"]),
 
+  serviceTypes: defineTable({
+    key: v.string(),
+    label: v.string(),
+    order: v.number(),
+    isActive: v.boolean(),
+    description: v.optional(v.string()),
+  }).index("by_key", ["key"]).index("by_order", ["order"]),
+
   estimates: defineTable({
     customerId: v.id("customers"),
     customerName: v.string(),

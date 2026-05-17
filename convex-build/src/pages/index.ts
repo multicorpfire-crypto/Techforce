@@ -28,6 +28,7 @@ export { TimeOffPage } from "./TimeOffPage";
 export { OpenJobsPage } from "./OpenJobsPage";
 export { LicensesPage } from "./LicensesPage";
 export { ClockHistoryPage } from "./ClockHistoryPage";
+export { ServiceTypeConfigPage } from "./ServiceTypeConfigPage";
 export { EstimatesPage } from "./EstimatesPage";
 export { RecurringJobsPage } from "./RecurringJobsPage";
 export { CalendarPage } from "./CalendarPage";

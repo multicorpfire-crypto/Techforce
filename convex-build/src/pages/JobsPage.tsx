@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
+import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
+import { AddJobDialog } from "@/components/AddJobDialog";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
@@ -48,6 +50,8 @@ function EditJobModal({
   const dynSt = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
   const allStOpts = dynSt.length > 0 ? dynSt.map(s => s.key) : STATUSES;
   function lblSt(k: string) { return dynSt.find(s => s.key === k)?.label ?? STATUS_LABELS[k] ?? k.replace(/_/g, " "); }
+  const _editSvcTypes = (useQuery(api.serviceTypes.listActive) ?? []) as any[];
+  const dynamicServiceTypes = _editSvcTypes.length > 0 ? _editSvcTypes.map((s: any) => s.label) : SERVICE_TYPES;
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
 
@@ -108,7 +112,7 @@ function EditJobModal({
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Service Type</label>
             <select value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-              {SERVICE_TYPES.map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
+              {dynamicServiceTypes.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -198,6 +202,9 @@ export function JobsPage() {
   const dynamicStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
   const allStatusKeys = dynamicStatuses.length > 0 ? dynamicStatuses.map(s => s.key) : STATUSES;
   function getStatusLabel(key: string) { return dynamicStatuses.find(s => s.key === key)?.label ?? STATUS_LABELS[key] ?? key.replace(/_/g, " "); }
+  const rawSvcTypes = (useQuery(api.serviceTypes.listActive) ?? []) as any[];
+  const dynamicServiceTypes = rawSvcTypes.length > 0 ? rawSvcTypes.map((s: any) => s.label) : SERVICE_TYPES;
+  const [searchCriteria, setSearchCriteria] = useState<JobSearchCriteria>({ c1: { type: "", value: "" }, c2: { type: "", value: "" }, freeText: "" });
   const createJob  = useMutation(api.jobs.create);
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -209,15 +216,7 @@ export function JobsPage() {
   ) ?? []) as any[];
 
   // Filter + sort
-  let jobs = rawJobs.filter(j => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (
-      (j.customerName ?? "").toLowerCase().includes(q) ||
-      (j.serviceType ?? "").toLowerCase().includes(q) ||
-      (j.employeeName ?? "").toLowerCase().includes(q)
-    );
-  });
+  let jobs = applyJobSearch(rawJobs, searchCriteria);
   if (sortField) {
     jobs = [...jobs].sort((a, b) => {
       const av = a[sortField] ?? "";
@@ -308,16 +307,15 @@ export function JobsPage() {
       )}
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5 border rounded-lg px-3 py-2 bg-white flex-1 min-w-48">
-          <Search className="size-3.5 text-gray-400 shrink-0" />
-          <input
-            value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search jobs…"
-            className="text-sm focus:outline-none flex-1 bg-transparent"
-          />
-        </div>
-        <div className="flex items-center gap-1.5 border rounded-lg px-3 py-2 bg-white">
+      <div className="space-y-2">
+        <JobSearchBar
+          customers={customers}
+          serviceTypes={dynamicServiceTypes}
+          value={searchCriteria}
+          onChange={setSearchCriteria}
+          placeholder="Search jobs by customer, service, location…"
+        />
+        <div className="flex items-center gap-1.5 border rounded-lg px-3 py-2 bg-white self-start w-fit">
           <Filter className="size-3.5 text-gray-400" />
           <select value={statusFilter ?? ""} onChange={e => setStatusFilter(e.target.value || undefined)}
             className="text-sm focus:outline-none bg-transparent">
@@ -435,8 +433,10 @@ export function JobsPage() {
         </div>
       </div>
 
-      {/* New Job Modal */}
-      {showForm && (
+      <AddJobDialog open={showForm} onClose={() => setShowForm(false)} onSaved={() => setShowForm(false)} />
+
+      {/* Old inline form (kept for reference — replaced by AddJobDialog above) */}
+      {false && showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
@@ -475,7 +475,7 @@ export function JobsPage() {
                 <select value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                   <option value="">Select service type…</option>
-                  {SERVICE_TYPES.map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
+                  {dynamicServiceTypes.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">

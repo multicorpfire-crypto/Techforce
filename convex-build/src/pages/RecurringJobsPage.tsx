@@ -7,7 +7,7 @@ import { RefreshCw, Plus, X, Pause, Play } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 
-const SERVICE_TYPES = ["Kitchen Suppression","Sprinkler Inspection","Fire Extinguisher","Backflow Testing","Alarm Inspection"];
+const FALLBACK_SERVICE_TYPES = ["Kitchen Suppression","Sprinkler Inspection","Fire Extinguisher","Backflow Testing","Alarm Inspection"];
 const INTERVALS = ["monthly","quarterly","biannual","annual","custom"] as const;
 type IntervalType = typeof INTERVALS[number];
 
@@ -15,8 +15,10 @@ export function RecurringJobsPage() {
   const schedules = (useQuery(api.recurringSchedules.list) ?? []) as ConvexRecurringSchedule[];
   const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const rawSvcTypes = (useQuery(api.serviceTypes.listActive) ?? []) as any[];
+  const SERVICE_TYPES = rawSvcTypes.length > 0 ? rawSvcTypes.map((s: any) => s.label) : FALLBACK_SERVICE_TYPES;
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ customerId: "", employeeId: "", serviceType: SERVICE_TYPES[0], intervalType: "quarterly", customDays: "", startDate: "", revenue: 0, notes: "" });
+  const [form, setForm] = useState({ customerId: "", employeeId: "", serviceType: FALLBACK_SERVICE_TYPES[0], intervalType: "quarterly", customDays: "", startDate: "", revenue: 0, notes: "" });
 
   const create = useMutation(api.recurringSchedules.create);
   const remove = useMutation(api.recurringSchedules.remove);

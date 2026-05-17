@@ -4,6 +4,8 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Building2, ListTodo, MapPin, Plus, Zap, X } from "lucide-react";
 import { toast } from "sonner";
+import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
+import { AddJobDialog } from "@/components/AddJobDialog";
 
 const CERTS = ["suppression","sprinkler","extinguisher","helper","admin","any"];
 const PRIORITIES = ["low","medium","high","urgent"];
@@ -13,6 +15,8 @@ export function OpenJobsPage() {
   const employees  = (useQuery(api.employees.list)   ?? []) as any[];
   const customers  = (useQuery(api.customers.list)   ?? []) as any[];
   const [showForm, setShowForm] = useState(false);
+  const [addJobOpen, setAddJobOpen] = useState(false);
+  const [searchCriteria, setSearchCriteria] = useState<JobSearchCriteria>({ c1: { type: "", value: "" }, c2: { type: "", value: "" }, freeText: "" });
 
   const EMPTY_FORM = { title: "", customerId: "", clientName: "", clientAddress: "", zipCode: "", certRequired: "suppression", priority: "medium", notes: "" };
   const [form, setForm] = useState(EMPTY_FORM);
@@ -86,12 +90,21 @@ export function OpenJobsPage() {
         <div className="flex items-center gap-2">
           <button onClick={handleFillShopDays} className="flex items-center gap-2 border px-3 py-2 rounded-lg text-sm hover:bg-gray-50"><Zap className="size-4 text-amber-500" /> Fill Shop Days</button>
           <button onClick={handleAutoAssign} className="flex items-center gap-2 border px-3 py-2 rounded-lg text-sm hover:bg-gray-50"><Zap className="size-4 text-blue-500" /> Auto-Assign</button>
-          <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700"><Plus className="size-4" /> Add Job</button>
+          <button onClick={() => setAddJobOpen(true)} className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700"><Plus className="size-4" /> Add Job</button>
         </div>
       </div>
 
+      {/* Search */}
+      <JobSearchBar
+        customers={customers}
+        serviceTypes={[]}
+        value={searchCriteria}
+        onChange={setSearchCriteria}
+        placeholder="Search open jobs by client, location, ZIP…"
+      />
+
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {openJobs.map((job: any) => {
+        {applyJobSearch(openJobs, searchCriteria).map((job: any) => {
           const emp = employees.find((e: any) => e._id === job.assignedEmployeeId);
           return (
             <div key={job._id} className="bg-white rounded-xl border p-4 space-y-3">
@@ -121,6 +134,13 @@ export function OpenJobsPage() {
         })}
         {openJobs.length === 0 && <p className="text-gray-400 text-sm col-span-3 text-center py-12">No open jobs</p>}
       </div>
+
+      <AddJobDialog
+        mode="open-job"
+        open={addJobOpen}
+        onClose={() => setAddJobOpen(false)}
+        onSaved={() => setAddJobOpen(false)}
+      />
 
       {showForm && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">

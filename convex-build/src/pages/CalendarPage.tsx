@@ -5,31 +5,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import type { ConvexCustomer, ConvexEmployee, ConvexJob } from "@/lib/convex-types";
-
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { AddJobDialog } from "@/components/AddJobDialog";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const SERVICE_TYPES = [
-  "Hood Suppression Inspection",
-  "Extinguisher Annual",
-  "Sprinkler Annual Test",
-  "Exit Light Inspection",
-  "Full Fire Safety Inspection",
-  "Standpipe Test",
-  "Fire Alarm Inspection",
-  "Kitchen Hood Cleaning",
-  "Emergency Service",
-];
 
 const PRIORITY_COLORS: Record<string, string> = {
   high:   "bg-red-100 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300",
@@ -70,181 +52,6 @@ function toYMD(d: Date) {
 
 function fmt(v: number) {
   return new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(v);
-}
-
-// ─── Add Job Dialog ───────────────────────────────────────────────────────────
-
-function AddJobDialog({
-  open, date, customers, employees, onClose, onSaved,
-}: {
-  open: boolean;
-  date: string;
-  customers: ConvexCustomer[];
-  employees: ConvexEmployee[];
-  onClose: () => void;
-  onSaved: (job: ConvexJob) => void;
-}) {
-  const createJobFn = useMutation(api.jobs.create);
-  const [customerId,   setCustomerId]   = useState("");
-  const [employeeId,   setEmployeeId]   = useState("");
-  const [serviceType,  setServiceType]  = useState("");
-  const [time,         setTime]         = useState("08:00");
-  const [priority,     setPriority]     = useState("medium");
-  const [revenue,      setRevenue]      = useState("350");
-  const [notes,        setNotes]        = useState("");
-  const [saving,       setSaving]       = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setCustomerId(""); setEmployeeId(""); setServiceType("");
-      setTime("08:00"); setPriority("medium"); setRevenue("350"); setNotes("");
-    }
-  }, [open]);
-
-  async function handleSave() {
-    if (!customerId || !serviceType) return;
-    setSaving(true);
-    try {
-      const job = await createJobFn({
-        customerId:             customerId as Id<"customers">,
-        employeeId:             employeeId ? (employeeId as Id<"employees">) : undefined,
-        serviceType,
-        scheduledDate:          date,
-        scheduledTime:          time,
-        priority,
-        revenue:                Number(revenue) || 0,
-        notes:                  notes || null,
-        status:                 "scheduled",
-        quantity:               1,
-        requiresFollowUp:       false,
-        followUpConfirmed:      false,
-        certificationRequired:  "fire_suppression",
-      });
-      toast.success("Job added to calendar");
-      onSaved(job);
-    } catch {
-      toast.error("Failed to create job");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const displayDate = date
-    ? new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
-    : "";
-
-  return (
-    <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Plus className="size-5 text-primary"/> Add Job
-            {date && <span className="text-muted-foreground font-normal">— {displayDate}</span>}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3 py-1">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Customer *</Label>
-            <Select value={customerId} onValueChange={setCustomerId}>
-              <SelectTrigger className="text-sm">
-                <SelectValue placeholder="Select customer…"/>
-              </SelectTrigger>
-              <SelectContent>
-                {customers.map(c => (
-                  <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Service Type *</Label>
-            <Select value={serviceType} onValueChange={setServiceType}>
-              <SelectTrigger className="text-sm">
-                <SelectValue placeholder="Select service…"/>
-              </SelectTrigger>
-              <SelectContent>
-                {SERVICE_TYPES.map(s => (
-                  <SelectItem key={s} value={s}>{s}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Assigned Tech</Label>
-              <Select value={employeeId || "__none__"} onValueChange={v => setEmployeeId(v === "__none__" ? "" : v)}>
-                <SelectTrigger className="text-sm">
-                  <SelectValue placeholder="Unassigned"/>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Unassigned</SelectItem>
-                  {employees.map(e => (
-                    <SelectItem key={e._id} value={e._id}>{e.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Time</Label>
-              <Input
-                type="time"
-                value={time}
-                onChange={e => setTime(e.target.value)}
-                className="text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Priority</Label>
-              <Select value={priority} onValueChange={setPriority}>
-                <SelectTrigger className="text-sm"><SelectValue/></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="high">High</SelectItem>
-                  <SelectItem value="medium">Medium</SelectItem>
-                  <SelectItem value="low">Low</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Revenue ($)</Label>
-              <Input
-                type="number"
-                min="0"
-                value={revenue}
-                onChange={e => setRevenue(e.target.value)}
-                className="text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Notes</Label>
-            <Input
-              placeholder="Optional notes…"
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              className="text-sm"
-            />
-          </div>
-
-          <div className="flex gap-2 pt-1">
-            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
-            <Button
-              className="flex-1"
-              disabled={!customerId || !serviceType || saving}
-              onClick={handleSave}
-            >
-              {saving ? "Saving…" : "Add to Calendar"}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 // ─── Main Calendar Page ───────────────────────────────────────────────────────
@@ -649,11 +456,9 @@ export function CalendarPage() {
       <AddJobDialog
         open={addJobOpen}
         date={addJobDate}
-        customers={customers}
-        employees={employees}
         onClose={() => setAddJobOpen(false)}
-        onSaved={job => {
-                    setAddJobOpen(false);
+        onSaved={() => {
+          setAddJobOpen(false);
           setSelectedDay(addJobDate);
         }}
       />

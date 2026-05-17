@@ -138,3 +138,39 @@ export const fillShopDays = mutation({
     return { assigned };
   },
 });
+
+export const search = query({
+  args: {
+    customerId:  v.optional(v.id("customers")),
+    serviceType: v.optional(v.string()),
+    zipCode:     v.optional(v.string()),
+    dueMonth:    v.optional(v.string()),
+    titleSearch: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    let openJobs = await ctx.db.query("openJobs").collect();
+    const employees = await ctx.db.query("employees").collect();
+    const customers = await ctx.db.query("customers").collect();
+    const empMap    = Object.fromEntries(employees.map((e: any) => [e._id, e]));
+    const custMap   = Object.fromEntries(customers.map((c: any) => [c._id, c]));
+
+    if (args.customerId)  openJobs = openJobs.filter((j: any) => j.customerId === args.customerId);
+    if (args.zipCode)     openJobs = openJobs.filter((j: any) => (j.zipCode ?? "").includes(args.zipCode!) || (j.clientAddress ?? "").includes(args.zipCode!));
+    if (args.serviceType) openJobs = openJobs.filter((j: any) => j.title.toLowerCase().includes(args.serviceType!.toLowerCase()));
+    if (args.titleSearch) {
+      const q = args.titleSearch.toLowerCase();
+      openJobs = openJobs.filter((j: any) =>
+        j.title.toLowerCase().includes(q) ||
+        (j.clientName ?? "").toLowerCase().includes(q) ||
+        (j.clientAddress ?? "").toLowerCase().includes(q)
+      );
+    }
+
+    return openJobs.map((oj: any) => ({
+      ...oj,
+      assignedEmployeeName: oj.assignedEmployeeId ? (empMap[oj.assignedEmployeeId]?.name ?? null) : null,
+      coTechnicianNames: (oj.coTechnicianIds ?? []).map((id: string) => empMap[id]?.name ?? "Unknown"),
+      customerName: oj.customerId ? (custMap[oj.customerId]?.name ?? null) : null,
+    }));
+  },
+});

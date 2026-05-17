@@ -58,8 +58,18 @@ import {
   ReturnsPage,
   ReschedulePage,
   JobStatusConfigPage,
+  ServiceTypeConfigPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
+import { useEffect } from "react";
+import { useMutation } from "convex/react";
+import { api } from "./convex/_generated/api";
+
+function ServiceTypeSeedEffect() {
+  const seed = useMutation(api.serviceTypes.seed);
+  useEffect(() => { seed({}).catch(() => {}); }, []);
+  return null;
+}
 
 // Guard: supervisors cannot access financial/accounting pages
 function ManagerOnly({ children }: { children: React.ReactNode }) {
@@ -93,6 +103,7 @@ function App() {
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light" switchable>
         <Toaster />
+        <ServiceTypeSeedEffect />
         <Routes>
           {/* Invite link — public, no auth needed */}
           <Route path="/invite" element={<InvitePage />} />
@@ -166,6 +177,8 @@ function App() {
               <Route path="/reschedules"     element={<NotTech><ReschedulePage /></NotTech>} />
               {/* Job Status Config — manager only */}
               <Route path="/job-status-config" element={<ManagerOnly><JobStatusConfigPage /></ManagerOnly>} />
+              {/* Service Type Config — manager only */}
+              <Route path="/service-type-config" element={<ManagerOnly><ServiceTypeConfigPage /></ManagerOnly>} />
 
               {/* Role-specific portals */}
               <Route path="/tech-portal"      element={<TechPortalPage />} />

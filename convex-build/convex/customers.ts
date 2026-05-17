@@ -199,3 +199,27 @@ export const listInvoices = query({
     }));
   },
 });
+
+export const quickCreate = mutation({
+  args: { name: v.string(), address: v.optional(v.string()) },
+  handler: async (ctx, { name, address }) => {
+    const id = await ctx.db.insert("customers", {
+      name,
+      facilityType: "commercial",
+      address: address ?? "",
+      contactName: "",
+      contactPhone: "",
+      inspectionFrequency: "annual",
+      isActive: true,
+    });
+    if (address) {
+      await ctx.db.insert("customerLocations", {
+        customerId: id,
+        name: "Main Location",
+        address,
+        isPrimary: true,
+      });
+    }
+    return id;
+  },
+});

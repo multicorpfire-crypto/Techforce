@@ -77,6 +77,7 @@ const managerGroups: NavGroup[] = [
       { href: "/enquiries",           label: "Enquiries",          icon: MessageSquare },
       { href: "/notifications",       label: "Notifications",      icon: Bell },
       { href: "/data-management",     label: "Data Management",    icon: Database },
+      { href: "/service-type-config", label: "Service Types",       icon: Settings2 },
       { href: "/job-status-config",   label: "Job Status Config",  icon: Settings2 },
       { href: "/settings",            label: "Settings",           icon: Settings },
     ],

@@ -220,3 +220,52 @@ export const confirmFollowup = mutation({
     await ctx.db.patch(id, { followUpConfirmed: true });
   },
 });
+
+export const search = query({
+  args: {
+    customerId:     v.optional(v.id("customers")),
+    serviceType:    v.optional(v.string()),
+    zipCode:        v.optional(v.string()),
+    dueMonth:       v.optional(v.string()),
+    locationSearch: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    let jobs = await ctx.db.query("jobs").collect();
+
+    const customers = await ctx.db.query("customers").collect();
+    const employees = await ctx.db.query("employees").collect();
+    const custMap   = Object.fromEntries(customers.map((c: any) => [c._id, c]));
+    const empMap    = Object.fromEntries(employees.map((e: any) => [e._id, e]));
+
+    if (args.customerId)  jobs = jobs.filter((j: any) => j.customerId === args.customerId);
+    if (args.serviceType) jobs = jobs.filter((j: any) => j.serviceType === args.serviceType);
+    if (args.dueMonth) {
+      jobs = jobs.filter((j: any) => {
+        const d = j.scheduledDate ?? j.dueDate ?? "";
+        return d.startsWith(args.dueMonth!);
+      });
+    }
+    if (args.zipCode) {
+      jobs = jobs.filter((j: any) => {
+        const addr = (custMap[j.customerId]?.address ?? "") + " " + (j.locationName ?? "");
+        return addr.includes(args.zipCode!);
+      });
+    }
+    if (args.locationSearch) {
+      const q = args.locationSearch.toLowerCase();
+      jobs = jobs.filter((j: any) => {
+        const loc = (j.locationName ?? "") + " " + (custMap[j.customerId]?.address ?? "");
+        return loc.toLowerCase().includes(q);
+      });
+    }
+
+    return jobs.map((j: any) => ({
+      ...j,
+      customerName:        custMap[j.customerId]?.name ?? "Unknown",
+      customerAddress:     custMap[j.customerId]?.address ?? "",
+      customerContactName: custMap[j.customerId]?.contactName ?? "",
+      customerContactPhone:custMap[j.customerId]?.contactPhone ?? "",
+      employeeName:        j.employeeId ? (empMap[j.employeeId]?.name ?? null) : null,
+    }));
+  },
+});
