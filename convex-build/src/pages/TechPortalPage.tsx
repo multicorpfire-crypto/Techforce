@@ -1,5 +1,6 @@
 import { initials, serviceTypeLabel, cn } from "@/lib/utils";
 import { useState, useEffect, useMemo, useRef } from "react";
+import { ProfitPulseWidget } from "@/components/ProfitPulseWidget";
 import { useNavigate } from "react-router-dom";
 import {
   CalendarDays,
@@ -491,6 +492,14 @@ export function TechPortalPage() {
       clockSyncedRef.current = true;
     }
   }, [myClockEntries]);
+  const clockInTimestamp = useMemo(() => {
+    if (!clockedIn) return null;
+    const sorted = [...myClockEntries].sort((a: any, b: any) =>
+      (b.timestamp as string).localeCompare(a.timestamp as string),
+    );
+    return (sorted[0]?.timestamp as string | undefined) ?? null;
+  }, [clockedIn, myClockEntries]);
+
   const [completingJob, setCompletingJob] = useState<TechJob | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
 
@@ -657,6 +666,13 @@ export function TechPortalPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Profit Pulse ── */}
+      <ProfitPulseWidget
+        employeeId={currentTech?._id ?? null}
+        clockedIn={clockedIn}
+        clockInTimestamp={clockInTimestamp}
+      />
 
       {/* Who's Off Today */}
       {todayOff.filter(r => r.employeeName !== (currentTech?.name ?? "")).length > 0 && (

@@ -22,6 +22,7 @@ import type * as jobDocuments from "../jobDocuments.js";
 import type * as jobStatuses from "../jobStatuses.js";
 import type * as jobs from "../jobs.js";
 import type * as openJobs from "../openJobs.js";
+import type * as profitPulse from "../profitPulse.js";
 import type * as recurringSchedules from "../recurringSchedules.js";
 import type * as serviceRequests from "../serviceRequests.js";
 import type * as serviceTypes from "../serviceTypes.js";
@@ -51,6 +52,7 @@ declare const fullApi: ApiFromModules<{
   jobStatuses: typeof jobStatuses;
   jobs: typeof jobs;
   openJobs: typeof openJobs;
+  profitPulse: typeof profitPulse;
   recurringSchedules: typeof recurringSchedules;
   serviceRequests: typeof serviceRequests;
   serviceTypes: typeof serviceTypes;

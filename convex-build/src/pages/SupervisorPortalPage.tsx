@@ -48,7 +48,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { ConvexEmployee, ConvexJob, ConvexTimeOff } from "@/lib/convex-types";
 
@@ -56,6 +56,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
 import { seedClockHistoryIfNeeded, addClockEntry, getLastClockEntry } from "@/lib/clockHistory";
 import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
+import { ProfitPulseWidget } from "@/components/ProfitPulseWidget";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
@@ -184,6 +185,24 @@ export function SupervisorPortalPage() {
     return last?.type === "in";
   });
 
+  const supervisorEmp = useMemo(() =>
+    employees.find(e => e.name.toLowerCase() === (user?.name ?? "").toLowerCase()) ?? null,
+    [employees, user?.name],
+  );
+  const convexSupClockIn  = useMutation(api.timeEntries.clockIn);
+  const convexSupClockOut = useMutation(api.timeEntries.clockOut);
+  const supClockEntries = (useQuery(
+    api.timeEntries.listByEmployee,
+    supervisorEmp?._id ? { employeeId: supervisorEmp._id } : "skip",
+  ) ?? []) as any[];
+  const supClockInTimestamp = useMemo(() => {
+    if (!supClockedIn) return null;
+    const sorted = [...supClockEntries].sort((a: any, b: any) =>
+      (b.timestamp as string).localeCompare(a.timestamp as string),
+    );
+    return (sorted[0]?.timestamp as string | undefined) ?? null;
+  }, [supClockedIn, supClockEntries]);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -205,12 +224,20 @@ export function SupervisorPortalPage() {
             onClick={() => {
               const newState = !supClockedIn;
               setSupClockedIn(newState);
+              const ts = new Date().toISOString();
               addClockEntry({
                 empId: supervisorEmpId,
                 empName: supervisorEmpName,
                 type: newState ? "in" : "out",
                 location: "39.2156° N, 76.8585° W — Shop, Columbia MD",
               });
+              if (supervisorEmp?._id) {
+                if (newState) {
+                  convexSupClockIn({ employeeId: supervisorEmp._id, empName: supervisorEmpName, location: "39.2156° N, 76.8585° W — Shop, Columbia MD", timestamp: ts }).catch(() => {});
+                } else {
+                  convexSupClockOut({ employeeId: supervisorEmp._id, empName: supervisorEmpName, location: "39.2156° N, 76.8585° W — Shop, Columbia MD", timestamp: ts }).catch(() => {});
+                }
+              }
             }}
           >
             {supClockedIn ? <LogOut className="size-3.5" /> : <LogIn className="size-3.5" />}
@@ -285,6 +312,13 @@ export function SupervisorPortalPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Profit Pulse (supervisor's own data only) ── */}
+      <ProfitPulseWidget
+        employeeId={supervisorEmp?._id ?? null}
+        clockedIn={supClockedIn}
+        clockInTimestamp={supClockInTimestamp}
+      />
 
       {/* Main grid */}
       <div className="grid gap-6 lg:grid-cols-5">
