@@ -401,14 +401,126 @@ const CLASS_LABELS: Record<JobClass, string> = {
 // ─── Entity config ────────────────────────────────────────────────────────────
 
 const CSV_ENTITIES = [
-  { key: "employees",        label: "Employees",      icon: Users },
-  { key: "customers",        label: "Customers",      icon: Building2 },
-  { key: "jobs",             label: "Jobs",           icon: Briefcase },
-  { key: "invoices",         label: "Invoices",       icon: FileText },
-  { key: "vans",             label: "Fleet / Vans",   icon: Car },
-  { key: "timeOffRequests",  label: "Time-Off Requests", icon: Clock },
-  { key: "serviceRequests",  label: "Service Requests", icon: ClipboardList },
+  { key: "employees",        label: "Employees",          icon: Users },
+  { key: "customers",        label: "Customers",          icon: Building2 },
+  { key: "customerLocations",label: "Customer Locations", icon: Building2 },
+  { key: "jobs",             label: "Jobs",               icon: Briefcase },
+  { key: "openJobs",         label: "Open Jobs",          icon: ListTodo },
+  { key: "invoices",         label: "Invoices",           icon: FileText },
+  { key: "vans",             label: "Fleet / Vans",       icon: Car },
+  { key: "timeOffRequests",  label: "Time-Off Requests",  icon: Clock },
+  { key: "serviceRequests",  label: "Service Requests",   icon: ClipboardList },
 ] as const;
+
+// ─── Known fields per entity (for column-mapping dropdown) ───────────────────
+
+type FieldDef = { value: string; label: string };
+
+const ENTITY_FIELDS: Record<string, FieldDef[]> = {
+  employees: [
+    { value: "name",               label: "Name" },
+    { value: "role",               label: "Role" },
+    { value: "salary",             label: "Salary" },
+    { value: "billableRate",       label: "Billable Rate" },
+    { value: "homeZip",            label: "Home ZIP" },
+    { value: "certifications",     label: "Certifications" },
+    { value: "allowedShopDays",    label: "Allowed Shop Days" },
+    { value: "shopDaysUsedYtd",    label: "Shop Days Used YTD" },
+    { value: "allowedTrainingDays","label": "Allowed Training Days" },
+    { value: "trainingDaysUsedYtd","label": "Training Days Used YTD" },
+    { value: "utilizationPct",     label: "Utilization %" },
+    { value: "isActive",           label: "Active (true/false)" },
+  ],
+  customers: [
+    { value: "name",                label: "Name" },
+    { value: "facilityType",        label: "Facility Type" },
+    { value: "address",             label: "Address" },
+    { value: "contactName",         label: "Contact Name" },
+    { value: "contactPhone",        label: "Contact Phone" },
+    { value: "inspectionFrequency", label: "Inspection Frequency" },
+    { value: "isActive",            label: "Active (true/false)" },
+    { value: "notes",               label: "Notes" },
+  ],
+  customerLocations: [
+    { value: "customerId",   label: "Customer ID" },
+    { value: "name",         label: "Location Name" },
+    { value: "address",      label: "Address" },
+    { value: "city",         label: "City" },
+    { value: "state",        label: "State" },
+    { value: "zipCode",      label: "ZIP Code" },
+    { value: "contactName",  label: "Contact Name" },
+    { value: "contactPhone", label: "Contact Phone" },
+    { value: "notes",        label: "Notes" },
+  ],
+  jobs: [
+    { value: "customerId",          label: "Customer ID" },
+    { value: "customer",            label: "Customer Name" },
+    { value: "employeeId",          label: "Employee ID" },
+    { value: "tech",                label: "Technician Name" },
+    { value: "scheduledDate",       label: "Scheduled Date" },
+    { value: "dueDate",             label: "Due Date" },
+    { value: "time",                label: "Time" },
+    { value: "serviceType",         label: "Service Type" },
+    { value: "status",              label: "Status" },
+    { value: "invoiceStatus",       label: "Invoice Status" },
+    { value: "priority",            label: "Priority" },
+    { value: "revenue",             label: "Revenue ($)" },
+    { value: "quantity",            label: "Quantity" },
+    { value: "notes",               label: "Notes" },
+    { value: "certificationRequired","label": "Cert Required" },
+    { value: "requiresFollowUp",    label: "Requires Follow-Up" },
+    { value: "sfJobNumber",         label: "SF Job Number" },
+    { value: "address",             label: "Address" },
+  ],
+  openJobs: [
+    { value: "title",          label: "Title" },
+    { value: "clientName",     label: "Client Name" },
+    { value: "clientAddress",  label: "Client Address" },
+    { value: "zipCode",        label: "ZIP Code" },
+    { value: "certRequired",   label: "Cert Required" },
+    { value: "priority",       label: "Priority" },
+    { value: "notes",          label: "Notes" },
+  ],
+  invoices: [
+    { value: "customerId",     label: "Customer ID" },
+    { value: "jobId",          label: "Job ID" },
+    { value: "invoiceNumber",  label: "Invoice Number" },
+    { value: "amount",         label: "Amount ($)" },
+    { value: "status",         label: "Status" },
+    { value: "dueDate",        label: "Due Date" },
+    { value: "issuedDate",     label: "Issued Date" },
+    { value: "notes",          label: "Notes" },
+  ],
+  vans: [
+    { value: "name",               label: "Van Name" },
+    { value: "licensePlate",       label: "License Plate" },
+    { value: "make",               label: "Make" },
+    { value: "model",              label: "Model" },
+    { value: "year",               label: "Year" },
+    { value: "color",              label: "Color" },
+    { value: "assignedEmployeeId", label: "Assigned Employee ID" },
+    { value: "status",             label: "Status" },
+    { value: "notes",              label: "Notes" },
+  ],
+  timeOffRequests: [
+    { value: "employeeId",  label: "Employee ID" },
+    { value: "startDate",   label: "Start Date" },
+    { value: "endDate",     label: "End Date" },
+    { value: "timeOffType", label: "Type" },
+    { value: "status",      label: "Status" },
+    { value: "notes",       label: "Notes" },
+  ],
+  serviceRequests: [
+    { value: "customerId",    label: "Customer ID" },
+    { value: "title",         label: "Title" },
+    { value: "description",   label: "Description" },
+    { value: "status",        label: "Status" },
+    { value: "priority",      label: "Priority" },
+    { value: "locationName",  label: "Location Name" },
+    { value: "preferredDate", label: "Preferred Date" },
+    { value: "notes",         label: "Notes" },
+  ],
+};
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
@@ -420,10 +532,12 @@ export function DataManagementPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Editable import grid state ────────────────────────────────────────────
-  const [editedImport,  setEditedImport]    = useState<EditedImport>({});
-  const [editingSheet,  setEditingSheet]    = useState<string>("");
-  const [editingCell,   setEditingCell]     = useState<{ row: number; col: string } | null>(null);
-  const [editingHeader, setEditingHeader]   = useState<string | null>(null);
+  const [editedImport,         setEditedImport]         = useState<EditedImport>({});
+  const [editingSheet,         setEditingSheet]         = useState<string>("");
+  const [editingCell,          setEditingCell]          = useState<{ row: number; col: string } | null>(null);
+  const [editingHeader,        setEditingHeader]        = useState<string | null>(null);
+  const [headerCustomMode,     setHeaderCustomMode]     = useState<string | null>(null);
+  const [sheetPendingCategory, setSheetPendingCategory] = useState<Set<string>>(new Set());
 
   // ── Job classification state ───────────────────────────────────────────────
   const [jobClassMap,      setJobClassMap]      = useState<Record<number, JobClass>>({});
@@ -486,6 +600,7 @@ export function DataManagementPage() {
     if (!importPreview) {
       setEditedImport({}); setEditingSheet("");
       setJobClassMap({}); setSelectedJobRows(new Set());
+      setSheetPendingCategory(new Set());
       return;
     }
     const SKIP = new Set(["fingerprint", "fileLabel", "duplicate"]);
@@ -596,7 +711,11 @@ export function DataManagementPage() {
     const headers = Object.keys(rows[0] ?? {});
     const entity = detectEntity(filename) ?? detectEntityFromHeaders(headers);
     if (!entity) {
-      toast.error(`Can't detect entity from "${filename}" or its columns (${headers.slice(0,5).join(", ")}…). Rename file to employees.csv / customers.csv / jobs.csv / invoices.csv, or include a recognizable column.`);
+      // Don't fail — load the data and ask the user to assign a category
+      const key = filename.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_]/g, "_") || "imported_data";
+      toast.warning(`Could not auto-detect data type for "${filename}". Use the Category dropdown to assign it before importing.`);
+      setSheetPendingCategory(new Set([key]));
+      setImportPreview(buildPreview({ [key]: rows } as DataBundle, makeFingerprint(text), filename));
       return;
     }
     toast.success(`Detected as ${entity} (${rows.length} rows)`);
@@ -608,8 +727,9 @@ export function DataManagementPage() {
     import("xlsx").then(XLSX => {
       const wb = XLSX.read(buffer, { type: "array" });
       const bundle: Record<string, Record<string, unknown>[]> = {};
+      const pending = new Set<string>();
       const detections: string[] = [];
-      const skipped: string[] = [];
+      const undetected: string[] = [];
       for (const sheetName of wb.SheetNames) {
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName]);
         if (!rows.length) continue;
@@ -618,21 +738,29 @@ export function DataManagementPage() {
           detectEntity(sheetName) ??
           detectEntity(filename) ??
           detectEntityFromHeaders(headers);
-        if (!entity) { skipped.push(sheetName); continue; }
-        if (bundle[entity]) bundle[entity].push(...rows);
-        else bundle[entity] = rows;
-        detections.push(`${sheetName} → ${entity} (${rows.length})`);
+        if (!entity) {
+          // Don't skip — load with sheet name as key, mark as needing category assignment
+          const key = sheetName.replace(/[^a-zA-Z0-9_]/g, "_") || `sheet_${Object.keys(bundle).length + 1}`;
+          bundle[key] = rows;
+          pending.add(key);
+          undetected.push(sheetName);
+        } else {
+          if (bundle[entity]) bundle[entity].push(...rows);
+          else bundle[entity] = rows;
+          detections.push(`${sheetName} → ${entity} (${rows.length})`);
+        }
       }
-      if (detections.length) toast.success(`Detected sheets: ${detections.join("; ")}`);
-      if (skipped.length) toast.warning(`Skipped unrecognized sheet(s): ${skipped.join(", ")}`);
+      if (detections.length) toast.success(`Detected: ${detections.join("; ")}`);
+      if (undetected.length) toast.warning(`Unrecognized sheet(s): ${undetected.join(", ")} — use the Category dropdown to assign them.`);
       if (!Object.keys(bundle).length) {
-        toast.error("No recognisable entity sheets found in the workbook.");
+        toast.error("No data sheets found in the workbook.");
         return;
       }
+      if (pending.size) setSheetPendingCategory(pending);
       const fp = makeFingerprint(filename + JSON.stringify(Object.keys(bundle)) + JSON.stringify(
         Object.values(bundle).map(a => a.length)
       ));
-      setImportPreview(buildPreview(bundle, fp, filename));
+      setImportPreview(buildPreview(bundle as DataBundle, fp, filename));
     }).catch(() => toast.error("Failed to load Excel parser"));
   }
 
@@ -841,6 +969,24 @@ export function DataManagementPage() {
       sheet.rows = [...sheet.rows, blank];
       return { ...prev, [sheetKey]: sheet };
     });
+  }
+
+  // Rename a sheet's entity-type key (e.g. "Sales_Report" → "jobs")
+  function renameSheet(oldKey: string, newKey: string) {
+    if (oldKey === newKey || !editedImport[oldKey] || !newKey) return;
+    setEditedImport(prev => {
+      const next: EditedImport = {};
+      for (const [k, v] of Object.entries(prev)) {
+        next[k === oldKey ? newKey : k] = v;
+      }
+      return next;
+    });
+    setSheetPendingCategory(prev => {
+      const next = new Set(prev);
+      next.delete(oldKey);
+      return next;
+    });
+    if (editingSheet === oldKey) setEditingSheet(newKey);
   }
 
   // ─── Preview entity counts ────────────────────────────────────────────────
@@ -1122,21 +1268,75 @@ export function DataManagementPage() {
                   {/* Entity tabs */}
                   {Object.keys(editedImport).length > 0 ? (
                     <>
+                      {/* Tab switcher (only shown when multiple sheets) */}
                       {Object.keys(editedImport).length > 1 && (
                         <div className="flex gap-1.5 flex-wrap">
                           {Object.keys(editedImport).map(key => (
                             <button
                               key={key}
-                              onClick={() => { setEditingSheet(key); setEditingCell(null); setEditingHeader(null); }}
-                              className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors ${
+                              onClick={() => { setEditingSheet(key); setEditingCell(null); setEditingHeader(null); setHeaderCustomMode(null); }}
+                              className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors flex items-center gap-1 ${
                                 editingSheet === key
                                   ? "bg-primary text-primary-foreground border-primary"
                                   : "bg-background border-muted-foreground/20 hover:bg-muted"
                               }`}
                             >
-                              {key} <span className="opacity-60">({editedImport[key].rows.length})</span>
+                              {sheetPendingCategory.has(key) && (
+                                <AlertTriangle className="size-3 text-amber-500" />
+                              )}
+                              {CSV_ENTITIES.find(e => e.key === key)?.label ?? key}
+                              <span className="opacity-60">({editedImport[key].rows.length})</span>
                             </button>
                           ))}
+                        </div>
+                      )}
+
+                      {/* ── Category + Column-mapping bar ── */}
+                      {editingSheet && editedImport[editingSheet] && (
+                        <div className={`rounded-lg border p-3 space-y-2 ${
+                          sheetPendingCategory.has(editingSheet)
+                            ? "border-amber-300 bg-amber-50/70"
+                            : "border-muted bg-muted/30"
+                        }`}>
+                          {/* Entity-type row */}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-medium text-foreground shrink-0">
+                              Data category:
+                            </span>
+                            <select
+                              value={CSV_ENTITIES.some(e => e.key === editingSheet) ? editingSheet : ""}
+                              onChange={e => { if (e.target.value) renameSheet(editingSheet, e.target.value); }}
+                              className={`border rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:ring-1 bg-white ${
+                                sheetPendingCategory.has(editingSheet)
+                                  ? "border-amber-400 focus:ring-amber-500 font-semibold text-amber-800"
+                                  : "border-muted-foreground/30 focus:ring-primary"
+                              }`}
+                            >
+                              {!CSV_ENTITIES.some(e => e.key === editingSheet) && (
+                                <option value="">— Select a category —</option>
+                              )}
+                              {CSV_ENTITIES.map(({ key, label }) => (
+                                <option key={key} value={key}>{label}</option>
+                              ))}
+                            </select>
+                            {sheetPendingCategory.has(editingSheet) ? (
+                              <span className="text-xs text-amber-700 font-medium flex items-center gap-1">
+                                <AlertTriangle className="size-3" />
+                                Assign a category before importing
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                {editedImport[editingSheet].rows.length} row{editedImport[editingSheet].rows.length !== 1 ? "s" : ""}
+                                {" · "}{editedImport[editingSheet].headers.length} column{editedImport[editingSheet].headers.length !== 1 ? "s" : ""}
+                              </span>
+                            )}
+                          </div>
+                          {/* Column mapping hint */}
+                          {CSV_ENTITIES.some(e => e.key === editingSheet) && (
+                            <p className="text-[11px] text-muted-foreground">
+                              Click any <span className="font-semibold text-foreground">column header</span> in the table below to map it to a known {CSV_ENTITIES.find(e => e.key === editingSheet)?.label ?? editingSheet} field, or type a custom name.
+                            </p>
+                          )}
                         </div>
                       )}
 
@@ -1290,30 +1490,73 @@ export function DataManagementPage() {
                                 {editingSheet === "jobs" && (
                                   <th className="px-2 py-2 border-b border-r border-border font-medium text-center w-20 text-muted-foreground/70">Type</th>
                                 )}
-                                {editedImport[editingSheet].headers.map((h, hi) => (
-                                  <th key={hi} className="px-1 py-1 border-b border-r border-border font-medium min-w-[90px]">
-                                    {editingHeader === `${editingSheet}:${hi}` ? (
-                                      <input
-                                        autoFocus
-                                        defaultValue={h}
-                                        onBlur={e => { renameHeader(editingSheet, hi, e.target.value); setEditingHeader(null); }}
-                                        onKeyDown={e => {
-                                          if (e.key === "Enter") e.currentTarget.blur();
-                                          if (e.key === "Escape") setEditingHeader(null);
-                                        }}
-                                        className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
-                                      />
-                                    ) : (
-                                      <button
-                                        onClick={() => setEditingHeader(`${editingSheet}:${hi}`)}
-                                        title="Click to rename column"
-                                        className="w-full text-left px-1.5 py-0.5 hover:bg-primary/10 rounded font-semibold text-foreground truncate block"
-                                      >
-                                        {h}
-                                      </button>
-                                    )}
-                                  </th>
-                                ))}
+                                {editedImport[editingSheet].headers.map((h, hi) => {
+                                  const headerKey = `${editingSheet}:${hi}`;
+                                  const isEditing = editingHeader === headerKey;
+                                  const isCustomMode = headerCustomMode === headerKey;
+                                  const knownFields = ENTITY_FIELDS[editingSheet] ?? [];
+                                  const isKnownField = knownFields.some(f => f.value === h);
+                                  return (
+                                    <th key={hi} className="px-1 py-1 border-b border-r border-border font-medium min-w-[110px]">
+                                      {isEditing ? (
+                                        isCustomMode || !knownFields.length ? (
+                                          // Plain text input (custom mode or no known fields for this entity)
+                                          <input
+                                            autoFocus
+                                            defaultValue={h}
+                                            onBlur={e => {
+                                              renameHeader(editingSheet, hi, e.target.value);
+                                              setEditingHeader(null);
+                                              setHeaderCustomMode(null);
+                                            }}
+                                            onKeyDown={e => {
+                                              if (e.key === "Enter") e.currentTarget.blur();
+                                              if (e.key === "Escape") { setEditingHeader(null); setHeaderCustomMode(null); }
+                                            }}
+                                            className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
+                                          />
+                                        ) : (
+                                          // Field-mapping dropdown
+                                          <select
+                                            autoFocus
+                                            value={isKnownField ? h : ""}
+                                            onChange={e => {
+                                              if (e.target.value === "__custom__") {
+                                                setHeaderCustomMode(headerKey);
+                                              } else if (e.target.value) {
+                                                renameHeader(editingSheet, hi, e.target.value);
+                                                setEditingHeader(null);
+                                              }
+                                            }}
+                                            onBlur={() => { setEditingHeader(null); setHeaderCustomMode(null); }}
+                                            className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
+                                          >
+                                            {!isKnownField && <option value="">— map to field —</option>}
+                                            {knownFields.map(f => (
+                                              <option key={f.value} value={f.value}>
+                                                {f.label}
+                                              </option>
+                                            ))}
+                                            <option value="__custom__">Other (type custom name)…</option>
+                                          </select>
+                                        )
+                                      ) : (
+                                        <button
+                                          onClick={() => { setEditingHeader(headerKey); setHeaderCustomMode(null); }}
+                                          title={knownFields.length ? "Click to map to a system field" : "Click to rename column"}
+                                          className={`w-full text-left px-1.5 py-0.5 hover:bg-primary/10 rounded font-semibold truncate block ${
+                                            isKnownField ? "text-emerald-700" : "text-foreground"
+                                          }`}
+                                        >
+                                          {h}
+                                          {!isKnownField && knownFields.length > 0 && (
+                                            <span className="text-[9px] text-amber-500 ml-1">↕</span>
+                                          )}
+                                        </button>
+                                      )}
+                                    </th>
+                                  );
+                                })}
                                 <th className="px-2 py-2 border-b border-border w-8" />
                               </tr>
                             </thead>
@@ -1436,7 +1679,7 @@ export function DataManagementPage() {
                     <div className="flex gap-2">
                       <button
                         onClick={handleImport}
-                        disabled={loading === "import" || Object.keys(editedImport).length === 0}
+                        disabled={loading === "import" || Object.keys(editedImport).length === 0 || sheetPendingCategory.size > 0}
                         className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
                       >
                         {loading === "import"
