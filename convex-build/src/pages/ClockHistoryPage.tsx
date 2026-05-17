@@ -86,12 +86,13 @@ export function ClockHistoryPage() {
   const userName = user?.name ?? "User";
   const [selectedWeek, setSelectedWeek] = useState<string>("all");
 
-  // Find the Convex employee record by name
+  // Find the Convex employee record — by _id first (invite link), then by name (demo login)
   const employees = (useQuery(api.employees.list) ?? []) as any[];
-  const currentEmp = useMemo(
-    () => employees.find((e: any) => e.name?.toLowerCase() === userName.toLowerCase()),
-    [employees, userName]
-  );
+  const currentEmp = useMemo(() => {
+    const byId = user?.id ? employees.find((e: any) => String(e._id) === user.id) : null;
+    if (byId) return byId;
+    return employees.find((e: any) => e.name?.toLowerCase() === userName.toLowerCase());
+  }, [employees, user?.id, userName]);
 
   const convexEntries = (useQuery(
     api.timeEntries.listByEmployee,

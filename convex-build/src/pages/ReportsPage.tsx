@@ -12,7 +12,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   Legend,
@@ -26,6 +26,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import {
   Tabs,
@@ -33,8 +42,120 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { CheckCircle2 } from "lucide-react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+
+// ─── Schedule Report Dialog ──────────────────────────────────────────────────
+
+type ReportSchedule = { email: string; frequency: string; reportType: string; dayOfWeek: string };
+const SCHED_KEY = "tfpro-report-schedule";
+
+function ScheduleDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [saved, setSaved] = useState(false);
+  const [form, setForm] = useState<ReportSchedule>(() => {
+    try {
+      const s = localStorage.getItem(SCHED_KEY);
+      return s ? JSON.parse(s) : { email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" };
+    } catch { return { email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" }; }
+  });
+
+  function save() {
+    try { localStorage.setItem(SCHED_KEY, JSON.stringify(form)); } catch {}
+    setSaved(true);
+    setTimeout(() => { setSaved(false); onClose(); }, 1800);
+  }
+
+  function remove() {
+    try { localStorage.removeItem(SCHED_KEY); } catch {}
+    setForm({ email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" });
+    onClose();
+  }
+
+  const isValid = form.email.includes("@");
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Mail className="size-4 text-red-600" /> Schedule Report Delivery
+          </DialogTitle>
+        </DialogHeader>
+
+        {saved ? (
+          <div className="py-8 flex flex-col items-center gap-3 text-center">
+            <CheckCircle2 className="size-12 text-emerald-500" />
+            <div className="font-semibold text-lg">Report scheduled!</div>
+            <div className="text-sm text-muted-foreground">
+              We'll send your {form.reportType === "revenue" ? "Revenue & Profit" : "Full"} report to <strong>{form.email}</strong> {form.frequency === "weekly" ? `every ${form.dayOfWeek.charAt(0).toUpperCase() + form.dayOfWeek.slice(1)}` : form.frequency === "monthly" ? "on the 1st of each month" : "quarterly"}.
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sched-email">Email Address</Label>
+              <Input id="sched-email" type="email" placeholder="admin@multicorp.com"
+                value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Frequency</Label>
+              <div className="flex gap-2">
+                {(["weekly", "monthly", "quarterly"] as const).map(f => (
+                  <button key={f} onClick={() => setForm(p => ({ ...p, frequency: f }))}
+                    className={`flex-1 py-2 text-xs font-semibold rounded-lg border-2 capitalize transition-all ${form.frequency === f ? "border-red-600 bg-red-50 text-red-700" : "border-border hover:border-gray-300"}`}>
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {form.frequency === "weekly" && (
+              <div className="space-y-1.5">
+                <Label>Day of week</Label>
+                <div className="flex gap-1 flex-wrap">
+                  {["monday","tuesday","wednesday","thursday","friday"].map(d => (
+                    <button key={d} onClick={() => setForm(p => ({ ...p, dayOfWeek: d }))}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border capitalize transition-all ${form.dayOfWeek === d ? "bg-red-600 border-red-600 text-white" : "border-border hover:border-gray-400"}`}>
+                      {d.slice(0, 3)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label>Report Contents</Label>
+              <div className="flex gap-2">
+                {([["revenue", "Revenue & Profit"], ["full", "Full Report"]] as const).map(([v, label]) => (
+                  <button key={v} onClick={() => setForm(p => ({ ...p, reportType: v }))}
+                    className={`flex-1 py-2 text-xs font-semibold rounded-lg border-2 transition-all ${form.reportType === v ? "border-red-600 bg-red-50 text-red-700" : "border-border hover:border-gray-300"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!saved && (
+          <DialogFooter className="flex gap-2">
+            {localStorage.getItem(SCHED_KEY) && (
+              <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 mr-auto" onClick={remove}>
+                Remove schedule
+              </Button>
+            )}
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button disabled={!isValid} onClick={save} className="bg-red-600 hover:bg-red-700 text-white">
+              <Mail className="size-3.5 mr-1.5" /> Save Schedule
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -73,6 +194,9 @@ function initials(name: string) {
 
 export function ReportsPage() {
   const [activePeriod, setActivePeriod] = useState<"YTD" | "Q1" | "Q2" | "Q3" | "Q4">("YTD");
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [hasSchedule, setHasSchedule] = useState(() => !!localStorage.getItem(SCHED_KEY));
+  useEffect(() => { setHasSchedule(!!localStorage.getItem(SCHED_KEY)); }, [showSchedule]);
   const invoices    = (useQuery(api.invoices.list)   ?? []) as any[];
   const employees   = (useQuery(api.employees.list) ?? []) as any[];
   const rawJobs     = (useQuery(api.jobs.list)       ?? []) as any[];
@@ -283,9 +407,11 @@ export function ReportsPage() {
           <Button variant="outline" size="sm" className="gap-1.5" onClick={downloadRevenueCsv}>
             <FileSpreadsheet className="size-3.5" /> Export CSV
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5">
+          <Button variant="outline" size="sm" className="gap-1.5 relative" onClick={() => setShowSchedule(true)}>
             <Mail className="size-3.5" /> Schedule
+            {hasSchedule && <span className="absolute -top-1 -right-1 size-2 rounded-full bg-emerald-500" />}
           </Button>
+          <ScheduleDialog open={showSchedule} onClose={() => setShowSchedule(false)} />
         </div>
       </div>
 

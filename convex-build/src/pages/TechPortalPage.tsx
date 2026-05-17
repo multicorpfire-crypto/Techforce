@@ -421,10 +421,15 @@ export function TechPortalPage() {
   const today     = new Date().toISOString().slice(0, 10);
   const todayOff  = timeoffs.filter(t => t.status === "approved" && t.startDate <= today && t.endDate >= today);
 
-  // Match by name (user.name entered at login) so the tech portal shows the
-  // correct person regardless of how auth IDs are stored.
+  // Match by Convex _id first (invite-linked accounts), then by name (demo login).
   const currentTech = useMemo((): ConvexEmployee | null => {
     if (!employees.length) return null;
+    // Invite link embeds the Convex _id as user.id — match directly
+    const byId = user?.id
+      ? employees.find(e => String(e._id) === user.id)
+      : null;
+    if (byId) return byId;
+    // Demo login: match by display name
     const byName = user?.name
       ? employees.find(e => e.name.toLowerCase() === user.name!.toLowerCase())
       : null;
@@ -432,7 +437,7 @@ export function TechPortalPage() {
     // Fallback: first employee whose role is a tech role
     const techRoles = ["suppression_lead", "extinguisher_tech", "sprinkler_tech", "helper"];
     return employees.find(e => techRoles.includes(e.role)) ?? employees[0];
-  }, [employees, user?.name]);
+  }, [employees, user?.id, user?.name]);
 
   // All regular jobs assigned to this tech — past, present, and future.
   const regularJobs = useMemo((): TechJob[] => {

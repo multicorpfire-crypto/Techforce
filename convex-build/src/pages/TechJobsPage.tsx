@@ -219,13 +219,17 @@ export function TechJobsPage() {
 
   const currentTech = useMemo((): ConvexEmployee | null => {
     if (!employees.length) return null;
+    const byId = user?.id
+      ? employees.find(e => String(e._id) === user.id)
+      : null;
+    if (byId) return byId;
     const byName = user?.name
       ? employees.find(e => e.name.toLowerCase() === user.name!.toLowerCase())
       : null;
     if (byName) return byName;
     const techRoles = ["suppression_lead", "extinguisher_tech", "sprinkler_tech", "helper"];
     return employees.find(e => techRoles.includes(e.role)) ?? employees[0];
-  }, [employees, user?.name]);
+  }, [employees, user?.id, user?.name]);
 
   const regularJobs = useMemo((): TechJob[] => {
     if (!currentTech) return [];

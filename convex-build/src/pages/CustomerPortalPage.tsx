@@ -435,17 +435,17 @@ export function CustomerPortalPage() {
   const apiJobs      = (useQuery(api.jobs.list)      ?? []) as ConvexJob[];
   const apiInvoices  = (useQuery(api.invoices.list)  ?? []) as ConvexInvoice[];
 
-  // This app uses a demo auth system where the customer picker assigns a
-  // sequential number (1-based). We resolve that number to a Convex document
-  // by sorting all customers deterministically by creation time and picking
-  // the nth entry. Data is then filtered by the resolved Convex _id so
-  // cross-customer data leakage is impossible once the document is identified.
-  // myCust is computed here — before the service-requests query — so the query
-  // can be scoped to this customer's ID and never returns another account's data.
-  const customerPickerIndex = Math.max(1, parseInt(userId.replace(/\D/g, ""), 10) || 1);
-  const sortedCustomers = [...allCustomers].sort((a, b) => a._creationTime - b._creationTime);
-  const myCust: ConvexCustomer | undefined =
-    customerPickerIndex <= sortedCustomers.length ? sortedCustomers[customerPickerIndex - 1] : undefined;
+  // Resolve the current customer record.
+  // Invite-linked accounts: user.id is the Convex _id — match directly.
+  // Demo login: user.id is a sequential number — fall back to sorted-index lookup.
+  const myCust: ConvexCustomer | undefined = (() => {
+    if (!allCustomers.length) return undefined;
+    const byId = allCustomers.find(c => String(c._id) === userId);
+    if (byId) return byId;
+    const customerPickerIndex = Math.max(1, parseInt(userId.replace(/\D/g, ""), 10) || 1);
+    const sortedCustomers = [...allCustomers].sort((a, b) => a._creationTime - b._creationTime);
+    return customerPickerIndex <= sortedCustomers.length ? sortedCustomers[customerPickerIndex - 1] : undefined;
+  })();
 
   // Service requests are scoped to myCust._id. "skip" keeps the query inactive
   // while allCustomers is still loading, preventing cross-account data exposure.
