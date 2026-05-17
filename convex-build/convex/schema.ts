@@ -107,6 +107,7 @@ export default defineSchema({
     lineItems: v.array(
       v.object({
         service: v.string(),
+        partNo: v.optional(v.string()),
         quantity: v.number(),
         rate: v.number(),
         total: v.number(),
@@ -114,6 +115,10 @@ export default defineSchema({
     ),
     totalAmount: v.number(),
     status: v.string(),
+    notes: v.optional(v.string()),
+    customerAddress: v.optional(v.string()),
+    poNumber: v.optional(v.string()),
+    scheduledDate: v.optional(v.string()),
   })
     .index("by_customer", ["customerId"])
     .index("by_job", ["jobId"]),
@@ -123,7 +128,21 @@ export default defineSchema({
     address: v.string(),
     phone: v.string(),
     logoUrl: v.optional(v.string()),
+    defaultLineItems: v.optional(v.array(v.object({
+      description: v.string(),
+      partNo: v.optional(v.string()),
+    }))),
   }),
+
+  jobDocuments: defineTable({
+    jobId: v.id("jobs"),
+    name: v.string(),
+    fileType: v.string(),
+    dataUrl: v.string(),
+    uploadedAt: v.number(),
+    uploadedBy: v.optional(v.string()),
+    fileSize: v.optional(v.number()),
+  }).index("by_job", ["jobId"]),
 
   timeOffRequests: defineTable({
     employeeId: v.id("employees"),

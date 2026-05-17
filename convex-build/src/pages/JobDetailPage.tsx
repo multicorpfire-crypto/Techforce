@@ -10,8 +10,9 @@ import {
   Upload, CheckCircle2, Clock, AlertCircle,
   RotateCcw, CalendarClock, RefreshCw, Save, X,
   Edit2, User, DollarSign, Calendar, ChevronRight,
-  Phone, Mail, UserPlus, Users, Trash2, Receipt,
+  Phone, Mail, UserPlus, Users, Trash2, Receipt, Paperclip, Download,
 } from "lucide-react";
+import { downloadInvoicePdf } from "@/lib/docDownload";
 import { formatCurrency, statusColor } from "@/lib/utils";
 import type { ConvexJob } from "@/lib/convex-types";
 
@@ -50,7 +51,7 @@ const SERVICE_TYPES = [
   "fire_alarm_test","standpipe_test","kitchen_suppression","other",
 ];
 
-type Tab = "info" | "map" | "photo" | "notes";
+type Tab = "info" | "map" | "photo" | "docs" | "notes";
 
 // ── Lazy map ──────────────────────────────────────────────────────────────────
 const LeafletMapContainer = lazy(() => import("react-leaflet").then(m => ({ default: m.MapContainer })));
@@ -134,6 +135,174 @@ function PhotoTab({ jobId }: { jobId: string }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Docs Tab ──────────────────────────────────────────────────────────────────
+function DocsTab({ jobId, jobInvoice, job }: { jobId: string; jobInvoice: any; job: any }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const docs    = (useQuery(api.jobDocuments.list, jobId ? { jobId: jobId as Id<"jobs"> } : "skip") ?? []) as any[];
+  const addDoc  = useMutation(api.jobDocuments.add);
+  const removeDoc = useMutation(api.jobDocuments.remove);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleFiles(files: FileList | null) {
+    if (!files) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const reader = new FileReader();
+        await new Promise<void>(resolve => {
+          reader.onload = async e => {
+            const dataUrl = e.target?.result as string;
+            await addDoc({
+              jobId: jobId as Id<"jobs">,
+              name: file.name,
+              fileType: file.type || "application/octet-stream",
+              dataUrl,
+              fileSize: file.size,
+              uploadedBy: "Manager",
+            });
+            resolve();
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+      toast.success("Document(s) uploaded");
+    } catch (e) { toast.error(String(e)); }
+    finally { setUploading(false); }
+  }
+
+  function openDoc(doc: any) {
+    const win = window.open();
+    if (!win) return;
+    if (doc.fileType.startsWith("image/")) {
+      win.document.write(`<html><body style="margin:0;background:#111"><img src="${doc.dataUrl}" style="max-width:100%;display:block;margin:auto" /></body></html>`);
+    } else {
+      const a = win.document.createElement("a");
+      a.href = doc.dataUrl;
+      a.download = doc.name;
+      win.document.body.appendChild(a);
+      a.click();
+      win.close();
+    }
+  }
+
+  const isImage = (type: string) => type.startsWith("image/");
+  const fileIcon = (type: string) => {
+    if (isImage(type)) return "🖼️";
+    if (type === "application/pdf") return "📄";
+    if (type.includes("word")) return "📝";
+    return "📎";
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Invoice section */}
+      {jobInvoice && (
+        <div className="bg-white rounded-xl border p-4 space-y-3">
+          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
+            <Receipt className="size-3" /> Linked Invoice
+          </p>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="space-y-0.5">
+              <p className="font-mono font-semibold text-sm text-red-700">{jobInvoice.invoiceNumber}</p>
+              <p className="text-xs text-gray-500">{jobInvoice.customerName} · {formatCurrency(jobInvoice.totalAmount)}</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => downloadInvoicePdf({
+                  invoiceNumber: jobInvoice.invoiceNumber,
+                  customerName: jobInvoice.customerName,
+                  customerAddress: jobInvoice.customerAddress,
+                  techName: jobInvoice.techName,
+                  status: jobInvoice.status,
+                  totalAmount: jobInvoice.totalAmount,
+                  lineItems: jobInvoice.lineItems,
+                  notes: jobInvoice.notes,
+                  scheduledDate: job?.scheduledDate,
+                  jobNumber: jobId?.slice(-8).toUpperCase(),
+                })}
+                className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium"
+              >
+                <Download className="size-3.5" /> Download Invoice
+              </button>
+            </div>
+          </div>
+          <div className="space-y-1">
+            {(jobInvoice.lineItems ?? []).map((li: any, i: number) => (
+              <div key={i} className="flex justify-between text-xs text-gray-600">
+                <span className="flex-1">{li.service}</span>
+                <span>{li.quantity} × {formatCurrency(li.rate)}</span>
+                <span className="font-semibold ml-3">{formatCurrency(li.total)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Uploaded documents */}
+      <div className="bg-white rounded-xl border p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
+            <Paperclip className="size-3" /> Job Documents ({docs.length})
+          </p>
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium disabled:opacity-50"
+          >
+            <Upload className="size-3.5" /> {uploading ? "Uploading…" : "Add File"}
+          </button>
+          <input ref={fileRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt" className="hidden"
+            onChange={e => handleFiles(e.target.files)} />
+        </div>
+
+        {docs.length === 0 ? (
+          <div onClick={() => fileRef.current?.click()}
+            className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-10 cursor-pointer hover:bg-gray-50">
+            <Paperclip className="size-8 text-gray-300" />
+            <p className="text-sm text-gray-400">Click to attach files (PDF, images, docs)</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {docs.map((doc: any) => (
+              <div key={doc._id} className="flex items-center gap-3 p-2.5 rounded-lg border hover:bg-gray-50 group">
+                {isImage(doc.fileType) ? (
+                  <img src={doc.dataUrl} alt={doc.name}
+                    className="w-10 h-10 object-cover rounded-md border shrink-0" />
+                ) : (
+                  <div className="w-10 h-10 rounded-md border bg-gray-100 flex items-center justify-center text-lg shrink-0">
+                    {fileIcon(doc.fileType)}
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{doc.name}</p>
+                  <p className="text-xs text-gray-400">
+                    {doc.fileSize ? `${(doc.fileSize / 1024).toFixed(0)} KB · ` : ""}
+                    {new Date(doc.uploadedAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button onClick={() => openDoc(doc)}
+                    className="p-1.5 rounded-lg hover:bg-blue-100 text-blue-600" title="View / Download">
+                    <Download className="size-3.5" />
+                  </button>
+                  <button onClick={async () => { await removeDoc({ id: doc._id as Id<"jobDocuments"> }); toast.success("Removed"); }}
+                    className="p-1.5 rounded-lg hover:bg-red-100 text-red-500" title="Remove">
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <p className="text-[11px] text-gray-400 text-center">
+        Documents are stored in the cloud and accessible from any device. Recurring jobs share their document history.
+      </p>
     </div>
   );
 }
@@ -509,6 +678,7 @@ export function JobDetailPage() {
     { id:"info",  label:"Details", icon:Info },
     { id:"map",   label:"Map",     icon:MapPin },
     { id:"photo", label:"Photos",  icon:Camera },
+    { id:"docs",  label:"Docs",    icon:Paperclip },
     { id:"notes", label:"Notes",   icon:FileText },
   ];
 
@@ -687,6 +857,9 @@ export function JobDetailPage() {
 
             {/* ── PHOTO TAB ── */}
             {tab === "photo" && <PhotoTab jobId={id ?? "unknown"} />}
+
+            {/* ── DOCS TAB ── */}
+            {tab === "docs" && <DocsTab jobId={id ?? "unknown"} jobInvoice={jobInvoice} job={job} />}
 
             {/* ── NOTES TAB ── */}
             {tab === "notes" && (

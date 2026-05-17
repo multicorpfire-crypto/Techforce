@@ -6,10 +6,11 @@ import type { ConvexInvoice, ConvexCustomer, ConvexEmployee } from "@/lib/convex
 import {
   FileText, Plus, X, ChevronDown, ChevronUp, Bot, Scan,
   Send, CheckCircle2, RefreshCw, DollarSign, Edit3, Loader2,
-  ImageIcon, AlertCircle, Briefcase,
+  ImageIcon, AlertCircle, Briefcase, Download, Bookmark, Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, statusColor } from "@/lib/utils";
+import { downloadInvoicePdf } from "@/lib/docDownload";
 import ReactMarkdown from "react-markdown";
 
 type Tab = "list" | "scan" | "ai";
@@ -200,6 +201,23 @@ function InvoiceListTab() {
                       <div className="flex justify-end items-center gap-1">
                         {inv.status === "draft" && <button onClick={() => updateStatus(inv._id, "sent")} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 flex items-center gap-1" title="Marks invoice as sent and makes it visible in the customer portal"><Send className="size-3" /> Send to Customer Portal</button>}
                         {inv.status === "sent"  && <button onClick={() => updateStatus(inv._id, "paid")} className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 flex items-center gap-1"><CheckCircle2 className="size-3" /> Paid</button>}
+                        <button
+                          onClick={() => downloadInvoicePdf({
+                            invoiceNumber: inv.invoiceNumber,
+                            customerName: inv.customerName,
+                            customerAddress: (inv as any).customerAddress,
+                            techName: inv.techName,
+                            status: inv.status,
+                            totalAmount: inv.totalAmount,
+                            lineItems: inv.lineItems,
+                            notes: (inv as any).notes,
+                            poNumber: (inv as any).poNumber,
+                            scheduledDate: (inv as any).scheduledDate,
+                          })}
+                          className="p-1 hover:bg-gray-100 rounded" title="Download invoice"
+                        >
+                          <Download className="size-3.5 text-gray-500" />
+                        </button>
                         <button onClick={() => setExpanded(expanded === inv._id ? null : inv._id)} className="p-1 hover:bg-gray-100 rounded">
                           {expanded === inv._id ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                         </button>
@@ -266,15 +284,17 @@ function InvoiceListTab() {
 
 // ─── Tab 2: AI Scanner ──────────────────────────────────────────────────────
 function ScanInvoiceTab() {
-  const customers     = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  const employees     = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const scanInvoice   = useAction(api.ai.scanInvoice);
-  const createInvoice = useMutation(api.invoices.create);
+  const customers         = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const employees         = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const scanInvoice       = useAction(api.ai.scanInvoice);
+  const createInvoice     = useMutation(api.invoices.create);
+  const saveDefaultItems  = useMutation(api.invoices.saveDefaultLineItems);
   const fileRef  = useRef<HTMLInputElement>(null);
-  const [scanning, setScanning] = useState(false);
-  const [preview,  setPreview]  = useState<string | null>(null);
-  const [parsed,   setParsed]   = useState<ScannedInvoice | null>(null);
-  const [saving,   setSaving]   = useState(false);
+  const [scanning,  setScanning]  = useState(false);
+  const [preview,   setPreview]   = useState<string | null>(null);
+  const [parsed,    setParsed]    = useState<ScannedInvoice | null>(null);
+  const [saving,    setSaving]    = useState(false);
+  const [tmplSaved, setTmplSaved] = useState(false);
   const [editedCustomerId, setEditedCustomerId] = useState("");
   const [editedTechId,     setEditedTechId]     = useState("");
   const [editedNotes,      setEditedNotes]      = useState("");
@@ -345,15 +365,34 @@ function ScanInvoiceTab() {
           </div>
         </div>
         {parsed && (
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs">
-            <p className="font-semibold text-blue-800 mb-2 flex items-center gap-1"><CheckCircle2 className="size-3.5" /> AI Extracted:</p>
-            <div className="grid grid-cols-2 gap-1 text-blue-700">
-              {parsed.invoiceNumber && <><span className="font-medium">Invoice #:</span><span>{parsed.invoiceNumber}</span></>}
-              {parsed.vendorName    && <><span className="font-medium">Vendor:</span><span>{parsed.vendorName}</span></>}
-              {parsed.customerName  && <><span className="font-medium">Customer:</span><span>{parsed.customerName}</span></>}
-              {parsed.invoiceDate   && <><span className="font-medium">Date:</span><span>{parsed.invoiceDate}</span></>}
-              {parsed.totalAmount != null && <><span className="font-medium">Total:</span><span className="font-bold">{formatCurrency(parsed.totalAmount)}</span></>}
+          <div className="space-y-2">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs">
+              <p className="font-semibold text-blue-800 mb-2 flex items-center gap-1"><CheckCircle2 className="size-3.5" /> AI Extracted:</p>
+              <div className="grid grid-cols-2 gap-1 text-blue-700">
+                {parsed.invoiceNumber && <><span className="font-medium">Invoice #:</span><span>{parsed.invoiceNumber}</span></>}
+                {parsed.vendorName    && <><span className="font-medium">Vendor:</span><span>{parsed.vendorName}</span></>}
+                {parsed.customerName  && <><span className="font-medium">Customer:</span><span>{parsed.customerName}</span></>}
+                {parsed.invoiceDate   && <><span className="font-medium">Date:</span><span>{parsed.invoiceDate}</span></>}
+                {parsed.totalAmount != null && <><span className="font-medium">Total:</span><span className="font-bold">{formatCurrency(parsed.totalAmount)}</span></>}
+              </div>
             </div>
+            <button
+              onClick={async () => {
+                const items = editedItems.map(li => ({ description: li.description }));
+                if (!items.length) { toast.error("No line items to save"); return; }
+                try {
+                  await saveDefaultItems({ items });
+                  setTmplSaved(true);
+                  toast.success("Line items saved as invoice template — all future invoices will load these by default");
+                } catch (e) { toast.error(String(e)); }
+              }}
+              className={`w-full flex items-center justify-center gap-2 text-sm py-2 rounded-xl border font-medium transition-colors
+                ${tmplSaved ? "bg-green-50 border-green-300 text-green-700" : "bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100"}`}
+            >
+              {tmplSaved
+                ? <><CheckCircle2 className="size-4" /> Template Saved!</>
+                : <><Bookmark className="size-4" /> Save Line Items as Invoice Template</>}
+            </button>
           </div>
         )}
       </div>

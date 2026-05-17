@@ -1,6 +1,7 @@
 const COMPANY = "Multicorp Fire Protection Services";
-const ADDRESS = "9693 Gerwig Lane, Columbia MD 21046";
+const ADDRESS = "9693 Gerwig Lane, Suite O, Columbia, MD 21046";
 const PHONE = "(410) 876-5000";
+const FAX = "(410) 876-5003";
 
 function triggerDownload(html: string, filename: string) {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -139,74 +140,173 @@ ${est.notes ? `<div class="notes-box"><strong>Notes / Terms:</strong><br>${est.n
 export interface InvoiceForDownload {
   invoiceNumber: string;
   customerName: string;
+  customerAddress?: string | null;
+  contactName?: string | null;
   techName?: string | null;
   status: string;
   totalAmount: string | number;
   generatedAt?: string | null;
-  lineItems: { service: string; quantity: number; rate: number | string; total: number | string }[];
+  scheduledDate?: string | null;
+  poNumber?: string | null;
+  jobNumber?: string | null;
+  notes?: string | null;
+  lineItems: { service: string; partNo?: string | null; quantity: number; rate: number | string; total: number | string }[];
 }
 
 export function downloadInvoicePdf(inv: InvoiceForDownload) {
   const fmt = (v: string | number) => `$${Number(v).toFixed(2)}`;
   const dateStr = inv.generatedAt
-    ? new Date(inv.generatedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
-    : new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    ? new Date(inv.generatedAt).toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "2-digit" })
+    : new Date().toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "2-digit" });
 
-  const rows = inv.lineItems
-    .map(
-      l => `<tr>
-      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0">${l.service}</td>
-      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:center">${l.quantity}</td>
-      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right">${fmt(l.rate)}</td>
-      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right;font-weight:600">${fmt(l.total)}</td>
-    </tr>`
-    )
-    .join("");
+  const rows = inv.lineItems.map(l => `
+    <tr>
+      <td class="cell" style="text-align:center;width:40px">${l.quantity > 1 ? l.quantity : "&nbsp;"}</td>
+      <td class="cell" style="width:60px">${l.partNo ?? "&nbsp;"}</td>
+      <td class="cell">${l.service}</td>
+      <td class="cell" style="text-align:right;width:80px">${Number(l.rate) > 0 ? fmt(l.rate) : "&nbsp;"}</td>
+      <td class="cell" style="text-align:right;width:80px;font-weight:600">${Number(l.total) > 0 ? fmt(l.total) : "&nbsp;"}</td>
+    </tr>`).join("");
+
+  const emptyRows = Math.max(0, 14 - inv.lineItems.length);
+  const blankRows = Array(emptyRows).fill(`<tr>
+    <td class="cell" style="height:22px">&nbsp;</td><td class="cell">&nbsp;</td>
+    <td class="cell">&nbsp;</td><td class="cell">&nbsp;</td><td class="cell">&nbsp;</td>
+  </tr>`).join("");
 
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Invoice ${inv.invoiceNumber}</title>
 <style>
-  body{font-family:Arial,sans-serif;color:#1a1a1a;max-width:760px;margin:40px auto;padding:0 28px}
-  .header{border-bottom:3px solid #8B1A1A;padding-bottom:18px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:flex-end}
-  h1{color:#8B1A1A;margin:0 0 4px;font-size:21px}
-  .meta{color:#555;font-size:13px;margin:3px 0}
-  .inv-num{font-size:22px;font-weight:700;color:#333}
-  .status{display:inline-block;padding:3px 12px;border-radius:12px;font-size:12px;font-weight:700;background:#dcfce7;color:#166534;text-transform:uppercase}
-  .bill-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px}
-  .bill-label{font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:4px}
-  .bill-value{font-size:15px;font-weight:600}
-  table{width:100%;border-collapse:collapse;margin-top:4px}
-  th{background:#f8f8f8;padding:10px 14px;text-align:left;font-size:13px;color:#555;border-bottom:2px solid #eee}
-  .total-row td{font-weight:700;font-size:17px;color:#8B1A1A;border-top:2px solid #eee;padding:14px}
-  .footer{margin-top:48px;padding-top:14px;border-top:1px solid #ddd;color:#aaa;font-size:11px;text-align:center}
+  *{box-sizing:border-box}
+  body{font-family:Arial,sans-serif;color:#1a1a1a;max-width:760px;margin:24px auto;padding:0 24px;font-size:12px}
+  .logo-row{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+  .logo-block{text-align:center}
+  .logo-mmm{font-size:32px;font-weight:900;letter-spacing:-1px;color:#cc1a1a;line-height:1}
+  .logo-name{font-size:13px;font-weight:700;color:#cc1a1a;letter-spacing:1px;margin-top:2px}
+  .logo-tagline{font-size:9px;color:#cc1a1a;letter-spacing:1px}
+  .company-info{font-size:10px;color:#333;text-align:left;line-height:1.5}
+  .inv-box{border:2px solid #333;padding:6px 12px;text-align:right;font-size:11px}
+  .inv-box .num{font-size:18px;font-weight:900;color:#cc1a1a}
+  .returns-note{font-size:11px;font-style:italic;color:#555;text-align:right}
+
+  .info-table{width:100%;border-collapse:collapse;margin:8px 0;font-size:11px}
+  .info-table td,.info-table th{border:1px solid #999;padding:3px 6px}
+  .info-table .label{font-weight:700;color:#333;background:#f5f5f5;width:80px;font-size:10px;white-space:nowrap}
+
+  .items-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px}
+  .items-table th{background:#eee;border:1px solid #999;padding:3px 6px;text-align:center;font-size:10px;font-weight:700}
+  .items-table th.left{text-align:left}
+  .cell{border:1px solid #ccc;padding:2px 5px;vertical-align:middle}
+
+  .bottom-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .field-row{display:flex;gap:0;border:1px solid #999;font-size:10px;margin-bottom:3px}
+  .field-label{font-weight:700;padding:3px 6px;background:#f5f5f5;white-space:nowrap;border-right:1px solid #999}
+  .field-val{flex:1;padding:3px 6px}
+
+  .legend-box{border:1px solid #999;padding:6px 8px;font-size:9px;line-height:1.7}
+  .legend-box div{font-weight:600}
+
+  .sig-row{display:flex;align-items:flex-end;gap:16px;margin-top:10px;border-top:1px solid #ccc;padding-top:6px;font-size:10px}
+  .sig-line{border-bottom:1px solid #333;flex:1;padding-bottom:2px}
+
+  .total-banner{background:#cc1a1a;color:#fff;text-align:right;padding:6px 12px;font-size:16px;font-weight:900;margin-top:4px;border-radius:3px}
+
+  .status-chip{display:inline-block;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;text-transform:uppercase;
+    background:${inv.status==="paid"?"#dcfce7":inv.status==="sent"?"#dbeafe":"#f3f4f6"};
+    color:${inv.status==="paid"?"#15803d":inv.status==="sent"?"#1d4ed8":"#374151"};
+    border:1px solid ${inv.status==="paid"?"#86efac":inv.status==="sent"?"#93c5fd":"#d1d5db"}}
+
+  @media print{body{margin:0;padding:12px}}
 </style></head>
 <body>
-<div class="header">
-  <div><h1>${COMPANY}</h1><p class="meta">${ADDRESS}</p><p class="meta">${PHONE}</p></div>
-  <div style="text-align:right">
-    <div class="inv-num">${inv.invoiceNumber}</div>
-    <p class="meta">Date: ${dateStr}</p>
-    <span class="status">${inv.status}</span>
+
+<div class="logo-row">
+  <div class="logo-block">
+    <div class="logo-mmm">MMM</div>
+    <div class="logo-name">MULTICORP</div>
+    <div class="logo-tagline">fire protection services</div>
+  </div>
+  <div class="company-info">
+    ${ADDRESS}<br>
+    PH: ${PHONE}&nbsp;&nbsp;FAX: ${FAX}
+  </div>
+  <div>
+    <div class="inv-box">
+      <div style="font-size:10px;color:#666">INVOICE</div>
+      <div class="num">${inv.invoiceNumber}</div>
+    </div>
+    <div class="returns-note">${inv.status === "paid" ? "&#10003; PAID" : ""}</div>
+    <div style="text-align:right;margin-top:4px"><span class="status-chip">${inv.status}</span></div>
   </div>
 </div>
-<div class="bill-grid">
-  <div><div class="bill-label">Bill To</div><div class="bill-value">${inv.customerName}</div></div>
-  <div><div class="bill-label">Technician</div><div class="bill-value">${inv.techName ?? "Unassigned"}</div></div>
-</div>
-<table>
-  <thead><tr>
-    <th>Service Description</th>
-    <th style="text-align:center">Qty</th>
-    <th style="text-align:right">Unit Rate</th>
-    <th style="text-align:right">Total</th>
-  </tr></thead>
-  <tbody>${rows}</tbody>
-  <tfoot><tr class="total-row">
-    <td colspan="3" style="text-align:right">TOTAL DUE</td>
-    <td style="text-align:right">${fmt(inv.totalAmount)}</td>
-  </tr></tfoot>
+
+<table class="info-table">
+  <tr>
+    <td class="label">CUSTOMER</td>
+    <td colspan="3" style="font-weight:600">${inv.customerName}</td>
+    <td class="label" style="width:70px">CONTACT</td>
+    <td>${inv.contactName ?? "&nbsp;"}</td>
+  </tr>
+  <tr>
+    <td class="label">ADDRESS</td>
+    <td colspan="5">${inv.customerAddress ?? "&nbsp;"}</td>
+  </tr>
+  <tr>
+    <td class="label">DATE</td>
+    <td style="width:90px">${dateStr}</td>
+    <td class="label" style="width:60px">P.O. #</td>
+    <td>${inv.poNumber ?? "&nbsp;"}</td>
+    <td class="label" style="width:60px">JOB #</td>
+    <td>${inv.jobNumber ?? "&nbsp;"}</td>
+  </tr>
 </table>
-<div class="footer">Thank you for your business &middot; TechForce Pro &middot; ${COMPANY}</div>
+
+<table class="items-table">
+  <thead>
+    <tr>
+      <th style="width:40px">QTY</th>
+      <th style="width:60px">PART NO.</th>
+      <th class="left">DESCRIPTION</th>
+      <th style="width:80px">UNIT PRICE</th>
+      <th style="width:80px">AMOUNT</th>
+    </tr>
+  </thead>
+  <tbody>
+    ${rows}
+    ${blankRows}
+  </tbody>
+</table>
+
+<div class="total-banner">TOTAL DUE: ${fmt(inv.totalAmount)}</div>
+
+<div class="bottom-grid" style="margin-top:10px">
+  <div>
+    <div class="field-row"><span class="field-label">TECHNICIAN / VEHICLE</span><span class="field-val">${inv.techName ?? "&nbsp;"}</span></div>
+    <div class="field-row"><span class="field-label">JOB #</span><span class="field-val">${inv.jobNumber ?? "&nbsp;"}</span></div>
+    ${inv.notes ? `<div style="border:1px solid #ccc;padding:4px 6px;font-size:10px;margin-top:4px;min-height:40px"><strong>Notes:</strong> ${inv.notes}</div>` : ""}
+  </div>
+  <div class="legend-box">
+    <div>SERVICE CODE LEGEND</div>
+    H – HYDROTEST<br>
+    6 – 6-YR MAINTENANCE<br>
+    R – RECHARGE<br>
+    I – INSPECTION<br>
+    C – CONDEMNED<br>
+    N – NON COMPLIANCE<br>
+    T-IN – TAG IN<br>
+    T-OUT – TAG OUT
+  </div>
+</div>
+
+<div class="sig-row">
+  <div>AUTHORIZED SIGNATURE: <span class="sig-line" style="min-width:180px;display:inline-block">&nbsp;</span></div>
+  <div>DATE: <span class="sig-line" style="min-width:100px;display:inline-block">${dateStr}</span></div>
+</div>
+
+<div style="margin-top:10px;padding-top:8px;border-top:1px solid #ddd;color:#aaa;font-size:9px;text-align:center">
+  Generated by TechForce Pro &middot; ${COMPANY} &middot; ${PHONE} &middot; ${ADDRESS}
+</div>
+
 </body></html>`;
   triggerDownload(html, `${inv.invoiceNumber}.html`);
 }

@@ -34,9 +34,19 @@ export const create = mutation({
     customerId: v.id("customers"),
     jobId: v.optional(v.id("jobs")),
     techId: v.optional(v.id("employees")),
-    lineItems: v.array(v.object({ service: v.string(), quantity: v.number(), rate: v.number(), total: v.number() })),
+    lineItems: v.array(v.object({
+      service: v.string(),
+      partNo: v.optional(v.string()),
+      quantity: v.number(),
+      rate: v.number(),
+      total: v.number(),
+    })),
     totalAmount: v.number(),
     status: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    customerAddress: v.optional(v.string()),
+    poNumber: v.optional(v.string()),
+    scheduledDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const num = `MC-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
@@ -48,6 +58,10 @@ export const create = mutation({
       lineItems: args.lineItems,
       totalAmount: args.totalAmount,
       status: args.status ?? "draft",
+      notes: args.notes,
+      customerAddress: args.customerAddress,
+      poNumber: args.poNumber,
+      scheduledDate: args.scheduledDate,
     });
   },
 });
@@ -57,8 +71,17 @@ export const update = mutation({
     id: v.id("invoices"),
     status: v.optional(v.string()),
     techId: v.optional(v.id("employees")),
-    lineItems: v.optional(v.array(v.object({ service: v.string(), quantity: v.number(), rate: v.number(), total: v.number() }))),
+    lineItems: v.optional(v.array(v.object({
+      service: v.string(),
+      partNo: v.optional(v.string()),
+      quantity: v.number(),
+      rate: v.number(),
+      total: v.number(),
+    }))),
     totalAmount: v.optional(v.number()),
+    notes: v.optional(v.string()),
+    customerAddress: v.optional(v.string()),
+    poNumber: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...fields }) => {
     const patch: Record<string, unknown> = {};
@@ -83,12 +106,32 @@ export const getTemplate = query({
   },
 });
 
+export const saveDefaultLineItems = mutation({
+  args: {
+    items: v.array(v.object({ description: v.string(), partNo: v.optional(v.string()) })),
+  },
+  handler: async (ctx, { items }) => {
+    const templates = await ctx.db.query("invoiceTemplate").collect();
+    if (templates[0]) {
+      await ctx.db.patch(templates[0]._id, { defaultLineItems: items });
+    } else {
+      await ctx.db.insert("invoiceTemplate", {
+        companyName: "Multicorp Fire Protection Services",
+        address: "9693 Gerwig Lane, Columbia, MD 21046",
+        phone: "(410) 876-5000",
+        defaultLineItems: items,
+      });
+    }
+  },
+});
+
 export const updateTemplate = mutation({
   args: {
     companyName: v.optional(v.string()),
     address: v.optional(v.string()),
     phone: v.optional(v.string()),
     logoUrl: v.optional(v.string()),
+    defaultLineItems: v.optional(v.array(v.object({ description: v.string(), partNo: v.optional(v.string()) }))),
   },
   handler: async (ctx, args) => {
     const templates = await ctx.db.query("invoiceTemplate").collect();
