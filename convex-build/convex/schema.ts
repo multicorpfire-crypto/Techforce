@@ -67,6 +67,8 @@ export default defineSchema({
     nonComplianceReason: v.optional(v.string()),
     nonComplianceNotifiedAt: v.optional(v.number()),
     additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
+    returnReason: v.optional(v.string()),
+    rescheduleReason: v.optional(v.string()),
   })
     .index("by_customer", ["customerId"])
     .index("by_employee", ["employeeId"])

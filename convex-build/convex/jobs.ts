@@ -174,6 +174,10 @@ export const update = mutation({
     quantity: v.optional(v.number()),
     notes: v.optional(v.string()),
     nonComplianceReason: v.optional(v.string()),
+    requiresFollowUp: v.optional(v.boolean()),
+    followUpConfirmed: v.optional(v.boolean()),
+    returnReason: v.optional(v.string()),
+    rescheduleReason: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...fields }) => {
     const job = await ctx.db.get(id);

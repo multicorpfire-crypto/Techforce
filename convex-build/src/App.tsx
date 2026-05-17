@@ -95,6 +95,7 @@ function DashboardRoute() {
   const { user } = useAuth();
   if (user?.role === "supervisor") return <Navigate to="/supervisor" replace />;
   if (user?.role === "technician") return <Navigate to="/tech-portal" replace />;
+  if (user?.role === "customer") return <Navigate to="/customer-portal" replace />;
   return <DashboardPage />;
 }
 
