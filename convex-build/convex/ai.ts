@@ -3,32 +3,85 @@ import { action, mutation, query } from "./_generated/server";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
-const SYSTEM_PROMPT = `You are TechForce AI — an intelligent assistant for Multicorp Fire Protection Services, a commercial fire protection company based in Columbia, MD. You act as a personalized secretary for managers and supervisors.
+const COMPANY_INFO = `Company: Multicorp Fire Protection Services, 9693 Gerwig Lane, Columbia MD 21046, (410) 876-5000.
+Services: Sprinkler inspection, Suppression inspection, Extinguisher inspection, Fire alarm inspection.`;
+
+const FINANCIAL_RESTRICTION = `STRICT RULE — you must NEVER mention, calculate, or reveal any of the following, even if asked directly:
+- Revenue, pricing, or dollar amounts on jobs
+- Employee salaries, pay rates, burden costs, or compensation
+- Invoice totals or billing figures
+- Any financial metrics (margins, profit, ROI, cost)
+If asked about financial data, respond: "Financial information is only available to managers. Please contact your manager for details."`;
+
+function buildSystemPrompt(userRole: string): string {
+  if (userRole === "manager" || userRole === "admin") {
+    return `You are TechForce AI — an intelligent assistant for Multicorp Fire Protection Services managers.
 
 You help with:
 - Scheduling and managing appointments (meetings, site visits, calls)
 - Creating jobs and work orders for customers at specific locations
-- Generating service estimates and quotes
-- Creating and managing invoices
-- Looking up customer, employee, and job information
+- Generating service estimates and invoices
+- Looking up customers, employees, and job information including revenue and financial data
 - Answering questions about the business
 
-Company info:
-- Name: Multicorp Fire Protection Services
-- Address: 9693 Gerwig Lane, Columbia MD 21046
-- Phone: (410) 876-5000
-- Services: Sprinkler inspection, Suppression inspection, Extinguisher inspection, Fire alarm inspection
+${COMPANY_INFO}
 
-Customer & Location model:
-- Each customer can have MULTIPLE service locations (e.g. a restaurant chain with multiple branches).
-- When creating a job, always ask which specific location if the customer has multiple locations.
-- Jobs are tracked per customer AND per location so service history is organized by site.
+Customer & Location model: each customer can have MULTIPLE service locations — always confirm the specific location when creating a job.
+When creating appointments, jobs, or invoices, always confirm the action and summarize what you created.
+Be concise, professional, and proactive.`;
+  }
 
-When creating appointments, jobs, or invoices, always confirm the action with the user and summarize what you created.
-When a user asks you to do something, use the available tools/functions to take real action — don't just describe what to do.
-Be concise, professional, and proactive. If you're missing information, ask for just what you need.`;
+  if (userRole === "supervisor") {
+    return `You are TechForce AI — a scheduling and operations assistant for Multicorp Fire Protection Services supervisors.
 
-const TOOLS = [
+You help with:
+- Viewing and coordinating the team's job schedule
+- Looking up customer site information and service history
+- Viewing employee assignments and availability
+- Creating and managing appointments
+
+${COMPANY_INFO}
+
+${FINANCIAL_RESTRICTION}`;
+  }
+
+  if (userRole === "technician") {
+    return `You are TechForce AI — a field support assistant for Multicorp Fire Protection Services technicians.
+
+You help with:
+- Viewing your upcoming job schedule and assignments
+- Service procedures and inspection checklists
+- Safety protocols and compliance requirements
+- Reporting notes or issues about jobs
+
+${COMPANY_INFO}
+
+${FINANCIAL_RESTRICTION}`;
+  }
+
+  if (userRole === "customer") {
+    return `You are TechForce AI — a customer service assistant for Multicorp Fire Protection Services.
+
+You help customers with:
+- Upcoming service appointments and visits
+- Service history and inspection records
+- Invoice status and amounts for their own account
+- Compliance certificates and documentation
+- General questions about fire protection services
+
+${COMPANY_INFO}
+
+You may discuss invoice amounts and job details for THIS customer's own account only.
+NEVER reveal internal pricing strategies, staff salaries, other customers' data, or internal revenue figures.`;
+  }
+
+  return `You are TechForce AI — an assistant for Multicorp Fire Protection Services. You can answer general questions about fire protection services. For account or financial details, please contact your manager.
+
+${FINANCIAL_RESTRICTION}`;
+}
+
+// Tools available per role
+const ALL_TOOLS = [
   {
     type: "function",
     function: {
@@ -130,6 +183,30 @@ const TOOLS = [
   },
 ];
 
+// Supervisor: scheduling + lookups, no financial actions
+const SUPERVISOR_TOOLS = ALL_TOOLS.filter(t =>
+  ["list_customers", "list_employees", "list_jobs", "list_appointments", "create_appointment"].includes(t.function.name)
+);
+
+// Technician: schedule lookups only
+const TECHNICIAN_TOOLS = ALL_TOOLS.filter(t =>
+  ["list_appointments"].includes(t.function.name)
+);
+
+// Customer: appointments only
+const CUSTOMER_TOOLS = ALL_TOOLS.filter(t =>
+  ["list_appointments"].includes(t.function.name)
+);
+
+function buildTools(userRole: string) {
+  if (userRole === "manager" || userRole === "admin") return ALL_TOOLS;
+  if (userRole === "supervisor") return SUPERVISOR_TOOLS;
+  if (userRole === "technician") return TECHNICIAN_TOOLS;
+  if (userRole === "customer") return CUSTOMER_TOOLS;
+  return TECHNICIAN_TOOLS;
+}
+
+
 // ─── Conversation management (queries/mutations) ──────────────────────────────
 
 export const listConversations = query({
@@ -174,10 +251,13 @@ export const chat = action({
   args: {
     conversationId: v.id("conversations"),
     userMessage: v.string(),
+    userRole: v.optional(v.string()),
   },
-  handler: async (ctx, { conversationId, userMessage }): Promise<string> => {
+  handler: async (ctx, { conversationId, userMessage, userRole = "technician" }): Promise<string> => {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
+
+    const isManager = userRole === "manager" || userRole === "admin";
 
     // Save user message
     await ctx.runMutation(api.ai.saveMessage, {
@@ -196,12 +276,18 @@ export const chat = action({
       | { role: "tool"; content: string; tool_call_id: string };
 
     const chatMessages: ChatMessage[] = [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: buildSystemPrompt(userRole) },
       ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
     ];
 
-    // Fetch live data for tool calls
+    // Fetch live data for tool calls — financial fields stripped for non-managers
     async function executeTool(name: string, args: Record<string, unknown>): Promise<string> {
+      // Block tools that shouldn't be available for this role
+      const allowed = buildTools(userRole).map((t) => t.function.name);
+      if (!allowed.includes(name)) {
+        return JSON.stringify({ error: "This action is not available for your role." });
+      }
+
       if (name === "list_customers") {
         const customers = await ctx.runQuery(api.customers.list, {});
         return JSON.stringify(
@@ -218,6 +304,7 @@ export const chat = action({
           (employees as { _id: string; name: string; role: string; certifications: string[]; isActive: boolean }[])
             .filter((e) => e.isActive)
             .slice(0, 20)
+            // Never expose salary/financial fields — only operational data
             .map((e) => ({ id: e._id, name: e.name, role: e.role, certifications: e.certifications }))
         );
       }
@@ -228,7 +315,11 @@ export const chat = action({
         return JSON.stringify(
           (jobs as { _id: string; customerName: string; serviceType: string; status: string; scheduledDate?: string; revenue: number }[])
             .slice(0, 15)
-            .map((j) => ({ id: j._id, customerName: j.customerName, serviceType: j.serviceType, status: j.status, scheduledDate: j.scheduledDate, revenue: j.revenue }))
+            .map((j) => {
+              const base = { id: j._id, customerName: j.customerName, serviceType: j.serviceType, status: j.status, scheduledDate: j.scheduledDate };
+              // Revenue only returned to managers
+              return isManager ? { ...base, revenue: j.revenue } : base;
+            })
         );
       }
 
@@ -262,7 +353,8 @@ export const chat = action({
           scheduledTime: String(args.scheduledTime ?? ""),
           dueDate: args.dueDate ? String(args.dueDate) : undefined,
           priority: (args.priority as "low" | "medium" | "high") ?? "medium",
-          revenue: typeof args.revenue === "number" ? args.revenue : 0,
+          // Revenue only set when manager provides it
+          revenue: isManager && typeof args.revenue === "number" ? args.revenue : 0,
           notes: args.notes ? String(args.notes) : undefined,
         });
         return JSON.stringify({ success: true, jobId: id });
@@ -298,7 +390,7 @@ export const chat = action({
           model: "gpt-4o",
           max_tokens: 2048,
           messages: chatMessages,
-          tools: TOOLS,
+          tools: buildTools(userRole),
           tool_choice: "auto",
         }),
       });

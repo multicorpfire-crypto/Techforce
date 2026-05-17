@@ -438,7 +438,7 @@ export function MessagingPage() {
     setAiInput("");
     setAiSending(true);
     try {
-      await aiChat({ conversationId: activeConvId, userMessage: text });
+      await aiChat({ conversationId: activeConvId, userMessage: text, userRole: myRole });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "AI error — try again");
     } finally {
@@ -607,7 +607,13 @@ export function MessagingPage() {
               </div>
               <div>
                 <p className="text-sm font-semibold">TechForce AI</p>
-                <p className="text-[11px] text-gray-400">Multicorp Fire Protection Services assistant</p>
+                <p className="text-[11px] text-gray-400">
+                {myRole === "manager" || myRole === "admin"
+                  ? "Multicorp Fire Protection Services assistant"
+                  : myRole === "customer"
+                    ? "Customer service assistant"
+                    : "Operations assistant — scheduling & procedures"}
+              </p>
               </div>
             </div>
 
@@ -620,7 +626,11 @@ export function MessagingPage() {
                   <div>
                     <p className="font-semibold text-lg">TechForce AI Assistant</p>
                     <p className="text-sm text-gray-400 mt-1 max-w-xs">
-                      Schedule appointments, look up customers, create jobs, and more.
+                      {myRole === "manager" || myRole === "admin"
+                        ? "Schedule appointments, look up customers, create jobs, manage invoices, and more."
+                        : myRole === "customer"
+                          ? "Check your upcoming visits, service history, and invoices."
+                          : "Look up the job schedule, check assignments, and get service procedure guidance."}
                     </p>
                   </div>
                   <button
@@ -630,12 +640,22 @@ export function MessagingPage() {
                     <Plus className="size-4" /> Start a conversation
                   </button>
                   <div className="grid grid-cols-2 gap-2 w-full max-w-md text-left mt-2">
-                    {[
+                    {(myRole === "manager" || myRole === "admin" ? [
                       "Schedule a site visit for Harbor View next Monday at 9am",
                       "Create an extinguisher inspection job for Riverside School",
                       "Who are our active technicians?",
                       "List all pending jobs this week",
-                    ].map((prompt) => (
+                    ] : myRole === "customer" ? [
+                      "What are my upcoming service visits?",
+                      "Do I have any outstanding invoices?",
+                      "What services does Multicorp provide?",
+                      "How do I prepare for a sprinkler inspection?",
+                    ] : [
+                      "What jobs are scheduled for this week?",
+                      "What are the steps for a hood suppression inspection?",
+                      "What are my upcoming appointments?",
+                      "What certifications are needed for sprinkler work?",
+                    ]).map((prompt) => (
                       <button
                         key={prompt}
                         onClick={async () => {
@@ -643,7 +663,7 @@ export function MessagingPage() {
                           setActiveConvId(id as Id<"conversations">);
                           setAiSending(true);
                           try {
-                            await aiChat({ conversationId: id as Id<"conversations">, userMessage: prompt });
+                            await aiChat({ conversationId: id as Id<"conversations">, userMessage: prompt, userRole: myRole });
                           } catch { toast.error("AI error"); }
                           finally { setAiSending(false); }
                         }}
