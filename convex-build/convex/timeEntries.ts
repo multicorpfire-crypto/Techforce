@@ -74,6 +74,28 @@ export const listToday = query({
   },
 });
 
+export const listByDateRange = query({
+  args: { startDate: v.string(), endDate: v.string() },
+  handler: async (ctx, { startDate, endDate }) => {
+    const entries = await ctx.db.query("timeEntries").collect();
+    return entries
+      .filter(e => e.date >= startDate && e.date <= endDate)
+      .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  },
+});
+
+export const getLastEntry = query({
+  args: { employeeId: v.id("employees") },
+  handler: async (ctx, { employeeId }) => {
+    const entries = await ctx.db
+      .query("timeEntries")
+      .withIndex("by_employee", q => q.eq("employeeId", employeeId))
+      .collect();
+    if (!entries.length) return null;
+    return entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
+  },
+});
+
 // Idempotent seed — inserts historical entries only if Convex has none yet
 export const seedEntries = mutation({
   args: {

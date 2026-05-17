@@ -528,10 +528,31 @@ function PayrollCard({ row }: { row: PayrollRow }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
+// ─── Clock-based hours helper ─────────────────────────────────────────────────
+
+function computeActualDayHours(entries: any[]): { regular: number; overtime: number; total: number } {
+  const sorted = [...entries].sort((a, b) => (a.timestamp as string).localeCompare(b.timestamp as string));
+  let total = 0;
+  let lastIn: string | null = null;
+  for (const e of sorted) {
+    if (e.type === "in") lastIn = e.timestamp as string;
+    else if (e.type === "out" && lastIn) {
+      total += (new Date(e.timestamp as string).getTime() - new Date(lastIn).getTime()) / 3600000;
+      lastIn = null;
+    }
+  }
+  if (lastIn) total += (Date.now() - new Date(lastIn).getTime()) / 3600000;
+  total = Math.min(total, 24); // cap at 24h sanity check
+  const regular  = Math.min(total, 8);
+  const overtime = Math.max(0, total - 8);
+  return { regular, overtime, total };
+}
+
 export function PayrollPage() {
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
-  const jobs      = (useQuery(api.jobs.list)       ?? []) as any[];
-  const invoices  = (useQuery(api.invoices.list)   ?? []) as any[];
+  const employees       = (useQuery(api.employees.list)         ?? []) as any[];
+  const jobs            = (useQuery(api.jobs.list)              ?? []) as any[];
+  const invoices        = (useQuery(api.invoices.list)          ?? []) as any[];
+  const allClockEntries = (useQuery(api.timeEntries.listAll)    ?? []) as any[];
   const [period,    setPeriod]    = useState("this_month");
   const [empFilter, setEmpFilter] = useState("all");
   const [rateMode,  setRateMode]  = useState<"hourly" | "salary">("hourly");
@@ -575,17 +596,40 @@ export function PayrollPage() {
         ? Number(emp.salary) / 2080
         : (emp.hourlyRate ?? Number(emp.salary) / 2080);
 
-      const hpd = hoursPerDay;
+      // Build clock-entry lookup by date for this employee
+      const empClock = allClockEntries.filter(
+        (e: any) => String(e.employeeId) === String(emp._id)
+      );
+      const clockByDate = new Map<string, any[]>();
+      for (const e of empClock) {
+        const d: string = (e.date as string) ?? (e.timestamp as string).slice(0, 10);
+        if (!clockByDate.has(d)) clockByDate.set(d, []);
+        clockByDate.get(d)!.push(e);
+      }
 
-      // Daily cost breakdown
-      const dailyWage   = hourlyRate * hpd;
-      const dailyBurden = dailyWage * BURDEN_RATE;
-      const totalDailyCost = dailyWage + dailyBurden + DAILY_FUEL + DAILY_TOOLS;
+      // Sum wages across every working day using actual clock hours (OT at 1.5×)
+      let periodWageCost = 0;
+      let totalHoursLogged = 0;
+      {
+        const cursor = new Date(start);
+        while (cursor <= end) {
+          const dow = cursor.getDay();
+          if (dow !== 0 && dow !== 6) {
+            const dateStr = cursor.toISOString().slice(0, 10);
+            const dayEntries = clockByDate.get(dateStr) ?? [];
+            const { regular, overtime, total } = dayEntries.length > 0
+              ? computeActualDayHours(dayEntries)
+              : { regular: hoursPerDay, overtime: 0, total: hoursPerDay };
+            periodWageCost   += regular * hourlyRate + overtime * hourlyRate * 1.5;
+            totalHoursLogged += total;
+          }
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      }
+      const avgHoursPerDay = workingDays > 0 ? totalHoursLogged / workingDays : hoursPerDay;
 
-      // Period-wide costs (all working days, not just job days — employee is paid regardless)
-      const periodWageCost   = dailyWage * workingDays;
-      const periodBurdenCost = dailyBurden * workingDays;
-      const periodFuelCost   = DAILY_FUEL * workingDays;
+      const periodBurdenCost = periodWageCost * BURDEN_RATE;
+      const periodFuelCost   = DAILY_FUEL  * workingDays;
       const periodToolsCost  = DAILY_TOOLS * workingDays;
       const totalCost        = periodWageCost + periodBurdenCost + periodFuelCost + periodToolsCost;
 
@@ -617,14 +661,21 @@ export function PayrollPage() {
       const dailyBreakdown: DayEntry[] = Array.from(jobsByDate.entries())
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, dayJobs]) => {
-          const revenue  = dayJobs.reduce((s, j) => s + j.billedRevenue, 0);
-          const d        = new Date(date + "T12:00:00");
-          const dayLabel = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+          const revenue    = dayJobs.reduce((s, j) => s + j.billedRevenue, 0);
+          const d          = new Date(date + "T12:00:00");
+          const dayLabel   = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+          const dayEntries = clockByDate.get(date) ?? [];
+          const { regular, overtime, total: hoursActual } = dayEntries.length > 0
+            ? computeActualDayHours(dayEntries)
+            : { regular: hoursPerDay, overtime: 0, total: hoursPerDay };
+          const dayWage        = regular * hourlyRate + overtime * hourlyRate * 1.5;
+          const dayBurden      = dayWage * BURDEN_RATE;
+          const totalDailyCost = dayWage + dayBurden + DAILY_FUEL + DAILY_TOOLS;
           return {
             date, dayLabel, jobs: dayJobs, revenue,
-            hoursWorked: hpd,
-            wageCost:    dailyWage,
-            burdenCost:  dailyBurden,
+            hoursWorked: parseFloat(hoursActual.toFixed(2)),
+            wageCost:    dayWage,
+            burdenCost:  dayBurden,
             fuelCost:    DAILY_FUEL,
             toolsCost:   DAILY_TOOLS,
             totalCost:   totalDailyCost,
@@ -635,7 +686,7 @@ export function PayrollPage() {
       return {
         employee: emp,
         hourlyRate,
-        hoursPerDay: hpd,
+        hoursPerDay: parseFloat(avgHoursPerDay.toFixed(2)),
         dailyBreakdown,
         workingDays,
         totalRevenue,
@@ -649,7 +700,7 @@ export function PayrollPage() {
         jobsWithInvoices: empJobs,
       };
     });
-  }, [employees, jobs, invoiceByJobId, start, end, workingDays, rateMode, hoursPerDay]);
+  }, [employees, jobs, invoiceByJobId, allClockEntries, start, end, workingDays, rateMode, hoursPerDay]);
 
   const displayRows = useMemo(() => {
     if (empFilter === "all") return allRows;
@@ -724,15 +775,15 @@ export function PayrollPage() {
           </button>
         </div>
 
-        {/* Hours per day selector */}
+        {/* Fallback hours/day (used when no clock data) */}
         <Select value={String(hoursPerDay)} onValueChange={v => setHoursPerDay(Number(v))}>
-          <SelectTrigger className="w-36">
+          <SelectTrigger className="w-44">
             <Wrench className="size-3.5 text-muted-foreground mr-1" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {[6, 7, 8, 9, 10].map(h => (
-              <SelectItem key={h} value={String(h)}>{h}h / day</SelectItem>
+              <SelectItem key={h} value={String(h)}>{h}h / day (fallback)</SelectItem>
             ))}
           </SelectContent>
         </Select>

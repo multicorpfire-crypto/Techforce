@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import React, { useState, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -6,7 +6,7 @@ import type { ConvexInvoice, ConvexCustomer, ConvexEmployee } from "@/lib/convex
 import {
   FileText, Plus, X, ChevronDown, ChevronUp, Bot, Scan,
   Send, CheckCircle2, RefreshCw, DollarSign, Edit3, Loader2,
-  ImageIcon, AlertCircle,
+  ImageIcon, AlertCircle, Briefcase,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, statusColor } from "@/lib/utils";
@@ -61,6 +61,7 @@ function InvoiceListTab() {
   const invoices  = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
   const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const jobs      = (useQuery(api.jobs.list, {})  ?? []) as any[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
   const [showForm, setShowForm] = useState(false);
@@ -103,6 +104,64 @@ function InvoiceListTab() {
         ))}
       </div>
 
+      {/* ── Completed jobs awaiting invoice ───────────────────────────── */}
+      {(() => {
+        const invoiceJobIds = new Set(invoices.filter(i => i.jobId).map(i => String(i.jobId)));
+        const uninvoiced = jobs.filter((j: any) => j.status === "completed" && !invoiceJobIds.has(String(j._id)));
+        if (!uninvoiced.length) return null;
+        return (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Briefcase className="size-4 text-amber-600" />
+              <h3 className="font-semibold text-amber-800 text-sm">
+                Completed Jobs Awaiting Invoice ({uninvoiced.length})
+              </h3>
+            </div>
+            <div className="grid gap-2">
+              {uninvoiced.map((job: any) => (
+                <div key={job._id} className="flex items-center justify-between bg-white rounded-lg border border-amber-100 px-3 py-2 gap-2 flex-wrap">
+                  <div className="text-sm min-w-0">
+                    <span className="font-medium">{job.customerName ?? "Customer"}</span>
+                    <span className="text-gray-400 mx-1.5">·</span>
+                    <span className="text-gray-600">{job.serviceType}</span>
+                    {job.locationName && (
+                      <span className="text-gray-400 text-xs ml-2 hidden sm:inline">{job.locationName}</span>
+                    )}
+                    {job.scheduledDate && (
+                      <span className="text-gray-400 text-xs ml-2">{job.scheduledDate}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="font-semibold text-sm">{formatCurrency(job.revenue ?? 0)}</span>
+                    <button
+                      disabled={saving}
+                      onClick={async () => {
+                        setSaving(true);
+                        try {
+                          const qty  = Math.max(job.quantity ?? 1, 1);
+                          const rate = parseFloat(((job.revenue ?? 0) / qty).toFixed(2));
+                          await createInvoice({
+                            customerId: job.customerId as Id<"customers">,
+                            jobId:      job._id     as Id<"jobs">,
+                            lineItems:  [{ service: job.serviceType ?? "Service", quantity: qty, rate, total: job.revenue ?? 0 }],
+                            totalAmount: job.revenue ?? 0,
+                            techId:     job.employeeId ?? undefined,
+                          });
+                          toast.success("Invoice created");
+                        } catch (e) { toast.error(String(e)); } finally { setSaving(false); }
+                      }}
+                      className="text-xs px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700 font-medium disabled:opacity-50 flex items-center gap-1"
+                    >
+                      <Plus className="size-3" /> Invoice
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex rounded-lg border overflow-hidden text-sm">
           {(["all","draft","sent","paid"] as const).map(f => (
@@ -130,8 +189,8 @@ function InvoiceListTab() {
             <tbody className="divide-y">
               {filtered.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices</td></tr>}
               {filtered.map(inv => (
-                <>
-                  <tr key={inv._id} className="hover:bg-gray-50">
+                <React.Fragment key={inv._id}>
+                  <tr className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">{inv.invoiceNumber}</td>
                     <td className="px-4 py-3 font-medium">{inv.customerName}</td>
                     <td className="px-4 py-3 text-gray-500 hidden md:table-cell">{inv.techName ?? "—"}</td>
@@ -163,7 +222,7 @@ function InvoiceListTab() {
                       </td>
                     </tr>
                   )}
-                </>
+                </React.Fragment>
               ))}
             </tbody>
           </table>

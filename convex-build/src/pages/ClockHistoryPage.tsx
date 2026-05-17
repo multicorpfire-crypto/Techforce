@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import {
   CalendarDays,
   ChevronDown,
@@ -18,13 +20,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  computeHoursWorked,
-  getMyClockHistory,
-  groupByDate,
-  seedClockHistoryIfNeeded,
-  type ClockEntry,
-} from "@/lib/clockHistory";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -39,14 +34,14 @@ function fmtDuration(ms: number) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-function pairDuration(entries: ClockEntry[]): string {
-  const sorted = [...entries].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  let lastIn: ClockEntry | null = null;
+function pairDuration(entries: any[]): string {
+  const sorted = [...entries].sort((a, b) => (a.timestamp as string).localeCompare(b.timestamp as string));
+  let lastIn: { timestamp: string } | null = null;
   let totalMs = 0;
   for (const e of sorted) {
     if (e.type === "in")  { lastIn = e; }
     else if (e.type === "out" && lastIn) {
-      totalMs += new Date(e.timestamp).getTime() - new Date(lastIn.timestamp).getTime();
+      totalMs += new Date(e.timestamp as string).getTime() - new Date(lastIn.timestamp).getTime();
       lastIn = null;
     }
   }
@@ -88,47 +83,98 @@ function getWeekLabel(mondayKey: string): string {
 
 export function ClockHistoryPage() {
   const { user } = useAuth();
-  const userId   = user?.id ?? "";
   const userName = user?.name ?? "User";
-
-  const [history, setHistory] = useState<ClockEntry[]>([]);
   const [selectedWeek, setSelectedWeek] = useState<string>("all");
 
-  useEffect(() => {
-    seedClockHistoryIfNeeded();
-    setHistory(getMyClockHistory(userId));
-  }, [userId]);
+  // Find the Convex employee record by name
+  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const currentEmp = useMemo(
+    () => employees.find((e: any) => e.name?.toLowerCase() === userName.toLowerCase()),
+    [employees, userName]
+  );
+
+  const convexEntries = (useQuery(
+    api.timeEntries.listByEmployee,
+    currentEmp?._id ? { employeeId: currentEmp._id } : "skip",
+  ) ?? []) as any[];
+
+  // Sort newest-first for display
+  const history = useMemo(
+    () => [...convexEntries].sort((a: any, b: any) =>
+      (b.timestamp as string).localeCompare(a.timestamp as string)
+    ),
+    [convexEntries]
+  );
+
+  // ── Inline helpers ─────────────────────────────────────────────────────
+  function computeHoursWorked(entries: any[]): number {
+    const sorted = [...entries].sort((a: any, b: any) =>
+      (a.timestamp as string).localeCompare(b.timestamp as string)
+    );
+    let total = 0, lastIn: string | null = null;
+    for (const e of sorted) {
+      if (e.type === "in") lastIn = e.timestamp as string;
+      else if (e.type === "out" && lastIn) {
+        total += (new Date(e.timestamp as string).getTime() - new Date(lastIn).getTime()) / 3600000;
+        lastIn = null;
+      }
+    }
+    if (lastIn) total += (Date.now() - new Date(lastIn).getTime()) / 3600000;
+    return total;
+  }
+
+  function groupByDate(entries: any[]) {
+    const map = new Map<string, any[]>();
+    for (const e of entries) {
+      const key = (e.timestamp as string).slice(0, 10);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(e);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([key, list]) => ({
+        dateKey:   key,
+        dateLabel: new Date(key + "T12:00:00").toLocaleDateString("en-US", {
+          weekday: "short", month: "short", day: "numeric", year: "numeric",
+        }),
+        entries: [...list].sort((a: any, b: any) =>
+          (a.timestamp as string).localeCompare(b.timestamp as string)
+        ),
+      }));
+  }
 
   // ── Stats ──────────────────────────────────────────────────────────────
   const thisWeekCutoff  = isoDateRange(7);
   const thisMonthCutoff = isoDateRange(30);
 
-  const thisWeek  = history.filter(e => e.timestamp.slice(0, 10) >= thisWeekCutoff);
-  const thisMonth = history.filter(e => e.timestamp.slice(0, 10) >= thisMonthCutoff);
+  const thisWeek  = history.filter((e: any) => (e.timestamp as string).slice(0, 10) >= thisWeekCutoff);
+  const thisMonth = history.filter((e: any) => (e.timestamp as string).slice(0, 10) >= thisMonthCutoff);
 
   const weekHours  = computeHoursWorked(thisWeek);
   const monthHours = computeHoursWorked(thisMonth);
-  const weekDays   = new Set(thisWeek.map(e => e.timestamp.slice(0, 10))).size;
-  const monthDays  = new Set(thisMonth.map(e => e.timestamp.slice(0, 10))).size;
+  const weekDays   = new Set(thisWeek.map((e: any) => (e.timestamp as string).slice(0, 10))).size;
+  const monthDays  = new Set(thisMonth.map((e: any) => (e.timestamp as string).slice(0, 10))).size;
 
   // ── Build week list ────────────────────────────────────────────────────
-  const allWeekKeys = [...new Set(history.map(e => getMondayKey(e.timestamp.slice(0, 10))))].sort((a, b) => b.localeCompare(a));
+  const allWeekKeys = [
+    ...new Set(history.map((e: any) => getMondayKey((e.timestamp as string).slice(0, 10))))
+  ].sort((a, b) => b.localeCompare(a));
 
   // ── Filter by selected week ────────────────────────────────────────────
   const filteredHistory = selectedWeek === "all"
     ? history
-    : history.filter(e => getMondayKey(e.timestamp.slice(0, 10)) === selectedWeek);
+    : history.filter((e: any) => getMondayKey((e.timestamp as string).slice(0, 10)) === selectedWeek);
 
   const grouped = groupByDate(filteredHistory);
 
   // Current clock state
-  const todayKey    = new Date().toISOString().slice(0, 10);
-  const todayEntries = history.filter(e => e.timestamp.slice(0, 10) === todayKey);
+  const todayKey     = new Date().toISOString().slice(0, 10);
+  const todayEntries = history.filter((e: any) => (e.timestamp as string).slice(0, 10) === todayKey);
   const isClockedIn  = todayEntries.length > 0 && todayEntries[todayEntries.length - 1].type === "in";
 
   // Hours for selected week filter
   const filteredHours = computeHoursWorked(filteredHistory);
-  const filteredDays  = new Set(filteredHistory.map(e => e.timestamp.slice(0, 10))).size;
+  const filteredDays  = new Set(filteredHistory.map((e: any) => (e.timestamp as string).slice(0, 10))).size;
 
   return (
     <div className="space-y-6">
@@ -207,7 +253,7 @@ export function ClockHistoryPage() {
                 <span className="ml-2 text-muted-foreground text-xs">({history.length} entries)</span>
               </SelectItem>
               {allWeekKeys.map(key => {
-                const weekEntries = history.filter(e => getMondayKey(e.timestamp.slice(0, 10)) === key);
+                const weekEntries = history.filter((e: any) => getMondayKey((e.timestamp as string).slice(0, 10)) === key);
                 const hrs = computeHoursWorked(weekEntries).toFixed(1);
                 const isCurrentWeek = key === getMondayKey(todayKey);
                 return (
@@ -270,8 +316,8 @@ export function ClockHistoryPage() {
               </CardHeader>
               <CardContent className="px-4 pb-4">
                 <div className="space-y-2">
-                  {group.entries.map(e => (
-                    <div key={e.id} className="flex items-center gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
+                  {group.entries.map((e: any) => (
+                    <div key={String(e._id)} className="flex items-center gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
                       <div className={`size-7 rounded-full flex items-center justify-center shrink-0 ${
                         e.type === "in"
                           ? "bg-emerald-100 dark:bg-emerald-900/30"

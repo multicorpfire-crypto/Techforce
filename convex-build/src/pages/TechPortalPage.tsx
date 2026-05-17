@@ -41,11 +41,6 @@ import { api } from "@/convex/_generated/api";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { LicenseAlertBanner } from "@/components/LicenseAlertBanner";
-import {
-  seedClockHistoryIfNeeded,
-  addClockEntry,
-  getLastClockEntry,
-} from "@/lib/clockHistory";
 import type { ConvexEmployee, ConvexJob, ConvexOpenJob, ConvexTimeOff, TechJob } from "@/lib/convex-types";
 
 // ─── Status types & persistence ─────────────────────────────────────────
@@ -410,21 +405,33 @@ export function TechPortalPage() {
   const convexClockIn  = useMutation(api.timeEntries.clockIn);
   const convexClockOut = useMutation(api.timeEntries.clockOut);
 
+  // Real-time clock state from Convex — no localStorage
+  const myClockEntries = (useQuery(
+    api.timeEntries.listByEmployee,
+    currentTech?._id ? { employeeId: currentTech._id } : "skip",
+  ) ?? []) as any[];
+
   const [clockLocation] = useState("39.2156° N, 76.8585° W — Shop, Columbia MD");
-  const [clockedIn, setClockedIn] = useState(() => {
-    seedClockHistoryIfNeeded();
-    const empId = user?.id ?? "1";
-    const last = getLastClockEntry(empId);
-    return last?.type === "in";
-  });
-  const [clockTime, setClockTime] = useState(() => {
-    const empId = user?.id ?? "1";
-    const last = getLastClockEntry(empId);
-    if (last?.type === "in") {
-      return new Date(last.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const [clockedIn,  setClockedIn]  = useState(false);
+  const [clockTime,  setClockTime]  = useState("—");
+  const clockSyncedRef = useRef(false);
+  useEffect(() => {
+    if (!clockSyncedRef.current && myClockEntries !== undefined) {
+      const sorted = [...myClockEntries].sort((a: any, b: any) =>
+        (b.timestamp as string).localeCompare(a.timestamp as string)
+      );
+      const isIn = sorted[0]?.type === "in";
+      setClockedIn(isIn);
+      if (isIn) {
+        setClockTime(
+          new Date(sorted[0].timestamp as string).toLocaleTimeString("en-US", {
+            hour: "numeric", minute: "2-digit",
+          })
+        );
+      }
+      clockSyncedRef.current = true;
     }
-    return "—";
-  });
+  }, [myClockEntries]);
   const [completingJob, setCompletingJob] = useState<TechJob | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
 
@@ -506,26 +513,16 @@ export function TechPortalPage() {
             onClick={() => {
               const newState = !clockedIn;
               setClockedIn(newState);
-              const empId = user?.id ?? String(currentTech?.id ?? "1");
               const ts = new Date().toISOString();
-              // Write to localStorage (offline support)
-              const entry = addClockEntry({
-                empId,
-                empName: techName,
-                type: newState ? "in" : "out",
-                location: clockLocation,
-                timestamp: ts,
-              });
-              // Write to Convex (source of truth) if we have the Convex employee ID
+              if (newState) {
+                setClockTime(new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+              }
               if (currentTech?._id) {
                 if (newState) {
                   convexClockIn({ employeeId: currentTech._id, empName: techName, location: clockLocation, timestamp: ts }).catch(() => {});
                 } else {
                   convexClockOut({ employeeId: currentTech._id, empName: techName, location: clockLocation, timestamp: ts }).catch(() => {});
                 }
-              }
-              if (newState) {
-                setClockTime(new Date(entry.timestamp).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
               }
             }}
           >

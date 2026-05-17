@@ -12,11 +12,12 @@ export function ServiceTypeConfigPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
 
-  const serviceTypes = (useQuery(api.serviceTypes.list) ?? []) as any[];
-  const seedFn       = useMutation(api.serviceTypes.seed);
-  const createFn     = useMutation(api.serviceTypes.create);
-  const updateFn     = useMutation(api.serviceTypes.update);
-  const removeFn     = useMutation(api.serviceTypes.remove);
+  const rawServiceTypes = useQuery(api.serviceTypes.list);
+  const serviceTypes    = (rawServiceTypes ?? []) as any[];
+  const seedFn          = useMutation(api.serviceTypes.seed);
+  const createFn        = useMutation(api.serviceTypes.create);
+  const updateFn        = useMutation(api.serviceTypes.update);
+  const removeFn        = useMutation(api.serviceTypes.remove);
 
   const [newLabel,   setNewLabel]   = useState("");
   const [newDesc,    setNewDesc]    = useState("");
@@ -24,12 +25,12 @@ export function ServiceTypeConfigPage() {
   const [editId,     setEditId]     = useState<string | null>(null);
   const [editLabel,  setEditLabel]  = useState("");
 
-  // Seed on first load if empty
+  // Seed on first load if Convex returns an empty array (not still loading)
   useEffect(() => {
-    if (serviceTypes.length === 0) {
+    if (rawServiceTypes !== undefined && rawServiceTypes.length === 0) {
       seedFn({}).catch(() => {});
     }
-  }, [serviceTypes.length === 0]);
+  }, [rawServiceTypes?.length]);
 
   async function handleAdd() {
     if (!newLabel.trim()) return;
