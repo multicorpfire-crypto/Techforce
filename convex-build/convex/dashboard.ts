@@ -253,6 +253,40 @@ export const teamWorkload = query({
   },
 });
 
+// Returns top 6 customers by completed-job revenue
+export const topCustomers = query({
+  args: {},
+  handler: async (ctx) => {
+    const [jobs, customers] = await Promise.all([
+      ctx.db.query("jobs").collect(),
+      ctx.db.query("customers").collect(),
+    ]);
+    const isCompleted = (j: any) => {
+      const s = String(j.status ?? "").toLowerCase().trim();
+      return ["completed","complete","done","closed","finished","invoiced","paid"].includes(s);
+    };
+    const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
+    const byCustomer: Record<string, { revenue: number; jobCount: number; completedCount: number; name: string; address?: string }> = {};
+    for (const job of jobs) {
+      if (!job.customerId) continue;
+      const custId = String(job.customerId);
+      if (!byCustomer[custId]) {
+        const c = custMap[custId];
+        byCustomer[custId] = { revenue: 0, jobCount: 0, completedCount: 0, name: c?.name ?? "Unknown", address: c?.address };
+      }
+      byCustomer[custId].jobCount += 1;
+      if (isCompleted(job)) {
+        byCustomer[custId].revenue += Number(job.revenue) || Number((job as any).amount) || 0;
+        byCustomer[custId].completedCount += 1;
+      }
+    }
+    return Object.entries(byCustomer)
+      .map(([id, data]) => ({ customerId: id, ...data }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 6);
+  },
+});
+
 export const teamCalendar = query({
   args: {},
   handler: async (ctx) => {

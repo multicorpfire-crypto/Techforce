@@ -658,6 +658,167 @@ export function ProfitabilityPage() {
         ))}
       </div>
 
+      {/* ══════════════════════════════════════════════════════════════════════
+          FORMAL INCOME STATEMENT
+      ════════════════════════════════════════════════════════════════════════ */}
+      {(() => {
+        // Period-aware income statement
+        const directLabor   = periodEmpCost / (1 + params.burdenPct / 100);
+        const burdenAmt     = periodEmpCost - directLabor;
+        const totalCOGS     = periodEmpCost + periodFuelTotal + periodToolsTotal;
+        const grossProfit_p = periodRevenue - totalCOGS;
+        const grossMargin_p = periodRevenue > 0 ? (grossProfit_p / periodRevenue) * 100 : 0;
+        const periodMonths  = workDays / 21.67;
+        const periodOverhead = params.overheadMonthly * periodMonths;
+        const noi            = grossProfit_p - periodOverhead;
+        const netMargin_p    = periodRevenue > 0 ? (noi / periodRevenue) * 100 : 0;
+
+        // Year-end forecast
+        const jan1          = new Date(today.getFullYear(), 0, 1);
+        const dayOfYear     = Math.max(1, Math.ceil((today.getTime() - jan1.getTime()) / 86400000));
+        const yearEndForecast = Math.round(totalRevenue / dayOfYear * 365);
+
+        // Break-even
+        const dailyAllTechCost = activeEmps.reduce((s: number, emp: any) => s + empDailyCostRaw(emp), 0);
+        const dailyOverheadCost = params.overheadMonthly * 12 / 260;
+        const dailyBreakEven    = dailyAllTechCost + dailyOverheadCost;
+        const breakEvenPerTech  = activeEmps.length > 0 ? Math.round(dailyBreakEven / activeEmps.length) : 0;
+        const periodBreakEven   = dailyBreakEven * workDays;
+        const coverageRatio     = periodBreakEven > 0 ? (periodRevenue / periodBreakEven) * 100 : 0;
+
+        const Row = ({ label, value, sub, bold, positive, indent, separator }: {
+          label: string; value: string; sub?: string; bold?: boolean; positive?: boolean | null; indent?: boolean; separator?: boolean;
+        }) => (
+          <div className={cn("flex items-baseline justify-between py-1.5 gap-4",
+            separator && "border-t border-gray-200 mt-1 pt-2.5",
+            bold && "font-bold",
+          )}>
+            <span className={cn("text-xs text-gray-600", indent && "pl-4 text-gray-400", bold && "text-gray-900 font-semibold")}>{label}</span>
+            <span className={cn("text-sm font-mono tabular-nums shrink-0",
+              bold ? "font-extrabold text-gray-900" : "text-gray-700",
+              positive === true ? "text-emerald-700" : positive === false ? "text-red-600" : ""
+            )}>{value}{sub && <span className="ml-1.5 text-[10px] font-sans text-gray-400 font-normal">{sub}</span>}</span>
+          </div>
+        );
+
+        return (
+          <div className="bg-white rounded-xl border overflow-hidden">
+            <div className="px-5 py-4 border-b flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="size-4 text-red-600" />
+                <h2 className="font-bold text-sm">Income Statement — {periodLabel}</h2>
+                <span className="text-[10px] text-gray-400 border rounded px-1.5 py-0.5">{rangeLabel()}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full",
+                  coverageRatio >= 100 ? "bg-emerald-100 text-emerald-700" :
+                  coverageRatio >= 75  ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"
+                )}>
+                  {coverageRatio.toFixed(0)}% break-even coverage
+                </span>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-0 divide-y sm:divide-y-0 sm:divide-x">
+
+              {/* Left: Income statement */}
+              <div className="px-5 py-4 space-y-0.5">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Revenue</p>
+                <Row label="Completed Job Revenue" value={fmtCompact(periodRevenue)} positive={periodRevenue > 0 ? true : null} />
+
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 mt-3">Cost of Services (COGS)</p>
+                <Row label="Direct Labor" value={`(${fmtCompact(directLabor)})`} indent positive={false} />
+                <Row label={`Burden & Benefits (${params.burdenPct}%)`} value={`(${fmtCompact(burdenAmt)})`} indent positive={false} />
+                <Row label="Vehicle & Fuel" value={`(${fmtCompact(periodFuelTotal)})`} indent positive={false} />
+                <Row label="Equipment & Tools" value={`(${fmtCompact(periodToolsTotal)})`} indent positive={false} />
+                <Row label="Total COGS" value={`(${fmtCompact(totalCOGS)})`} bold separator />
+
+                <Row label="GROSS PROFIT" value={fmtCompact(grossProfit_p)}
+                  sub={`${grossMargin_p.toFixed(1)}% margin`} bold separator
+                  positive={grossProfit_p >= 0} />
+
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 mt-3">Operating Expenses</p>
+                <Row label={`Office Overhead (${periodMonths.toFixed(1)} mo)`} value={`(${fmtCompact(periodOverhead)})`} indent positive={false} />
+                <Row label="Total OpEx" value={`(${fmtCompact(periodOverhead)})`} bold separator />
+
+                <Row label="NET OPERATING INCOME" value={fmtCompact(noi)}
+                  sub={`${netMargin_p.toFixed(1)}% net margin`} bold separator
+                  positive={noi >= 0} />
+              </div>
+
+              {/* Right: Forecasts + Break-even */}
+              <div className="px-5 py-4 space-y-4">
+
+                {/* Year-end forecast */}
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">YTD Run Rate</p>
+                  <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-blue-700">Revenue so far (YTD)</span>
+                      <span className="text-sm font-bold text-blue-900">{fmtCompact(totalRevenue)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-blue-700">Day of year</span>
+                      <span className="text-sm font-semibold text-blue-800">{dayOfYear} / 365</span>
+                    </div>
+                    <div className="w-full bg-blue-200 rounded-full h-2">
+                      <div className="bg-blue-600 h-2 rounded-full" style={{ width: `${Math.min((dayOfYear / 365) * 100, 100)}%` }} />
+                    </div>
+                    <div className="flex justify-between items-center border-t border-blue-200 pt-2">
+                      <span className="text-xs font-bold text-blue-700">Year-End Forecast</span>
+                      <span className="text-base font-extrabold text-blue-900">{fmtCompact(yearEndForecast)}</span>
+                    </div>
+                    <div className="text-[10px] text-blue-500 text-center">
+                      Annualized at current {dayOfYear}-day run rate
+                    </div>
+                  </div>
+                </div>
+
+                {/* Break-even */}
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Break-Even Analysis</p>
+                  <div className="bg-gray-50 border rounded-xl p-4 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-gray-600">Break-even / day (all techs)</span>
+                      <span className="text-sm font-bold text-gray-900">{fmtCompact(dailyBreakEven)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-gray-600">Break-even / tech / day</span>
+                      <span className="text-sm font-bold text-gray-900">{fmtCompact(breakEvenPerTech)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-gray-600">Required for {periodLabel}</span>
+                      <span className="text-sm font-bold text-gray-900">{fmtCompact(periodBreakEven)}</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
+                      <div className={cn("h-2.5 rounded-full transition-all",
+                        coverageRatio >= 100 ? "bg-emerald-500" : coverageRatio >= 75 ? "bg-amber-500" : "bg-red-500"
+                      )} style={{ width: `${Math.min(coverageRatio, 100)}%` }} />
+                    </div>
+                    <div className="flex justify-between text-[10px] text-gray-400">
+                      <span>$0</span>
+                      <span className={cn("font-bold", coverageRatio >= 100 ? "text-emerald-600" : "text-red-500")}>
+                        {coverageRatio.toFixed(0)}% of break-even covered
+                      </span>
+                      <span>{fmtCompact(periodBreakEven)}</span>
+                    </div>
+                    <div className={cn("text-center text-xs font-semibold rounded-lg py-2",
+                      coverageRatio >= 100 ? "bg-emerald-50 text-emerald-700" :
+                      coverageRatio >= 75  ? "bg-amber-50 text-amber-700"   : "bg-red-50 text-red-700"
+                    )}>
+                      {coverageRatio >= 100
+                        ? `✓ Profitable — ${fmtCompact(periodRevenue - periodBreakEven)} above break-even`
+                        : `${fmtCompact(periodBreakEven - periodRevenue)} short of break-even`}
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── Shop Day Loss Banner ─────────────────────────────────────────────── */}
       {summary && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-4">

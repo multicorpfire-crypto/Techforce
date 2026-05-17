@@ -7,11 +7,15 @@ import {
   AlertTriangle, ArrowRight, CalendarOff, Clock,
   DollarSign, Flame, TrendingDown, TrendingUp, Users, Wrench, Zap,
   FileText, Receipt, PlusCircle, ClipboardList, Building2, LogIn, LogOut,
+  BarChart3, Star, CalendarDays, Percent, Award,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { cn, formatCurrency, initials } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import {
+  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+} from "recharts";
 
 function getStatusColor(status: string) {
   if (status === "completed") return "bg-emerald-600";
@@ -31,12 +35,15 @@ export function DashboardPage() {
 
   const { user } = useAuth();
 
-  const summary = useQuery(api.dashboard.summary);
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const jobs = (useQuery(api.jobs.list, {}) ?? []) as ConvexJob[];
-  const invoices = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
-  const leaks = (useQuery(api.dashboard.profitLeaks) ?? []) as { title: string; description: string; impact?: number }[];
-  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const summary        = useQuery(api.dashboard.summary);
+  const employees      = (useQuery(api.employees.list)         ?? []) as ConvexEmployee[];
+  const jobs           = (useQuery(api.jobs.list, {})          ?? []) as ConvexJob[];
+  const invoices       = (useQuery(api.invoices.list, {})      ?? []) as ConvexInvoice[];
+  const leaks          = (useQuery(api.dashboard.profitLeaks)  ?? []) as { title: string; description: string; impact?: number }[];
+  const customers      = (useQuery(api.customers.list)         ?? []) as ConvexCustomer[];
+  const monthlyRev     = (useQuery(api.dashboard.monthlyRevenue) ?? []) as { month: string; label: string; revenue: number; jobCount: number; completedCount: number }[];
+  const teamWorkload   = (useQuery(api.dashboard.teamWorkload)   ?? []) as { employeeId: string; name: string; role: string; totalJobs: number; thisMonthJobs: number; completedJobs: number; revenue: number }[];
+  const topCustomers   = (useQuery(api.dashboard.topCustomers)   ?? []) as { customerId: string; name: string; revenue: number; jobCount: number; completedCount: number }[];
   const createJob = useMutation(api.jobs.create);
 
   // ── Clock-in (manager) ────────────────────────────────────────────────
@@ -96,6 +103,28 @@ export function DashboardPage() {
 
   const activeEmployees = employees.filter(e => e.isActive);
 
+  // ── Extra derived metrics ──────────────────────────────────────────────
+  const totalBilled    = invoices.reduce((s, i) => s + (i.totalAmount ?? 0), 0);
+  const paidInvoices   = invoices.filter(i => i.status === "paid");
+  const collectedAmt   = paidInvoices.reduce((s, i) => s + (i.totalAmount ?? 0), 0);
+  const collectionRate = totalBilled > 0 ? Math.round((collectedAmt / totalBilled) * 100) : 0;
+  const completedRevJobs = jobs.filter(j => j.status === "completed" && (j.revenue ?? 0) > 0);
+  const avgRevenuePerJob = completedRevJobs.length > 0
+    ? completedRevJobs.reduce((s, j) => s + (j.revenue ?? 0), 0) / completedRevJobs.length
+    : 0;
+  // Gross margin estimate: (YTD rev - burden) / YTD rev — use YTD burden from ROI data
+  const ytdBurdenEstimate = activeEmployees.reduce((s, e: any) => {
+    const daily = ((e.salary ?? 0) * 1.3 + 10000) / 260;
+    return s + daily * Math.round((new Date().getMonth() + 1) * 21.67);
+  }, 0);
+  const grossMarginPct = (summary?.revenueYtd ?? 0) > 0
+    ? Math.round(((summary!.revenueYtd - ytdBurdenEstimate) / summary!.revenueYtd) * 100)
+    : 0;
+  const todayStr  = new Date().toISOString().split("T")[0];
+  const todayJobs = jobs.filter(j => j.scheduledDate === todayStr || (j.scheduledDate ?? "").startsWith(todayStr));
+  const trendData = monthlyRev.slice(-6);
+  const maxTrendRev = Math.max(...trendData.map(m => m.revenue), 1);
+
   const stats = [
     {
       title: "Revenue YTD",
@@ -104,22 +133,36 @@ export function DashboardPage() {
       icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-100", link: "/profitability",
     },
     {
+      title: "Gross Margin",
+      value: summary ? `${grossMarginPct}%` : "—",
+      sub: `After labor & burden costs`,
+      icon: Percent, color: grossMarginPct >= 30 ? "text-emerald-600" : "text-amber-600",
+      bg: grossMarginPct >= 30 ? "bg-emerald-100" : "bg-amber-100", link: "/profitability",
+    },
+    {
       title: "Team Utilization",
       value: summary ? `${summary.teamUtilizationPct.toFixed(1)}%` : "—",
       sub: `${summary?.activeTechCount ?? activeEmployees.length} active technicians`,
       icon: Users, color: "text-blue-600", bg: "bg-blue-100", link: "/employees",
     },
     {
+      title: "Avg Revenue / Job",
+      value: avgRevenuePerJob > 0 ? formatCurrency(avgRevenuePerJob) : "—",
+      sub: `${completedRevJobs.length} billed completed jobs`,
+      icon: Award, color: "text-purple-600", bg: "bg-purple-100", link: "/jobs",
+    },
+    {
       title: "Open Jobs",
       value: summary ? String(summary.openJobCount) : "—",
       sub: `${summary?.returnJobCount ?? 0} returns · ${summary?.rescheduleJobCount ?? 0} reschedules`,
-      icon: DollarSign, color: "text-amber-600", bg: "bg-amber-100", link: "/open-jobs",
+      icon: CalendarDays, color: "text-amber-600", bg: "bg-amber-100", link: "/open-jobs",
     },
     {
-      title: "Lost to Shop Days",
-      value: summary ? `$${Math.round(summary.shopDayCostYtd).toLocaleString()}` : "—",
-      sub: summary ? `Save: $${Math.round(summary.projectedAnnualSavings).toLocaleString()}/yr projected` : "—",
-      icon: TrendingDown, color: "text-red-600", bg: "bg-red-100", link: "/profitability",
+      title: "Collection Rate",
+      value: `${collectionRate}%`,
+      sub: `${formatCurrency(collectedAmt)} of ${formatCurrency(totalBilled)} billed`,
+      icon: DollarSign, color: collectionRate >= 80 ? "text-emerald-600" : "text-red-600",
+      bg: collectionRate >= 80 ? "bg-emerald-100" : "bg-red-100", link: "/invoices",
     },
   ];
 
@@ -289,7 +332,7 @@ export function DashboardPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
         {stats.map(stat => (
           <div
             key={stat.title}
@@ -308,6 +351,106 @@ export function DashboardPage() {
             <div className="text-xs text-gray-500 mt-1">{stat.sub}</div>
           </div>
         ))}
+      </div>
+
+      {/* ── Monthly Revenue Trend ───────────────────────────────────────────── */}
+      {trendData.length > 0 && (
+        <div className="bg-white rounded-xl border overflow-hidden">
+          <div className="px-5 py-4 border-b flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-4 text-red-600" />
+              <h2 className="font-semibold text-sm">Revenue Trend — Last 6 Months</h2>
+            </div>
+            <button onClick={() => navigate("/profitability")} className="text-xs text-red-600 hover:underline flex items-center gap-1">
+              P&L Engine <ArrowRight className="size-3" />
+            </button>
+          </div>
+          <div className="p-5">
+            <div className="h-40 mb-3">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.15} />
+                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0.01} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                  <YAxis tickFormatter={v => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 10 }} width={40} />
+                  <Tooltip
+                    formatter={(v: number) => [formatCurrency(v), "Revenue"]}
+                    contentStyle={{ fontSize: 12, borderRadius: 8 }}
+                  />
+                  <Area type="monotone" dataKey="revenue" stroke="#ef4444" strokeWidth={2} fill="url(#revGrad)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {trendData.map(m => (
+                <div key={m.month} className="text-center">
+                  <div className="w-full bg-gray-100 rounded-full h-1 mb-1 overflow-hidden">
+                    <div className="bg-red-500 h-1 rounded-full" style={{ width: `${(m.revenue / maxTrendRev) * 100}%` }} />
+                  </div>
+                  <div className="text-[10px] text-gray-500">{m.label}</div>
+                  <div className="text-xs font-bold text-gray-900">{m.revenue > 0 ? `$${Math.round(m.revenue / 1000)}k` : "—"}</div>
+                  <div className="text-[9px] text-gray-400">{m.completedCount} jobs</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Today's Schedule ────────────────────────────────────────────────── */}
+      <div className="bg-white rounded-xl border overflow-hidden">
+        <div className="px-5 py-4 border-b flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="size-4 text-red-600" />
+            <h2 className="font-semibold text-sm">Today's Schedule</h2>
+            <span className="ml-1 text-[10px] font-bold bg-red-100 text-red-700 rounded-full px-2 py-0.5">
+              {todayJobs.length}
+            </span>
+          </div>
+          <button onClick={() => navigate("/schedule")} className="text-xs text-red-600 hover:underline flex items-center gap-1">
+            Full schedule <ArrowRight className="size-3" />
+          </button>
+        </div>
+        {todayJobs.length === 0 ? (
+          <p className="text-center text-sm text-gray-400 py-8">No jobs scheduled for today.</p>
+        ) : (
+          <div className="divide-y">
+            {todayJobs.slice(0, 6).map(job => {
+              const emp = employees.find(e => e._id === job.employeeId);
+              return (
+                <div key={job._id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate("/jobs")}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    {emp && (
+                      <div className="size-7 rounded-full bg-red-100 flex items-center justify-center text-[10px] font-bold text-red-700 shrink-0">
+                        {initials(emp.name)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{job.customerName ?? "Customer"}</p>
+                      <p className="text-xs text-gray-500 capitalize">{job.serviceType?.replace(/_/g," ")} · {emp?.name ?? "Unassigned"}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-sm font-semibold">{formatCurrency(job.revenue ?? 0)}</span>
+                    <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium",
+                      job.status === "completed" ? "bg-emerald-100 text-emerald-700" :
+                      job.status === "in_progress" ? "bg-blue-100 text-blue-700" :
+                      "bg-gray-100 text-gray-600"
+                    )}>{job.status?.replace(/_/g," ") ?? "pending"}</span>
+                  </div>
+                </div>
+              );
+            })}
+            {todayJobs.length > 6 && (
+              <p className="text-center text-xs text-gray-400 py-2">+{todayJobs.length - 6} more jobs today</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Job Status Overview */}
@@ -452,6 +595,97 @@ export function DashboardPage() {
           })}
         </div>
       </div>
+
+      {/* ── Top Customers ───────────────────────────────────────────────────── */}
+      {topCustomers.length > 0 && (
+        <div className="bg-white rounded-xl border overflow-hidden">
+          <div className="px-5 py-4 border-b flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Star className="size-4 text-red-600" />
+              <h2 className="font-semibold text-sm">Top Customers by Revenue</h2>
+            </div>
+            <button onClick={() => navigate("/customers")} className="text-xs text-red-600 hover:underline flex items-center gap-1">
+              All customers <ArrowRight className="size-3" />
+            </button>
+          </div>
+          <div className="divide-y">
+            {topCustomers.map((c, idx) => {
+              const topRev = topCustomers[0]?.revenue || 1;
+              return (
+                <div key={c.customerId} className="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate("/customers")}>
+                  <div className={cn("size-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0",
+                    idx === 0 ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-500"
+                  )}>
+                    {idx + 1}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{c.name}</p>
+                    <div className="mt-1 w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                      <div className="bg-red-500 h-1.5 rounded-full transition-all" style={{ width: `${(c.revenue / topRev) * 100}%` }} />
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-sm font-bold text-gray-900">{formatCurrency(c.revenue)}</p>
+                    <p className="text-[10px] text-gray-400">{c.completedCount} completed</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Team Workload ───────────────────────────────────────────────────── */}
+      {teamWorkload.length > 0 && (
+        <div className="bg-white rounded-xl border overflow-hidden">
+          <div className="px-5 py-4 border-b flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="size-4 text-red-600" />
+              <h2 className="font-semibold text-sm">Team Workload This Month</h2>
+            </div>
+            <button onClick={() => navigate("/employees")} className="text-xs text-red-600 hover:underline flex items-center gap-1">
+              Employees <ArrowRight className="size-3" />
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-gray-50">
+                  {["Technician","This Month","Total Jobs","Completed","Revenue"].map(h => (
+                    <th key={h} className={cn("py-2.5 px-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400",
+                      h === "Technician" ? "text-left" : "text-right")}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {teamWorkload.slice(0, 5).map(tw => (
+                  <tr key={tw.employeeId} className="hover:bg-gray-50">
+                    <td className="py-2.5 px-4">
+                      <div className="flex items-center gap-2">
+                        <div className="size-7 rounded-full bg-red-100 flex items-center justify-center text-[10px] font-bold text-red-700 shrink-0">
+                          {initials(tw.name)}
+                        </div>
+                        <div>
+                          <p className="font-medium text-gray-900 text-xs leading-tight">{tw.name}</p>
+                          <p className="text-[10px] text-gray-400 capitalize">{tw.role?.replace(/_/g," ")}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      <span className="font-semibold">{tw.thisMonthJobs}</span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right text-gray-600">{tw.totalJobs}</td>
+                    <td className="py-2.5 px-4 text-right">
+                      <span className="text-emerald-600 font-semibold">{tw.completedJobs}</span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-semibold">{formatCurrency(tw.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Recent Jobs */}
       <div className="bg-white rounded-xl border overflow-hidden">
