@@ -80,6 +80,8 @@ export function AppointmentCalendarPage() {
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
   const [sendingId, setSendingId] = useState<number | null>(null);
+  const [dragAptId, setDragAptId] = useState<number | null>(null);
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
 
   async function loadAppointments() {
     try {
@@ -198,6 +200,46 @@ export function AppointmentCalendarPage() {
     }
   }
 
+  // ── Drag-and-drop handlers ─────────────────────────────────────────────────
+  function handleAptDragStart(e: React.DragEvent, aptId: number, fromDate: string) {
+    e.stopPropagation();
+    setDragAptId(aptId);
+    e.dataTransfer.setData("aptId", String(aptId));
+    e.dataTransfer.setData("fromDate", fromDate);
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  function handleAptDragEnd() {
+    setDragAptId(null);
+    setDragOverDate(null);
+  }
+
+  async function handleDropOnDay(e: React.DragEvent, toDate: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    const aptId    = Number(e.dataTransfer.getData("aptId"));
+    const fromDate = e.dataTransfer.getData("fromDate");
+    setDragOverDate(null);
+    setDragAptId(null);
+    if (!aptId || fromDate === toDate) return;
+    const apt = appointments.find(a => a.id === aptId);
+    if (!apt) return;
+    try {
+      const r = await fetch(`${API}/appointments/${aptId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...apt, date: toDate }),
+      });
+      if (!r.ok) throw new Error();
+      const label = new Date(toDate + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+      toast.success(`Appointment moved to ${label}`);
+      setSelected(toDate);
+      await loadAppointments();
+    } catch {
+      toast.error("Failed to move appointment.");
+    }
+  }
+
   async function handleSendToSupervisor(apt: Appointment) {
     setSendingId(apt.id);
     try {
@@ -275,12 +317,21 @@ export function AppointmentCalendarPage() {
                   const dayApts = aptsForDate(ds);
                   const isToday = ds === todayStr;
                   const isSelected = ds === selected;
+                  const isDragTarget = dragOverDate === ds && dragAptId !== null;
                   return (
                     <div
                       key={idx}
                       onClick={() => setSelected(ds)}
+                      onDragOver={e => { e.preventDefault(); setDragOverDate(ds); }}
+                      onDragEnter={e => { e.preventDefault(); setDragOverDate(ds); }}
+                      onDragLeave={e => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDragOverDate(null);
+                        }
+                      }}
+                      onDrop={e => handleDropOnDay(e, ds)}
                       className={`min-h-[64px] rounded-lg p-1 cursor-pointer border transition-all
-                        ${isSelected ? "border-primary bg-primary/5" : "border-transparent hover:border-border hover:bg-muted/30"}
+                        ${isDragTarget ? "border-primary bg-primary/10 ring-1 ring-primary/50" : isSelected ? "border-primary bg-primary/5" : "border-transparent hover:border-border hover:bg-muted/30"}
                       `}
                     >
                       <div className={`text-xs font-semibold mb-0.5 w-5 h-5 flex items-center justify-center rounded-full mx-auto
@@ -292,13 +343,27 @@ export function AppointmentCalendarPage() {
                         {dayApts.slice(0, 3).map(a => {
                           const cfg = TYPE_CONFIG[a.type] ?? TYPE_CONFIG.other;
                           return (
-                            <div key={a.id} className={`text-[9px] leading-tight rounded px-1 py-0.5 border truncate font-medium ${cfg.bg} ${cfg.color}`}>
+                            <div
+                              key={a.id}
+                              draggable
+                              onDragStart={e => handleAptDragStart(e, a.id, ds)}
+                              onDragEnd={handleAptDragEnd}
+                              onClick={e => { e.stopPropagation(); setSelected(ds); openEdit(a); }}
+                              className={`text-[9px] leading-tight rounded px-1 py-0.5 border truncate font-medium cursor-grab active:cursor-grabbing select-none transition-opacity
+                                ${cfg.bg} ${cfg.color}
+                                ${dragAptId === a.id ? "opacity-30" : ""}
+                              `}
+                              title={`${a.title} · Drag to reschedule`}
+                            >
                               {a.startTime && fmt12(a.startTime).replace(" AM","a").replace(" PM","p")} {a.title}
                             </div>
                           );
                         })}
                         {dayApts.length > 3 && (
                           <div className="text-[9px] text-muted-foreground pl-1">+{dayApts.length - 3} more</div>
+                        )}
+                        {isDragTarget && (
+                          <div className="text-[8px] text-primary/70 font-medium text-center mt-0.5">Drop here</div>
                         )}
                       </div>
                     </div>

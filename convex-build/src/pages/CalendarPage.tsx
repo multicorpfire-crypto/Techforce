@@ -1,12 +1,14 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   ChevronLeft, ChevronRight, Plus, CalendarDays, List, X,
-  Clock, User, DollarSign, Briefcase,
+  Clock, User, DollarSign, Briefcase, GripVertical,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { toast } from "sonner";
 import type { ConvexCustomer, ConvexEmployee, ConvexJob } from "@/lib/convex-types";
 import { useNavigate } from "react-router-dom";
 import { AddJobDialog } from "@/components/AddJobDialog";
@@ -79,7 +81,10 @@ export function CalendarPage() {
   const jobs      = (useQuery(api.jobs.list, {})   ?? []) as ConvexJob[];
   const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
   const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const [loading,   setLoading]   = useState(true);
+  const updateJob = useMutation(api.jobs.update);
+  const [loading,     setLoading]     = useState(true);
+  const [dragJobId,   setDragJobId]   = useState<string | null>(null);
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
 
 
   const calendarDays = useMemo(() => getCalendarGrid(year, month), [year, month]);
@@ -115,6 +120,38 @@ export function CalendarPage() {
   function openAddJob(date: string) {
     setAddJobDate(date);
     setAddJobOpen(true);
+  }
+
+  // ── Drag-and-drop handlers ─────────────────────────────────────────────────
+  function handleJobDragStart(e: React.DragEvent, jobId: string, fromDate: string) {
+    e.stopPropagation();
+    setDragJobId(jobId);
+    e.dataTransfer.setData("jobId", jobId);
+    e.dataTransfer.setData("fromDate", fromDate);
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  function handleDragEnd() {
+    setDragJobId(null);
+    setDragOverDate(null);
+  }
+
+  async function handleDropOnDay(e: React.DragEvent, toDate: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    const jobId    = e.dataTransfer.getData("jobId");
+    const fromDate = e.dataTransfer.getData("fromDate");
+    setDragOverDate(null);
+    setDragJobId(null);
+    if (!jobId || fromDate === toDate) return;
+    try {
+      await updateJob({ id: jobId as Id<"jobs">, scheduledDate: toDate });
+      const label = new Date(toDate + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+      toast.success(`Job rescheduled to ${label}`);
+      setSelectedDay(toDate);
+    } catch {
+      toast.error("Failed to reschedule job.");
+    }
   }
 
   const todayStr    = toYMD(today);
@@ -219,12 +256,22 @@ export function CalendarPage() {
                 const isSel    = dateStr === selectedDay;
                 const isPast   = dateStr < todayStr && !isToday;
 
+                const isDragTarget = dragOverDate === dateStr && dragJobId !== null;
+
                 return (
                   <div
                     key={idx}
                     onClick={() => setSelectedDay(isSel ? null : dateStr)}
+                    onDragOver={e => { e.preventDefault(); setDragOverDate(dateStr); }}
+                    onDragEnter={e => { e.preventDefault(); setDragOverDate(dateStr); }}
+                    onDragLeave={e => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        setDragOverDate(null);
+                      }
+                    }}
+                    onDrop={e => handleDropOnDay(e, dateStr)}
                     className={`border-r border-b border-border/40 min-h-[148px] p-2.5 cursor-pointer transition-colors
-                      ${isSel ? "bg-primary/5 ring-2 ring-inset ring-primary" : "hover:bg-muted/30"}
+                      ${isDragTarget ? "bg-primary/10 ring-2 ring-inset ring-primary/60" : isSel ? "bg-primary/5 ring-2 ring-inset ring-primary" : "hover:bg-muted/30"}
                       ${isPast ? "opacity-60" : ""}
                     `}
                   >
@@ -242,25 +289,35 @@ export function CalendarPage() {
                       {dayJobs.slice(0, 3).map(job => {
                         const assignedEmp = employees.find(e => e._id === job.employeeId);
                         return (
-                        <div
-                          key={job._id}
-                          onClick={e => { e.stopPropagation(); navigate(`/jobs/${job._id}`); }}
-                          className={`text-[10px] rounded px-1.5 py-0.5 cursor-pointer font-medium leading-tight border
-                            ${STATUS_COLORS[job.status] ?? STATUS_COLORS.pending}
-                          `}
-                          title={`${job.customerName} — ${job.serviceType}${assignedEmp ? ` · ${assignedEmp.name}` : ""}`}
-                        >
-                          <div className="truncate">{job.customerName}</div>
-                          {assignedEmp && (
-                            <div className="text-[9px] opacity-70 truncate">{assignedEmp.name.split(" ")[0]}</div>
-                          )}
-                        </div>
+                          <div
+                            key={job._id}
+                            draggable
+                            onDragStart={e => handleJobDragStart(e, job._id, dateStr)}
+                            onDragEnd={handleDragEnd}
+                            onClick={e => { e.stopPropagation(); navigate(`/jobs/${job._id}`); }}
+                            className={`text-[10px] rounded px-1.5 py-0.5 cursor-grab active:cursor-grabbing font-medium leading-tight border select-none transition-opacity
+                              ${STATUS_COLORS[job.status] ?? STATUS_COLORS.pending}
+                              ${dragJobId === job._id ? "opacity-30 scale-95" : ""}
+                            `}
+                            title={`${job.customerName} — ${job.serviceType}${assignedEmp ? ` · ${assignedEmp.name}` : ""} · Drag to reschedule`}
+                          >
+                            <div className="flex items-center gap-0.5">
+                              <GripVertical className="size-2 opacity-40 shrink-0 -ml-0.5" />
+                              <div className="truncate">{job.customerName}</div>
+                            </div>
+                            {assignedEmp && (
+                              <div className="text-[9px] opacity-70 truncate pl-2">{assignedEmp.name.split(" ")[0]}</div>
+                            )}
+                          </div>
                         );
                       })}
                       {dayJobs.length > 3 && (
                         <div className="text-[10px] text-muted-foreground pl-1">+{dayJobs.length - 3} more</div>
                       )}
                     </div>
+                    {isDragTarget && (
+                      <div className="mt-1 text-[9px] text-primary/70 font-medium text-center">Drop to reschedule</div>
+                    )}
                   </div>
                 );
               })}
