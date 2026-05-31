@@ -306,3 +306,34 @@ html.theme-transitioning *::after {
     stroke           200ms ease !important;
   transition-delay: 0ms !important;
 }
+
+/* ── Print stylesheet — /profitability and /invoices ──────────────────────── */
+@media print {
+  /* Preserve all colours exactly as rendered on screen */
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+  /* Hide floating chrome and interactive nav */
+  .no-print,
+  nav,
+  header { display: none !important; }
+
+  /* Remove the top-nav offset so content starts at the page edge */
+  main.pt-14 { padding-top: 0 !important; }
+  main { padding: 0 !important; }
+
+  /* Clean white page background */
+  body { background: white !important; }
+
+  /* Force single-column layout so content isn't clipped */
+  .overflow-x-auto { overflow: visible !important; }
+
+  /* Page break helper (add className="print-break" for manual breaks) */
+  .print-break { page-break-before: always; }
+
+  /* Avoid breaking cards or table rows mid-page */
+  .rounded-xl,
+  tr { page-break-inside: avoid; }
+
+  /* Ensure full-width tables print without horizontal scroll */
+  table { width: 100% !important; }
+}

@@ -17,6 +17,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
+import { motion } from "framer-motion";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function getStatusColor(status: string) {
   if (status === "completed") return "bg-emerald-600";
@@ -24,6 +26,27 @@ function getStatusColor(status: string) {
   if (status === "return" || status === "will_return") return "bg-amber-600";
   if (status === "reschedule") return "bg-red-600";
   return "bg-gray-400";
+}
+
+function useCountUp(target: number, duration = 1100): number {
+  const [val, setVal] = useState(0);
+  const startRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    startRef.current = undefined;
+    const raf = (ts: number) => {
+      if (startRef.current === undefined) startRef.current = ts;
+      const t = Math.min((ts - startRef.current) / duration, 1);
+      setVal(target * (1 - (1 - t) ** 3));
+      if (t < 1) requestAnimationFrame(raf);
+    };
+    requestAnimationFrame(raf);
+  }, [target, duration]);
+  return val;
+}
+
+function AnimatedValue({ value, format }: { value: number; format: (n: number) => string }) {
+  const animated = useCountUp(value);
+  return <>{format(animated)}</>;
 }
 
 export function DashboardPage() {
@@ -181,6 +204,15 @@ export function DashboardPage() {
       bg: collectionRate >= 80 ? "bg-emerald-100" : "bg-red-100", link: "/invoices",
     },
   ];
+
+  const statAnim: Record<string, { val: number; fmt: (n: number) => string }> = {
+    "Revenue YTD":       { val: summary?.revenueYtd ?? 0,        fmt: n => formatCurrency(n) },
+    "Gross Margin":      { val: grossMarginPct,                   fmt: n => `${Math.round(n)}%` },
+    "Team Utilization":  { val: summary?.teamUtilizationPct ?? 0, fmt: n => `${n.toFixed(1)}%` },
+    "Avg Revenue / Job": { val: avgRevenuePerJob,                 fmt: n => n > 0 ? formatCurrency(n) : "—" },
+    "Open Jobs":         { val: summary?.openJobCount ?? 0,       fmt: n => String(Math.round(n)) },
+    "Collection Rate":   { val: collectionRate,                   fmt: n => `${Math.round(n)}%` },
+  };
 
   async function handleEmergencyDispatch() {
     if (!emergencyForm.customerId) return;
@@ -365,9 +397,11 @@ export function DashboardPage() {
       {/* KPI Cards */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
         {stats.map(stat => (
-          <div
+          <motion.div
             key={stat.title}
-            className="bg-white rounded-xl border p-4 sm:p-5 cursor-pointer hover:shadow-md transition-shadow"
+            whileHover={{ y: -2, boxShadow: "0 8px 28px rgba(0,0,0,0.09)" }}
+            transition={{ type: "spring", stiffness: 400, damping: 28 }}
+            className="bg-white rounded-xl border p-4 sm:p-5 cursor-pointer transition-colors"
             onClick={() => navigate(stat.link)}
           >
             <div className="flex items-start justify-between mb-3">
@@ -377,10 +411,14 @@ export function DashboardPage() {
               </div>
             </div>
             <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-gray-900">
-              {loading ? <span className="text-gray-400">—</span> : stat.value}
+              {loading
+                ? <Skeleton className="h-7 w-20 mt-0.5" />
+                : statAnim[stat.title]
+                  ? <AnimatedValue value={statAnim[stat.title].val} format={statAnim[stat.title].fmt} />
+                  : stat.value}
             </div>
             <div className="text-xs text-gray-500 mt-1">{stat.sub}</div>
-          </div>
+          </motion.div>
         ))}
       </div>
 

@@ -4,8 +4,14 @@ import { api } from "@/convex/_generated/api";
 import {
   TrendingUp, AlertTriangle, DollarSign, Users, Wrench,
   ChevronDown, BarChart2, Target, Flame, ChevronLeft, ChevronRight,
-  Info, Download, CheckCircle2, RotateCcw, Pencil,
+  Info, Download, CheckCircle2, RotateCcw, Pencil, HelpCircle,
 } from "lucide-react";
+import {
+  Tooltip as ShadTooltip,
+  TooltipContent as ShadTooltipContent,
+  TooltipProvider as ShadTooltipProvider,
+  TooltipTrigger as ShadTooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
 } from "recharts";
@@ -604,7 +610,18 @@ export function ProfitabilityPage() {
             </button>
             {showParams && (
               <div className="absolute top-full right-0 mt-2 w-72 bg-white rounded-xl border shadow-xl p-4 z-30 space-y-3">
-                <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider">Burden Rate Config</h3>
+                <ShadTooltipProvider>
+                  <ShadTooltip>
+                    <ShadTooltipTrigger asChild>
+                      <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider inline-flex items-center gap-1 cursor-help">
+                        Burden Rate Config <HelpCircle className="size-3 text-gray-400" />
+                      </h3>
+                    </ShadTooltipTrigger>
+                    <ShadTooltipContent className="max-w-xs text-xs">
+                      Total labor cost = salary × (1 + burden%) + daily fuel, tools &amp; overhead. Controls how much each field day truly costs before any profit.
+                    </ShadTooltipContent>
+                  </ShadTooltip>
+                </ShadTooltipProvider>
                 <ParamInput label="Burden %" value={params.burdenPct} onChange={setParam("burdenPct")} suffix="%" />
                 <ParamInput label="Fuel / Field Day" value={params.fuelPerDay} onChange={setParam("fuelPerDay")} prefix="$" />
                 <ParamInput label="Tools / Field Day" value={params.toolsPerDay} onChange={setParam("toolsPerDay")} prefix="$" />
@@ -822,7 +839,18 @@ export function ProfitabilityPage() {
                   <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Break-Even Analysis</p>
                   <div className="bg-gray-50 border rounded-xl p-4 space-y-3">
                     <div className="flex justify-between items-center">
-                      <span className="text-xs text-gray-600">Break-even / day (all techs)</span>
+                      <ShadTooltipProvider>
+                        <ShadTooltip>
+                          <ShadTooltipTrigger asChild>
+                            <span className="text-xs text-gray-600 inline-flex items-center gap-1 cursor-help">
+                              Break-even / day (all techs) <HelpCircle className="size-3 text-gray-400" />
+                            </span>
+                          </ShadTooltipTrigger>
+                          <ShadTooltipContent className="max-w-xs text-xs">
+                            Minimum daily revenue the whole team must generate to cover all burden costs. Revenue above this line is gross profit.
+                          </ShadTooltipContent>
+                        </ShadTooltip>
+                      </ShadTooltipProvider>
                       <span className="text-sm font-bold text-gray-900">{fmtCompact(dailyBreakEven)}</span>
                     </div>
                     <div className="flex justify-between items-center">
@@ -1567,7 +1595,18 @@ export function ProfitabilityPage() {
 
           {/* ── Day Net P&L ─────────────────────────────────────────────── */}
           <div className="px-4 py-2.5 border-b flex justify-between items-center">
-            <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">Day Net P&amp;L</span>
+            <ShadTooltipProvider>
+              <ShadTooltip>
+                <ShadTooltipTrigger asChild>
+                  <span className="text-xs font-bold text-gray-700 uppercase tracking-wider inline-flex items-center gap-1 cursor-help">
+                    Day Net P&amp;L <HelpCircle className="size-3 text-gray-400 font-normal normal-case" />
+                  </span>
+                </ShadTooltipTrigger>
+                <ShadTooltipContent className="max-w-xs text-xs">
+                  Today's revenue minus total burden cost for all technicians who worked. Green = profitable; red = below break-even for the day.
+                </ShadTooltipContent>
+              </ShadTooltip>
+            </ShadTooltipProvider>
             <span className={cn("text-sm font-black",
               (popup.dayRev - popup.dayCost) >= 0 ? "text-emerald-600" : "text-red-500")}>
               {(popup.dayRev - popup.dayCost) >= 0 ? "+" : ""}{fmtCompact(popup.dayRev - popup.dayCost)}

@@ -430,8 +430,27 @@ function InvoiceListTab() {
   const [invoicingJob, setInvoicingJob] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<"all"|"draft"|"sent"|"paid">("all");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkSaving, setBulkSaving] = useState(false);
 
   const filtered = filter === "all" ? invoices : invoices.filter(i => i.status === filter);
+
+  const toggleSelect = (id: string) => setSelectedIds(prev => {
+    const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next;
+  });
+  const toggleAll = () => {
+    if (selectedIds.size > 0 && selectedIds.size >= filtered.length) setSelectedIds(new Set());
+    else setSelectedIds(new Set(filtered.map(i => i._id)));
+  };
+  async function bulkUpdateStatus(status: string) {
+    setBulkSaving(true);
+    try {
+      await Promise.all([...selectedIds].map(id => updateInvoice({ id: id as Id<"invoices">, status })));
+      toast.success(`${selectedIds.size} invoice${selectedIds.size !== 1 ? "s" : ""} marked ${status}`);
+      setSelectedIds(new Set());
+    } catch (e) { toast.error(String(e)); }
+    finally { setBulkSaving(false); }
+  }
   const totals = {
     draft: invoices.filter(i => i.status === "draft").reduce((s,i) => s + i.totalAmount, 0),
     sent:  invoices.filter(i => i.status === "sent").reduce((s,i) => s + i.totalAmount, 0),
@@ -516,6 +535,13 @@ function InvoiceListTab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
+              <th className="px-4 py-3 w-10">
+                <input type="checkbox" className="rounded"
+                  checked={selectedIds.size > 0 && selectedIds.size >= filtered.length}
+                  onChange={toggleAll}
+                  ref={el => { if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < filtered.length; }}
+                />
+              </th>
               <th className="px-4 py-3 text-left">Invoice #</th>
               <th className="px-4 py-3 text-left">Customer</th>
               <th className="px-4 py-3 text-left hidden md:table-cell">Technician</th>
@@ -525,12 +551,15 @@ function InvoiceListTab() {
             </tr></thead>
             <tbody className="divide-y">
               {filtered.length === 0 && (
-                <tr><td colSpan={6} className="text-center py-12 text-gray-400">No invoices</td></tr>
+                <tr><td colSpan={7} className="text-center py-12 text-gray-400">No invoices</td></tr>
               )}
               {filtered.map(inv => (
                 <tr key={inv._id}
-                    className="hover:bg-red-50/40 cursor-pointer transition-colors"
+                    className={`hover:bg-red-50/40 cursor-pointer transition-colors ${selectedIds.has(inv._id) ? "bg-blue-50/60" : ""}`}
                     onClick={() => setEditing(inv)}>
+                  <td className="px-4 py-3 w-10" onClick={e => { e.stopPropagation(); toggleSelect(inv._id); }}>
+                    <input type="checkbox" className="rounded" checked={selectedIds.has(inv._id)} onChange={() => toggleSelect(inv._id)} />
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">{inv.invoiceNumber}</td>
                   <td className="px-4 py-3 font-medium">{inv.customerName}</td>
                   <td className="px-4 py-3 text-gray-500 hidden md:table-cell">{inv.techName ?? "—"}</td>
@@ -583,6 +612,27 @@ function InvoiceListTab() {
           </table>
         </div>
       </div>
+
+      {/* Bulk action toolbar */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-gray-900 text-white px-4 py-3 rounded-2xl shadow-2xl ring-1 ring-white/10">
+          <span className="text-sm font-semibold pr-2 border-r border-white/20">
+            {selectedIds.size} selected
+          </span>
+          <button onClick={() => bulkUpdateStatus("sent")} disabled={bulkSaving}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-sm font-medium disabled:opacity-50">
+            <Send className="size-3.5" /> Mark Sent
+          </button>
+          <button onClick={() => bulkUpdateStatus("paid")} disabled={bulkSaving}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-sm font-medium disabled:opacity-50">
+            <CheckCircle2 className="size-3.5" /> Mark Paid
+          </button>
+          <button onClick={() => setSelectedIds(new Set())}
+            className="p-1.5 rounded-lg hover:bg-white/10 ml-1">
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
 
       {/* Job preview modal */}
       {viewingJob && (
