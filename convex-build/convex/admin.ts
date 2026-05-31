@@ -286,14 +286,17 @@ export const importAll = mutation({
       equipment:          v.optional(v.array(v.any())),
       estimates:          v.optional(v.array(v.any())),
       payments:           v.optional(v.array(v.any())),
+      products:           v.optional(v.array(v.any())),
+      services:           v.optional(v.array(v.any())),
     }),
-    clearFirst: v.optional(v.boolean()),
+    clearFirst:     v.optional(v.boolean()),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { data, clearFirst }) => {
+  handler: async (ctx, { data, clearFirst, organizationId }) => {
     if (clearFirst) {
       const tables = ["invoices", "jobs", "openJobs", "customerPricing", "customerLocations",
         "customers", "employees", "recurringSchedules", "vans", "timeOffRequests",
-        "serviceRequests", "equipment", "estimates"] as const;
+        "serviceRequests", "equipment", "estimates", "products", "services"] as const;
       for (const table of tables) {
         const rows = await (ctx.db.query as any)(table).collect();
         for (const row of rows) await ctx.db.delete(row._id);
@@ -373,6 +376,7 @@ export const importAll = mutation({
             territory: (() => { const v = pick(e, "territory", "region", "area", "zone"); return v ? String(v) : undefined; })(),
             hireDate:  (() => { const v = pick(e, "hireDate", "startDate", "dateHired"); return v ? (normDateStr(v) ?? undefined) : undefined; })(),
             hourlyRate: hourlyRate || undefined,
+            organizationId,
           });
           if (oldId) empIdMap.set(oldId, newId);
           if (sfKey) empIdMap.set(sfKey, newId);
@@ -427,6 +431,7 @@ export const importAll = mutation({
             tags:         (() => { const v = pick(c, "customerTags", "tags", "labels"); return v ? String(v) : undefined; })(),
             creditRating: (() => { const v = pick(c, "creditRating", "credit", "rating"); return v ? String(v) : undefined; })(),
             notes:        (() => { const v = pick(c, "privateNotes", "notes", "comments"); return v ? String(v) : undefined; })(),
+            organizationId,
           });
           if (oldId) custIdMap.set(oldId, newId);
           if (sfKey) custIdMap.set(sfKey, newId);
@@ -539,6 +544,7 @@ export const importAll = mutation({
           address:   address || undefined,
           territory: (() => { const v = pick(j, "territory", "region", "area"); return v ? String(v) : undefined; })(),
           source:    (() => { const v = pick(j, "source", "jobSource", "leadSource"); return v ? String(v) : undefined; })(),
+          organizationId,
         });
         if (sfJobNum) jobIdMap.set(`sf:${sfJobNum}`, newJobId);
         const oldId = String(pick(j, "_id", "id", "jobId") ?? "");
@@ -650,6 +656,7 @@ export const importAll = mutation({
             const st = mapSFInvoiceStatus(sfInvStatus);
             return (st === "paid" || pmtDate) ? (pmtDate ? new Date(pmtDate).toISOString() : generatedAt) : undefined;
           })(),
+          organizationId,
         });
         invIdMap.set(`sf:${invNum}`, newInvId);
       }
@@ -842,6 +849,56 @@ export const importAll = mutation({
         });
       }
       counts.serviceRequests = data.serviceRequests.length;
+    }
+
+    // ── PRODUCTS (handles SF 03_Products.csv) ────────────────────────────────
+    if (data.products?.length) {
+      for (const raw of data.products) {
+        const p = normRow(raw);
+        const name = String(pick(p, "name", "productName", "itemName", "item", "description") ?? "Product");
+        const priceRaw = pick(p, "price", "unitPrice", "retailPrice", "salesPrice", "rate");
+        const costRaw  = pick(p, "cost", "unitCost", "purchaseCost", "costPrice");
+        const taxableRaw = pick(p, "taxable", "isTaxable", "tax");
+        await ctx.db.insert("products", {
+          name,
+          productNumber: (() => { const v = pick(p, "productNumber", "itemNumber", "sku", "code", "partNumber"); return v ? String(v) : undefined; })(),
+          description:   (() => { const v = pick(p, "description", "details", "notes", "memo"); return v ? String(v) : undefined; })(),
+          category:      (() => { const v = pick(p, "category", "type", "productType", "class"); return v ? String(v) : undefined; })(),
+          price:         priceRaw !== undefined && priceRaw !== "" ? Number(priceRaw) : undefined,
+          cost:          costRaw  !== undefined && costRaw  !== "" ? Number(costRaw)  : undefined,
+          taxable:       taxableRaw !== undefined ? !falsy(taxableRaw) : undefined,
+          unit:          (() => { const v = pick(p, "unit", "uom", "unitOfMeasure", "uomName"); return v ? String(v) : undefined; })(),
+          isActive:      (() => { const v = pick(p, "isActive", "active", "status"); return v !== undefined ? !falsy(v) : true; })(),
+          notes:         (() => { const v = pick(p, "notes", "privateNotes", "comments"); return v ? String(v) : undefined; })(),
+          organizationId,
+        });
+      }
+      counts.products = data.products.length;
+    }
+
+    // ── SERVICES (handles SF 04_Services.csv) ────────────────────────────────
+    if (data.services?.length) {
+      for (const raw of data.services) {
+        const s = normRow(raw);
+        const name = String(pick(s, "name", "serviceName", "serviceType", "description", "title") ?? "Service");
+        const priceRaw = pick(s, "price", "rate", "unitPrice", "salesPrice", "defaultRate");
+        const costRaw  = pick(s, "cost", "unitCost", "laborCost");
+        const taxableRaw = pick(s, "taxable", "isTaxable", "tax");
+        await ctx.db.insert("services", {
+          name,
+          serviceCode:   (() => { const v = pick(s, "serviceCode", "code", "sku", "itemCode", "itemNumber"); return v ? String(v) : undefined; })(),
+          description:   (() => { const v = pick(s, "description", "details", "notes", "memo"); return v ? String(v) : undefined; })(),
+          category:      (() => { const v = pick(s, "category", "type", "serviceType", "class"); return v ? String(v) : undefined; })(),
+          price:         priceRaw !== undefined && priceRaw !== "" ? Number(priceRaw) : undefined,
+          cost:          costRaw  !== undefined && costRaw  !== "" ? Number(costRaw)  : undefined,
+          taxable:       taxableRaw !== undefined ? !falsy(taxableRaw) : undefined,
+          duration:      (() => { const v = pick(s, "duration", "durationHours", "hours", "estimatedHours"); return v !== undefined && v !== "" ? Number(v) : undefined; })(),
+          isActive:      (() => { const v = pick(s, "isActive", "active", "status"); return v !== undefined ? !falsy(v) : true; })(),
+          notes:         (() => { const v = pick(s, "notes", "privateNotes", "comments"); return v ? String(v) : undefined; })(),
+          organizationId,
+        });
+      }
+      counts.services = data.services.length;
     }
 
     return { success: true, imported: counts };

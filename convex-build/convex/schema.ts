@@ -553,4 +553,32 @@ export default defineSchema({
     .index("by_timestamp", ["timestamp"])
     .index("by_user",      ["userId"])
     .index("by_org",       ["organizationId"]),
+
+  products: defineTable({
+    name:           v.string(),
+    productNumber:  v.optional(v.string()),
+    description:    v.optional(v.string()),
+    category:       v.optional(v.string()),
+    price:          v.optional(v.number()),
+    cost:           v.optional(v.number()),
+    taxable:        v.optional(v.boolean()),
+    unit:           v.optional(v.string()),
+    isActive:       v.optional(v.boolean()),
+    notes:          v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
+
+  services: defineTable({
+    name:           v.string(),
+    serviceCode:    v.optional(v.string()),
+    description:    v.optional(v.string()),
+    category:       v.optional(v.string()),
+    price:          v.optional(v.number()),
+    cost:           v.optional(v.number()),
+    taxable:        v.optional(v.boolean()),
+    duration:       v.optional(v.number()),
+    isActive:       v.optional(v.boolean()),
+    notes:          v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
 });

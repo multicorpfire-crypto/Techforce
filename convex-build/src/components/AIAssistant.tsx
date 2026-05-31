@@ -123,7 +123,9 @@ export function AIAssistant() {
   const [input, setInput]             = useState("");
   const [loading, setLoading]         = useState(false);
   const [showQuickPrompts, setShowQuickPrompts] = useState(true);
-  const [conversationId, setConversationId]     = useState<Id<"conversations"> | null>(null);
+  const [conversationId, setConversationId]     = useState<Id<"conversations"> | null>(() => {
+    try { return (localStorage.getItem("tfp-ai-conv-id") as Id<"conversations"> | null); } catch { return null; }
+  });
 
   const bottomRef    = useRef<HTMLDivElement>(null);
   const inputRef     = useRef<HTMLInputElement>(null);
@@ -188,6 +190,7 @@ export function AIAssistant() {
           ownerRole: role,
         });
         setConversationId(convId);
+        try { localStorage.setItem("tfp-ai-conv-id", convId); } catch {}
       }
 
       // Call the full agentic Convex action (GPT-4o + tools + history)
@@ -222,6 +225,7 @@ export function AIAssistant() {
     setMessages([]);
     setConversationId(null);
     setShowQuickPrompts(true);
+    try { localStorage.removeItem("tfp-ai-conv-id"); } catch {}
   }
 
   const quickPrompts = QUICK_PROMPTS_BY_ROLE[role] ?? DEFAULT_PROMPTS;

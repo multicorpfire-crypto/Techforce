@@ -1,11 +1,12 @@
 import { useRef, useState, useEffect } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   AlertTriangle, CheckCircle2, Database, Download, FileJson,
   FileSpreadsheet, FileText, Play, Trash2, Upload, Users,
   Building2, Briefcase, Car, Clock, ClipboardList, RefreshCw,
-  ListTodo, Info,
+  ListTodo, Info, Package, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -258,6 +259,8 @@ const ENTITY_ALIASES: Record<string, string> = {
   equipment: "equipment", fireextinguisher: "equipment", extinguishers: "equipment",
   estimate: "estimates", estimates: "estimates",
   payment: "payments", payments: "payments", paymenthistory: "payments",
+  product: "products", products: "products", catalog: "products", items: "products",
+  service: "services", services: "services", servicecatalog: "services",
   // Service Fusion numbered file patterns (01_Customer_List → "01customerlist")
   "01customerlist": "customers",
   "02servicelocations": "customerLocations", "servicelocations": "customerLocations",
@@ -335,6 +338,8 @@ type DataBundle = {
   equipment?: unknown[];
   estimates?: unknown[];
   payments?: unknown[];
+  products?: unknown[];
+  services?: unknown[];
 };
 
 type ImportPreview = DataBundle & {
@@ -443,6 +448,8 @@ const CSV_ENTITIES = [
   { key: "equipment",        label: "Equipment",          icon: ClipboardList },
   { key: "estimates",        label: "Estimates",          icon: FileText },
   { key: "payments",         label: "Payments",           icon: FileText },
+  { key: "products",         label: "Products",           icon: Package },
+  { key: "services",         label: "Services",           icon: Wrench },
 ] as const;
 
 // ─── Known fields per entity (for column-mapping dropdown) ───────────────────
@@ -597,11 +604,38 @@ const ENTITY_FIELDS: Record<string, FieldDef[]> = {
     { value: "referenceNumber",   label: "Reference Number" },
     { value: "notes",             label: "Notes" },
   ],
+  products: [
+    { value: "name",          label: "Product Name" },
+    { value: "productNumber", label: "Product / Item Number" },
+    { value: "description",   label: "Description" },
+    { value: "category",      label: "Category" },
+    { value: "price",         label: "Price ($)" },
+    { value: "cost",          label: "Cost ($)" },
+    { value: "taxable",       label: "Taxable (Yes/No)" },
+    { value: "unit",          label: "Unit of Measure" },
+    { value: "isActive",      label: "Active (true/false)" },
+    { value: "notes",         label: "Notes" },
+  ],
+  services: [
+    { value: "name",        label: "Service Name" },
+    { value: "serviceCode", label: "Service Code" },
+    { value: "description", label: "Description" },
+    { value: "category",    label: "Category" },
+    { value: "price",       label: "Price / Rate ($)" },
+    { value: "cost",        label: "Cost ($)" },
+    { value: "taxable",     label: "Taxable (Yes/No)" },
+    { value: "duration",    label: "Duration (hours)" },
+    { value: "isActive",    label: "Active (true/false)" },
+    { value: "notes",       label: "Notes" },
+  ],
 };
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function DataManagementPage() {
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+
   const [loading, setLoading]               = useState<string | null>(null);
   const [confirmClear, setConfirmClear]     = useState<0 | 1 | 2>(0);
   const [importPreview, setImportPreview]   = useState<ImportPreview | null>(null);
@@ -945,7 +979,7 @@ export function DataManagementPage() {
       }
 
       // 1. Regular import (customers, employees, regular + recurring jobs, invoices, etc.)
-      const result = await importAll({ data: data as Parameters<typeof importAll>[0]["data"], clearFirst }) as { imported?: Record<string, number> };
+      const result = await importAll({ data: data as Parameters<typeof importAll>[0]["data"], clearFirst, organizationId: orgId }) as { imported?: Record<string, number> };
       const imp = result?.imported ?? {};
 
       // 2. Open jobs → openJobs table
