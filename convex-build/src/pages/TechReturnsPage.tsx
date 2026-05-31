@@ -127,16 +127,16 @@ export function TechReturnsPage() {
 
       {/* KPI strip */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs text-gray-500">Total Returns</p>
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Total Returns</p>
           <p className="text-2xl font-bold text-red-600">{visibleReturns.length}</p>
         </div>
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs text-gray-500">Return Visit</p>
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Return Visit</p>
           <p className="text-2xl font-bold text-red-700">{returnCount}</p>
         </div>
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs text-gray-500">Will Return</p>
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Will Return</p>
           <p className="text-2xl font-bold text-orange-600">{willReturnCount}</p>
         </div>
       </div>
@@ -150,7 +150,7 @@ export function TechReturnsPage() {
 
       {/* Empty state */}
       {visibleReturns.length === 0 && (
-        <div className="bg-white border rounded-xl py-20 flex flex-col items-center gap-3 text-gray-400">
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl py-20 flex flex-col items-center gap-3 text-gray-400 dark:text-gray-500">
           <CheckCircle2 className="size-12 text-gray-200" />
           <p className="font-medium">No return jobs — queue is clear!</p>
           <button
@@ -317,12 +317,12 @@ function ReturnCard({
   const isReturn = job.status === "return";
 
   return (
-    <div className={`bg-white border-l-4 rounded-xl border overflow-hidden
+    <div className={`bg-white dark:bg-gray-900 border-l-4 rounded-xl border dark:border-gray-700 overflow-hidden
       ${isReturn ? "border-l-red-500" : "border-l-orange-400"}`}>
       <div className="flex flex-col sm:flex-row">
         {/* Info panel */}
         <div
-          className="flex-1 p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+          className="flex-1 p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
           onClick={onViewDetail}
         >
           <div className="flex items-start justify-between gap-3">

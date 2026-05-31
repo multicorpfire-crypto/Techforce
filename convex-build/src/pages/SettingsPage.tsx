@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   getSupervisorPermissions,
   setSupervisorPermissions,
@@ -286,11 +287,7 @@ export function SettingsPage() {
                     <div className="font-medium">{theme === "light" ? "Light Mode" : "Dark Mode"}</div>
                     <div className="text-xs text-muted-foreground">Currently active</div>
                   </div>
-                  {switchable && (
-                    <Button variant="outline" size="sm" onClick={toggleTheme}>
-                      Switch to {theme === "light" ? "Dark" : "Light"}
-                    </Button>
-                  )}
+                  <ThemeToggle />
                 </div>
               </div>
             </CardContent>

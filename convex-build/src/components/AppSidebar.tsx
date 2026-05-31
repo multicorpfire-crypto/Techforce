@@ -43,6 +43,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getSupervisorPermissions, PERM_HREF, type SupervisorPermKey } from "@/lib/supervisorPermissions";
 import { countUnread } from "@/lib/messaging";
 import { getExpiringLicenses } from "@/lib/licenses";
@@ -389,9 +390,10 @@ function SidebarUserMenu() {
                 </Link>
               </DropdownMenuItem>
               {switchable && (
-                <DropdownMenuItem onClick={toggleTheme}>
-                  {theme === "light" ? <Moon className="size-4" /> : <Sun className="size-4" />}
-                  {theme === "light" ? "Dark mode" : "Light mode"}
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-3">
+                  {theme === "light" ? <Sun className="size-4 text-amber-500" /> : <Moon className="size-4 text-indigo-400" />}
+                  <span className="flex-1">{theme === "light" ? "Light mode" : "Dark mode"}</span>
+                  <ThemeToggle />
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />

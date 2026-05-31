@@ -117,8 +117,8 @@ export function JobStatusConfigPage() {
       </div>
 
       {/* Status list */}
-      <div className="bg-white border rounded-xl overflow-hidden">
-        <div className="bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b grid grid-cols-12 gap-3">
+      <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl overflow-hidden">
+        <div className="bg-gray-50 dark:bg-gray-800 px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide border-b dark:border-gray-700 grid grid-cols-12 gap-3">
           <span className="col-span-5">Status</span>
           <span className="col-span-3">Key</span>
           <span className="col-span-2 text-center">Active</span>
@@ -161,7 +161,7 @@ export function JobStatusConfigPage() {
       {/* Add/Edit Modal */}
       {showAdd && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-gray-700">
             <div className="flex items-center justify-between p-5 border-b">
               <h2 className="font-semibold text-lg">{editing ? "Edit Status" : "Add Status"}</h2>
               <button onClick={() => setShowAdd(false)}><X className="size-5 text-gray-400" /></button>

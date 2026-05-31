@@ -612,7 +612,7 @@ export function ProfitabilityPage() {
               <ChevronDown className={cn("size-3 transition-transform", showParams && "rotate-180")} />
             </button>
             {showParams && (
-              <div className="absolute top-full right-0 mt-2 w-72 bg-white rounded-xl border shadow-xl p-4 z-30 space-y-3">
+              <div className="absolute top-full right-0 mt-2 w-72 bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 shadow-xl p-4 z-30 space-y-3">
                 <ShadTooltipProvider>
                   <ShadTooltip>
                     <ShadTooltipTrigger asChild>
@@ -690,9 +690,9 @@ export function ProfitabilityPage() {
           { label: `${periodLabel} Fuel Cost`, value: fmtCompact(periodFuelTotal), icon: Flame,       color: "text-amber-600",   bg: "bg-amber-50" },
           { label: `${periodLabel} Tools Cost`,value: fmtCompact(periodToolsTotal),icon: Wrench,      color: "text-blue-600",    bg: "bg-blue-50" },
         ].map(s => (
-          <div key={s.label} className="bg-white rounded-xl border p-4">
+          <div key={s.label} className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
             <div className="flex items-start justify-between mb-2">
-              <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">{s.label}</span>
+              <span className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{s.label}</span>
               <div className={cn("rounded-lg p-1.5", s.bg)}>
                 <s.icon className={cn("size-3.5", s.color)} />
               </div>
@@ -711,9 +711,9 @@ export function ProfitabilityPage() {
           { label: "Gross Profit YTD",value: formatCurrency(grossProfit),  icon: TrendingUp,  color: grossProfit >= 0 ? "text-emerald-600" : "text-red-600", bg: grossProfit >= 0 ? "bg-emerald-50" : "bg-red-50" },
           { label: "Margin",          value: `${margin.toFixed(1)}%`,      icon: Target,      color: margin >= 40 ? "text-emerald-600" : margin >= 20 ? "text-amber-600" : "text-red-600", bg: margin >= 40 ? "bg-emerald-50" : margin >= 20 ? "bg-amber-50" : "bg-red-50" },
         ].map(s => (
-          <div key={s.label} className="bg-white rounded-xl border p-4">
+          <div key={s.label} className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
             <div className="flex items-start justify-between mb-2">
-              <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">{s.label}</span>
+              <span className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{s.label}</span>
               <div className={cn("rounded-lg p-1.5", s.bg)}><s.icon className={cn("size-3.5", s.color)} /></div>
             </div>
             <div className={cn("text-2xl font-extrabold", s.color)}>{s.value}</div>
@@ -765,8 +765,8 @@ export function ProfitabilityPage() {
         );
 
         return (
-          <div className="bg-white rounded-xl border overflow-hidden">
-            <div className="px-5 py-4 border-b flex items-center justify-between">
+          <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
+            <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <TrendingUp className="size-4 text-red-600" />
                 <h2 className="font-bold text-sm">Income Statement — {periodLabel}</h2>
@@ -917,10 +917,10 @@ export function ProfitabilityPage() {
       {/* ══════════════════════════════════════════════════════════════════════
           DAILY BILLABLE TABLE
       ════════════════════════════════════════════════════════════════════════ */}
-      <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
 
         {/* Table header bar */}
-        <div className="px-4 py-3 border-b flex flex-wrap items-center gap-3 bg-gray-50">
+        <div className="px-4 py-3 border-b dark:border-gray-700 flex flex-wrap items-center gap-3 bg-gray-50 dark:bg-gray-800">
           <span className="font-bold text-sm text-gray-800">Daily Billable Table</span>
 
           <div className="flex items-center gap-1">
@@ -959,7 +959,7 @@ export function ProfitabilityPage() {
         </div>
 
         {/* Legend */}
-        <div className="px-4 py-2 border-b bg-white flex flex-wrap items-center gap-4 text-[10px] text-gray-400">
+        <div className="px-4 py-2 border-b dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-wrap items-center gap-4 text-[10px] text-gray-400 dark:text-gray-500">
           <span className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded border border-emerald-300 bg-emerald-50 inline-block" />
             actual = jobs completed
@@ -986,7 +986,7 @@ export function ProfitabilityPage() {
             const shopUsed      = emp.shopDaysUsedYtd ?? 0;
             const shopAllowed   = emp.allowedShopDays ?? 0;
             return (
-              <div key={emp._id} className="bg-white border rounded-xl p-3 flex items-center gap-3">
+              <div key={emp._id} className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-3 flex items-center gap-3">
                 <div className="size-10 rounded-full bg-red-100 flex items-center justify-center text-xs font-black text-red-700 shrink-0">
                   {initials(emp.name ?? "?")}
                 </div>
@@ -1054,7 +1054,7 @@ export function ProfitabilityPage() {
                 return (
                   <tr key={emp._id} className="border-b hover:bg-gray-50/50 transition-colors">
                     {/* Employee name */}
-                    <td className="py-3 px-4 sticky left-0 bg-white z-10 border-r border-gray-100">
+                    <td className="py-3 px-4 sticky left-0 bg-white dark:bg-gray-900 z-10 border-r border-gray-100 dark:border-gray-700">
                       <div className="flex items-center gap-2.5">
                         <div className="size-8 rounded-full bg-red-100 flex items-center justify-center text-[10px] font-black text-red-700 shrink-0">
                           {initials(emp.name ?? "?")}
@@ -1321,8 +1321,8 @@ export function ProfitabilityPage() {
 
       {/* ── Revenue by Service ───────────────────────────────────────────────── */}
       {byService.length > 0 && (
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <div className="px-5 py-4 border-b flex items-center gap-2">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
+          <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center gap-2">
             <BarChart2 className="size-4 text-red-600" />
             <h2 className="font-semibold text-sm">Revenue by Service Type</h2>
           </div>
@@ -1357,8 +1357,8 @@ export function ProfitabilityPage() {
       )}
 
       {/* ── Employee ROI table ───────────────────────────────────────────────── */}
-      <div className="bg-white rounded-xl border overflow-hidden">
-        <div className="px-5 py-4 border-b flex items-center gap-2">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
+        <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center gap-2">
           <DollarSign className="size-4 text-red-600" />
           <h2 className="font-semibold text-sm">Employee ROI</h2>
           <span className="ml-auto text-xs text-gray-400">

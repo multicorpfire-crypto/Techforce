@@ -87,7 +87,7 @@ export function ServiceTypeConfigPage() {
 
       {/* Add new */}
       {isManager && (
-        <div className="bg-white rounded-xl border p-4">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
           {!adding ? (
             <button
               onClick={() => setAdding(true)}
@@ -139,8 +139,8 @@ export function ServiceTypeConfigPage() {
       )}
 
       {/* List */}
-      <div className="bg-white rounded-xl border overflow-hidden">
-        <div className="px-4 py-3 border-b bg-gray-50 flex items-center justify-between">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
+        <div className="px-4 py-3 border-b dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex items-center justify-between">
           <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
             {serviceTypes.length} service type{serviceTypes.length !== 1 ? "s" : ""}
           </span>

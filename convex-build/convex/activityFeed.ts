@@ -46,3 +46,15 @@ export const clearOld = mutation({
     return toDelete.length;
   },
 });
+
+export const clearAll = mutation({
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const items = await ctx.db
+      .query("activityFeed")
+      .withIndex("by_org", (q) => q.eq("organizationId", organizationId))
+      .collect();
+    await Promise.all(items.map((item) => ctx.db.delete(item._id)));
+    return items.length;
+  },
+});

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Bell, Briefcase, FileText, Users, RefreshCw, AlertCircle } from "lucide-react";
+import { Bell, Briefcase, FileText, Users, RefreshCw, AlertCircle, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,7 @@ export function NotificationBell() {
   const role  = (user as any)?.role ?? "technician";
 
   const rawFeed = (useQuery(api.activityFeed.list, { organizationId: orgId, limit: 50 }) ?? []) as any[];
+  const clearAllMutation = useMutation(api.activityFeed.clearAll);
   const allowed = ROLE_VISIBLE_TYPES[role] ?? ["schedule", "alert"];
   const feed = rawFeed.filter((item) => allowed.includes(item.type));
 
@@ -46,6 +47,7 @@ export function NotificationBell() {
     const stored = localStorage.getItem(SEEN_KEY);
     return stored ? parseInt(stored, 10) : 0;
   });
+  const [clearing, setClearing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   const unread = feed.filter((item) => item.createdAt > seenAt).length;
@@ -56,6 +58,17 @@ export function NotificationBell() {
       const now = Date.now();
       setSeenAt(now);
       localStorage.setItem(SEEN_KEY, String(now));
+    }
+  }
+
+  async function handleClearAll() {
+    setClearing(true);
+    try {
+      await clearAllMutation({ organizationId: orgId });
+      setSeenAt(Date.now());
+      localStorage.setItem(SEEN_KEY, String(Date.now()));
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -86,11 +99,26 @@ export function NotificationBell() {
 
       {open && (
         <div className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl">
+          {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
             <span className="text-sm font-semibold text-gray-900 dark:text-white">Activity Feed</span>
-            <span className="text-xs text-gray-500 dark:text-gray-400">{feed.length} recent</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 dark:text-gray-400">{feed.length} recent</span>
+              {feed.length > 0 && (
+                <button
+                  onClick={handleClearAll}
+                  disabled={clearing}
+                  title="Clear all notifications"
+                  className="flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="size-3.5" />
+                  {clearing ? "Clearing…" : "Clear all"}
+                </button>
+              )}
+            </div>
           </div>
 
+          {/* Feed items */}
           <div className="max-h-80 overflow-y-auto divide-y divide-gray-50 dark:divide-gray-800">
             {feed.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-8 text-gray-400 dark:text-gray-500">
