@@ -67,6 +67,7 @@ import {
 } from "./pages";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { AIAssistant } from "./components/AIAssistant";
+import { SessionHydrator } from "./components/SessionHydrator";
 import { useEffect } from "react";
 import { useMutation } from "convex/react";
 import { api } from "./convex/_generated/api";
@@ -115,6 +116,7 @@ function App() {
       <ThemeProvider defaultTheme="light" switchable>
         <Toaster />
         <ServiceTypeSeedEffect />
+        <SessionHydrator />
         <Routes>
           {/* Invite / Join links — public, no auth needed */}
           <Route path="/invite" element={<InvitePage />} />

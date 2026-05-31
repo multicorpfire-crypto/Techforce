@@ -11,6 +11,7 @@ interface InvitePayload {
   id: string;
   name: string;
   expires: number;
+  organizationId?: string;
 }
 
 function encodeToken(payload: InvitePayload): string {
@@ -100,7 +101,7 @@ export function InvitePage() {
   function handleEnter() {
     if (!payload) return;
     setEntering(true);
-    login({ role: payload.role, name: payload.name, id: payload.id });
+    login({ role: payload.role, name: payload.name, id: payload.id, organizationId: payload.organizationId });
     setTimeout(() => {
       navigate(ROLE_REDIRECT[payload.role], { replace: true });
     }, 800);
@@ -194,7 +195,7 @@ export function InvitePage() {
   );
 }
 
-export function generateInviteToken(payload: Omit<InvitePayload, "expires"> & { daysValid?: number }): string {
+export function generateInviteToken(payload: Omit<InvitePayload, "expires"> & { daysValid?: number; organizationId?: string }): string {
   const full: InvitePayload = {
     ...payload,
     expires: Date.now() + (payload.daysValid ?? 30) * 24 * 60 * 60 * 1000,

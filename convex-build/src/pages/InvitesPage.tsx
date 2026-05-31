@@ -22,8 +22,8 @@ function getBase(): string {
   return `${window.location.origin}${import.meta.env.BASE_URL ?? "/"}`.replace(/\/$/, "");
 }
 
-function buildLink(role: Role, id: string, name: string, days = 30): string {
-  const token = generateInviteToken({ role, id, name, daysValid: days });
+function buildLink(role: Role, id: string, name: string, days = 30, organizationId?: string): string {
+  const token = generateInviteToken({ role, id, name, daysValid: days, organizationId });
   return `${getBase()}/invite?token=${token}`;
 }
 
@@ -79,7 +79,7 @@ function EmptyState({ icon, message }: { icon: React.ReactNode; message: string 
 
 // ─── Staff Card ───────────────────────────────────────────────────────────────
 
-function StaffInviteCard({ emp, isManager }: { emp: any; isManager: boolean }) {
+function StaffInviteCard({ emp, isManager, orgId }: { emp: any; isManager: boolean; orgId?: string }) {
   const [selectedRole, setSelectedRole] = useState<Role>(
     emp.role?.toLowerCase().includes("lead") || emp.role?.toLowerCase().includes("suppression")
       ? "supervisor"
@@ -87,7 +87,7 @@ function StaffInviteCard({ emp, isManager }: { emp: any; isManager: boolean }) {
   );
 
   const initials = emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
-  const link = buildLink(selectedRole, String(emp._id), emp.name);
+  const link = buildLink(selectedRole, String(emp._id), emp.name, 30, orgId);
 
   return (
     <Card>
@@ -164,8 +164,8 @@ function StaffInviteCard({ emp, isManager }: { emp: any; isManager: boolean }) {
 
 // ─── Customer Card ────────────────────────────────────────────────────────────
 
-function CustomerInviteCard({ cust }: { cust: any }) {
-  const link = buildLink("customer", String(cust._id), cust.name);
+function CustomerInviteCard({ cust, orgId }: { cust: any; orgId?: string }) {
+  const link = buildLink("customer", String(cust._id), cust.name, 30, orgId);
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -258,7 +258,7 @@ export function InvitesPage() {
           {employees.length === 0 ? (
             <EmptyState icon={<Users className="size-8" />} message="No employees yet. Add employees to generate invite links." />
           ) : (
-            employees.map(emp => <StaffInviteCard key={String(emp._id)} emp={emp} isManager={isManager} />)
+            employees.map(emp => <StaffInviteCard key={String(emp._id)} emp={emp} isManager={isManager} orgId={orgId ? String(orgId) : undefined} />)
           )}
         </TabsContent>
 
@@ -271,7 +271,7 @@ export function InvitesPage() {
             <EmptyState icon={<Shield className="size-8" />} message="No employees yet. Add employees to generate supervisor invite links." />
           ) : (
             employees.map(emp => {
-              const link = buildLink("supervisor", String(emp._id), emp.name);
+              const link = buildLink("supervisor", String(emp._id), emp.name, 30, orgId ? String(orgId) : undefined);
               const initials = emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
               return (
                 <Card key={String(emp._id)}>
@@ -301,7 +301,7 @@ export function InvitesPage() {
             <EmptyState icon={<Wrench className="size-8" />} message="No employees yet. Add employees to generate technician invite links." />
           ) : (
             employees.map(emp => {
-              const link = buildLink("technician", String(emp._id), emp.name);
+              const link = buildLink("technician", String(emp._id), emp.name, 30, orgId ? String(orgId) : undefined);
               const initials = emp.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
               return (
                 <Card key={String(emp._id)}>
@@ -330,7 +330,7 @@ export function InvitesPage() {
           {customers.length === 0 ? (
             <EmptyState icon={<UserCircle className="size-8" />} message="No customers yet. Add customers to generate portal invite links." />
           ) : (
-            customers.map(cust => <CustomerInviteCard key={String(cust._id)} cust={cust} />)
+            customers.map(cust => <CustomerInviteCard key={String(cust._id)} cust={cust} orgId={orgId ? String(orgId) : undefined} />)
           )}
         </TabsContent>
       </Tabs>

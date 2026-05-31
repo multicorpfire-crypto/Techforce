@@ -2,3 +2,4 @@
 - [Deploy sequence](deploy-commands.md) — convex deploy --yes → npm run build → copy dist → vercel deploy --prod --prebuilt
 - [http.ts pre-existing errors](convex-http-errors.md) — TS2345 errors in http.ts are pre-existing; only fix new errors
 - [DashboardPage animation pattern](dashboard-animation.md) — framer-motion motion.div + useCountUp hook + AnimatedValue component for KPI tile animations; statAnim lookup map for numericValue+format pairs
+- [Org isolation login fix](org-login-fix.md) — login() in LoginPage/InvitePage must include organizationId; SessionHydrator auto-patches stale sessions

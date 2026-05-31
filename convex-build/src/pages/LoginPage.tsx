@@ -58,7 +58,7 @@ export function LoginPage() {
       if (!result || !result.success) {
         setError(result?.error ?? "Login failed. Please check your credentials.");
       } else {
-        login({ role: result.user!.role as Role, name: result.user!.name, id: result.user!.id, email: result.user!.email });
+        login({ role: result.user!.role as Role, name: result.user!.name, id: result.user!.id, email: result.user!.email, organizationId: result.user!.organizationId });
         navigate(result.user!.role === "superadmin" ? "/admin" : "/dashboard");
       }
     } catch {
