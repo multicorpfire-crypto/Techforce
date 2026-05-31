@@ -23,6 +23,7 @@ import type * as employees from "../employees.js";
 import type * as equipment from "../equipment.js";
 import type * as estimates from "../estimates.js";
 import type * as http from "../http.js";
+import type * as inventory from "../inventory.js";
 import type * as invoices from "../invoices.js";
 import type * as jobDocuments from "../jobDocuments.js";
 import type * as jobStatuses from "../jobStatuses.js";
@@ -67,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   equipment: typeof equipment;
   estimates: typeof estimates;
   http: typeof http;
+  inventory: typeof inventory;
   invoices: typeof invoices;
   jobDocuments: typeof jobDocuments;
   jobStatuses: typeof jobStatuses;

@@ -29,6 +29,10 @@ export const create = mutation({
     customerId: v.id("customers"),
     customerName: v.string(),
     contactName: v.optional(v.string()),
+    locationId: v.optional(v.id("customerLocations")),
+    locationName: v.optional(v.string()),
+    locationAddress: v.optional(v.string()),
+    sfEstimateId: v.optional(v.string()),
     assignedToId: v.optional(v.id("employees")),
     assignedToName: v.optional(v.string()),
     lineItems: v.array(v.object({
@@ -54,6 +58,9 @@ export const update = mutation({
     customerId: v.optional(v.id("customers")),
     customerName: v.optional(v.string()),
     contactName: v.optional(v.string()),
+    locationId: v.optional(v.id("customerLocations")),
+    locationName: v.optional(v.string()),
+    locationAddress: v.optional(v.string()),
     assignedToId: v.optional(v.id("employees")),
     assignedToName: v.optional(v.string()),
     lineItems: v.optional(v.array(v.object({

@@ -99,20 +99,25 @@ export const listLocations = query({
 
 export const createLocation = mutation({
   args: {
-    customerId: v.id("customers"),
-    name: v.string(),
-    address: v.string(),
-    contactName: v.optional(v.string()),
+    customerId:   v.id("customers"),
+    name:         v.string(),
+    address:      v.string(),
+    contactName:  v.optional(v.string()),
     contactPhone: v.optional(v.string()),
-    isPrimary: v.optional(v.boolean()),
+    contactEmail: v.optional(v.string()),
+    city:         v.optional(v.string()),
+    state:        v.optional(v.string()),
+    zipCode:      v.optional(v.string()),
+    territory:    v.optional(v.string()),
+    gateCode:     v.optional(v.string()),
+    sfLocationId: v.optional(v.string()),
+    taxRate:      v.optional(v.number()),
+    notes:        v.optional(v.string()),
+    isPrimary:    v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("customerLocations", {
-      customerId: args.customerId,
-      name: args.name,
-      address: args.address,
-      contactName: args.contactName,
-      contactPhone: args.contactPhone,
+      ...args,
       isPrimary: args.isPrimary ?? false,
     });
   },

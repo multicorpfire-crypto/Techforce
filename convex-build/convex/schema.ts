@@ -385,6 +385,10 @@ export default defineSchema({
     customerId: v.id("customers"),
     customerName: v.string(),
     contactName: v.optional(v.string()),
+    locationId: v.optional(v.id("customerLocations")),
+    locationName: v.optional(v.string()),
+    locationAddress: v.optional(v.string()),
+    sfEstimateId: v.optional(v.string()),
     assignedToId: v.optional(v.id("employees")),
     assignedToName: v.optional(v.string()),
     status: v.string(),
@@ -405,7 +409,30 @@ export default defineSchema({
   })
     .index("by_customer", ["customerId"])
     .index("by_status", ["status"])
-    .index("by_org", ["organizationId"]),
+    .index("by_org", ["organizationId"])
+    .index("by_location", ["locationId"]),
+
+  inventory: defineTable({
+    name: v.string(),
+    sku: v.optional(v.string()),
+    category: v.string(),
+    description: v.optional(v.string()),
+    quantity: v.number(),
+    unitCost: v.number(),
+    unitPrice: v.optional(v.number()),
+    reorderPoint: v.optional(v.number()),
+    supplier: v.optional(v.string()),
+    partNumber: v.optional(v.string()),
+    customerId: v.optional(v.id("customers")),
+    locationId: v.optional(v.id("customerLocations")),
+    sfInventoryId: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  })
+    .index("by_category", ["category"])
+    .index("by_org", ["organizationId"])
+    .index("by_customer", ["customerId"])
+    .index("by_location", ["locationId"]),
 
   // ── ORGANIZATIONS (multi-company) ────────────────────────────────────────────
   organizations: defineTable({
