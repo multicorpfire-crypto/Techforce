@@ -241,16 +241,20 @@ export default defineSchema({
   }).index("by_org", ["organizationId"]),
 
   serviceRequests: defineTable({
-    customerId: v.id("customers"),
-    serviceType: v.string(),
-    urgency: v.string(),
-    description: v.optional(v.string()),
-    status: v.string(),
+    customerId:     v.id("customers"),
+    serviceType:    v.string(),
+    urgency:        v.string(),
+    description:    v.optional(v.string()),
+    status:         v.string(),
     fulfilledJobId: v.optional(v.id("jobs")),
-    locationName: v.optional(v.string()),
-    preferredDate: v.optional(v.string()),
-    managerNote: v.optional(v.string()),
-  }).index("by_customer", ["customerId"]),
+    locationName:   v.optional(v.string()),
+    preferredDate:  v.optional(v.string()),
+    managerNote:    v.optional(v.string()),
+    contactName:    v.optional(v.string()),
+    contactPhone:   v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_customer", ["customerId"])
+    .index("by_org",      ["organizationId"]),
 
   timeEntries: defineTable({
     employeeId: v.id("employees"),
@@ -470,15 +474,17 @@ export default defineSchema({
 
   // ── ADMIN AUDIT LOG ───────────────────────────────────────────────────────────
   auditLog: defineTable({
-    userId:     v.optional(v.string()),
-    userName:   v.string(),
-    action:     v.string(),
-    targetType: v.optional(v.string()),
-    targetId:   v.optional(v.string()),
-    details:    v.optional(v.string()),
-    severity:   v.string(),
-    timestamp:  v.number(),
+    userId:         v.optional(v.string()),
+    userName:       v.string(),
+    action:         v.string(),
+    targetType:     v.optional(v.string()),
+    targetId:       v.optional(v.string()),
+    details:        v.optional(v.string()),
+    severity:       v.string(),
+    timestamp:      v.number(),
+    organizationId: v.optional(v.id("organizations")),
   })
     .index("by_timestamp", ["timestamp"])
-    .index("by_user",      ["userId"]),
+    .index("by_user",      ["userId"])
+    .index("by_org",       ["organizationId"]),
 });

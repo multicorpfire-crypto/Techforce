@@ -6,13 +6,14 @@ import { createHmac } from "crypto";
 
 export const dispatch = action({
   args: {
-    event:   v.string(),
-    payload: v.string(),
+    event:          v.string(),
+    payload:        v.string(),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { event, payload }): Promise<void> => {
-    const hooks = (await ctx.runQuery(api.webhooks.list, {})).filter(
-      h => h.isActive && h.events.includes(event)
-    );
+  handler: async (ctx, { event, payload, organizationId }): Promise<void> => {
+    // Only fire webhooks belonging to this org (or unscoped for demo keys)
+    const allHooks = await ctx.runQuery(api.webhooks.list, { organizationId });
+    const hooks = allHooks.filter(h => h.isActive && h.events.includes(event));
     if (hooks.length === 0) return;
 
     const body = JSON.stringify({

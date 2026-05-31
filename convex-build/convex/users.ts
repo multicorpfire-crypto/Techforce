@@ -79,9 +79,14 @@ export const hasSuperAdmin = query({
 });
 
 export const getStats = query({
-  args: {},
-  handler: async (ctx) => {
-    const all = await ctx.db.query("users").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const allUsers = await ctx.db.query("users").collect();
+    const all = organizationId !== undefined
+      ? (organizationId
+          ? allUsers.filter(u => u.organizationId === organizationId)
+          : allUsers.filter(u => !u.organizationId))
+      : allUsers;
     const now = Date.now();
     return {
       total:     all.length,
@@ -97,7 +102,7 @@ export const getStats = query({
       },
       activeRecently: all.filter(u => u.lastLoginAt && u.lastLoginAt > now - 30 * 24 * 60 * 60 * 1000).length,
       newThisWeek:    all.filter(u => u.createdAt > now - 7 * 24 * 60 * 60 * 1000).length,
-      withOrg:        all.filter(u => u.organizationId).length,
+      withOrg:        allUsers.filter(u => u.organizationId).length,
     };
   },
 });

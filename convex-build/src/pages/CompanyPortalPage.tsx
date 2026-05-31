@@ -9,10 +9,11 @@ import {
   Building2, Users, Key, Webhook, Settings, Plus, Mail,
   Copy, XCircle, CheckCircle, Clock, Trash2, RefreshCw,
   Eye, EyeOff, UserPlus, Send, ToggleLeft, ToggleRight,
-  Crown, Shield, Upload,
+  Crown, Shield, Upload, Activity, BookOpen, Filter,
+  Download, Code2, ExternalLink, Globe, AlertTriangle, Info,
 } from "lucide-react";
 
-type Tab = "team" | "invitations" | "imports" | "apikeys" | "webhooks" | "settings";
+type Tab = "team" | "invitations" | "imports" | "apikeys" | "webhooks" | "audit" | "docs" | "settings";
 
 const PERMISSIONS = ["read", "write", "admin"];
 
@@ -43,6 +44,8 @@ export function CompanyPortalPage() {
     { id: "imports",     label: "Data Import", icon: Upload   },
     { id: "apikeys",     label: "API Keys",    icon: Key      },
     { id: "webhooks",    label: "Webhooks",    icon: Webhook  },
+    { id: "audit",       label: "Audit Log",   icon: Activity },
+    { id: "docs",        label: "API Docs",    icon: BookOpen },
     { id: "settings",    label: "Settings",    icon: Settings },
   ];
 
@@ -101,6 +104,8 @@ export function CompanyPortalPage() {
         {tab === "imports"     && <ImportsTab />}
         {tab === "apikeys"     && <OrgApiKeysTab orgId={orgId} userName={user?.name ?? ""} />}
         {tab === "webhooks"    && <OrgWebhooksTab orgId={orgId} userName={user?.name ?? ""} />}
+        {tab === "audit"       && <AuditLogTab orgId={orgId} />}
+        {tab === "docs"        && <DocumentationTab />}
         {tab === "settings"    && <OrgSettingsTab org={org} orgId={orgId} />}
       </div>
     </div>
@@ -659,6 +664,419 @@ function ImportsTab() {
           <li>Leave <code className="bg-blue-100 px-1 rounded">_id</code> out — the system assigns IDs automatically.</li>
         </ul>
       </div>
+    </div>
+  );
+}
+
+// ── Audit Log Tab ─────────────────────────────────────────────────────────────
+function AuditLogTab({ orgId }: { orgId: Id<"organizations"> }) {
+  const [severity, setSeverity] = useState<string>("");
+  const [search,   setSearch]   = useState<string>("");
+
+  const logs  = useQuery(api.auditLog.list,     { organizationId: orgId, limit: 200, severity: severity || undefined }) ?? [];
+  const stats = useQuery(api.auditLog.getStats,  { organizationId: orgId });
+
+  const filtered = search
+    ? logs.filter((l: any) =>
+        l.action.toLowerCase().includes(search.toLowerCase()) ||
+        l.userName.toLowerCase().includes(search.toLowerCase()) ||
+        (l.targetType ?? "").toLowerCase().includes(search.toLowerCase())
+      )
+    : logs;
+
+  function exportCsv() {
+    const header = "Time,User,Action,Target Type,Target ID,Severity,Details";
+    const rows = filtered.map((l: any) =>
+      [
+        new Date(l.timestamp).toISOString(),
+        l.userName,
+        l.action,
+        l.targetType ?? "",
+        l.targetId   ?? "",
+        l.severity,
+        (l.details ?? "").replace(/,/g, ";"),
+      ].join(",")
+    );
+    const csv  = [header, ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href     = url;
+    a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const sevColor = (s: string) =>
+    s === "critical" ? "bg-red-100 text-red-700"
+    : s === "warning"  ? "bg-amber-100 text-amber-700"
+    : s === "info"     ? "bg-blue-100 text-blue-700"
+    : "bg-gray-100 text-gray-600";
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-900">Audit Log</h2>
+          <p className="text-xs text-gray-500 mt-0.5">All actions performed within your organization</p>
+        </div>
+        <button onClick={exportCsv}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium">
+          <Download className="size-3.5" /> Export CSV
+        </button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: "Total Events",  value: stats?.total    ?? "—", icon: Activity,      color: "text-blue-600",   bg: "bg-blue-50"  },
+          { label: "Today",         value: stats?.today    ?? "—", icon: Clock,         color: "text-green-600",  bg: "bg-green-50" },
+          { label: "Critical",      value: stats?.critical ?? "—", icon: AlertTriangle, color: "text-red-600",    bg: "bg-red-50"   },
+          { label: "Warnings",      value: stats?.warning  ?? "—", icon: Info,          color: "text-amber-600",  bg: "bg-amber-50" },
+        ].map(s => (
+          <div key={s.label} className={`${s.bg} rounded-xl p-3 flex items-center gap-3`}>
+            <s.icon className={`size-4 ${s.color} shrink-0`} />
+            <div>
+              <div className={`text-lg font-bold ${s.color}`}>{s.value}</div>
+              <div className="text-[10px] text-gray-500">{s.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-2 flex-wrap">
+        <div className="relative flex-1 min-w-48">
+          <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-gray-400" />
+          <input value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search action, user, target…"
+            className="w-full pl-8 pr-3 py-2 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+        <select value={severity} onChange={e => setSeverity(e.target.value)}
+          className="px-3 py-2 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500">
+          <option value="">All severities</option>
+          <option value="critical">Critical</option>
+          <option value="warning">Warning</option>
+          <option value="info">Info</option>
+        </select>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white rounded-xl border overflow-hidden">
+        {!filtered.length ? (
+          <div className="py-12 text-center text-sm text-gray-400">
+            {logs.length === 0 ? "No audit events yet for your organization." : "No events match your filters."}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-gray-50 border-b">
+                  {["Time", "User", "Action", "Target", "Severity"].map(h => (
+                    <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {filtered.slice(0, 100).map((l: any) => (
+                  <tr key={l._id} className="hover:bg-gray-50/50">
+                    <td className="px-4 py-2.5 text-gray-400 whitespace-nowrap">
+                      {new Date(l.timestamp).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </td>
+                    <td className="px-4 py-2.5 font-medium text-gray-700 whitespace-nowrap">{l.userName}</td>
+                    <td className="px-4 py-2.5">
+                      <code className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded">{l.action}</code>
+                    </td>
+                    <td className="px-4 py-2.5 text-gray-500">
+                      {l.targetType ? <span>{l.targetType}{l.targetId ? <span className="text-gray-300 ml-1">#{l.targetId.slice(-6)}</span> : null}</span> : "—"}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold capitalize ${sevColor(l.severity)}`}>
+                        {l.severity}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {filtered.length > 100 && (
+              <div className="px-4 py-3 bg-gray-50 border-t text-xs text-gray-400 text-center">
+                Showing 100 of {filtered.length} events. Export CSV for full history.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Documentation Tab ─────────────────────────────────────────────────────────
+const API_BASE = "https://quixotic-partridge-824.convex.site";
+
+const ENDPOINTS = [
+  { method: "GET",    path: "/api/v1/healthz",          auth: "none",  desc: "Health check" },
+  { method: "GET",    path: "/api/v1/me",               auth: "any",   desc: "API key info + permissions" },
+  { method: "GET",    path: "/api/v1/jobs",             auth: "read",  desc: "List jobs (?status= ?date=YYYY-MM-DD)" },
+  { method: "POST",   path: "/api/v1/jobs",             auth: "write", desc: "Create a job" },
+  { method: "GET",    path: "/api/v1/jobs/:id",         auth: "read",  desc: "Get a job" },
+  { method: "PUT",    path: "/api/v1/jobs/:id",         auth: "write", desc: "Update a job (status=completed → auto-invoice)" },
+  { method: "DELETE", path: "/api/v1/jobs/:id",         auth: "admin", desc: "Delete a job" },
+  { method: "GET",    path: "/api/v1/customers",        auth: "read",  desc: "List customers" },
+  { method: "POST",   path: "/api/v1/customers",        auth: "write", desc: "Create a customer" },
+  { method: "GET",    path: "/api/v1/customers/:id",    auth: "read",  desc: "Get a customer" },
+  { method: "PUT",    path: "/api/v1/customers/:id",    auth: "write", desc: "Update a customer" },
+  { method: "GET",    path: "/api/v1/employees",        auth: "admin", desc: "List employees" },
+  { method: "POST",   path: "/api/v1/employees",        auth: "admin", desc: "Create an employee" },
+  { method: "GET",    path: "/api/v1/employees/:id",    auth: "admin", desc: "Get an employee" },
+  { method: "GET",    path: "/api/v1/invoices",         auth: "read",  desc: "List invoices (?status=)" },
+  { method: "POST",   path: "/api/v1/invoices",         auth: "write", desc: "Create an invoice" },
+  { method: "GET",    path: "/api/v1/invoices/:id",     auth: "read",  desc: "Get an invoice" },
+  { method: "PUT",    path: "/api/v1/invoices/:id",     auth: "write", desc: "Update invoice (status=paid → webhook)" },
+  { method: "GET",    path: "/api/v1/open-jobs",        auth: "read",  desc: "List open job queue" },
+  { method: "POST",   path: "/api/v1/open-jobs",        auth: "write", desc: "Add to open job queue" },
+  { method: "GET",    path: "/api/v1/time-off",         auth: "admin", desc: "List time-off requests" },
+  { method: "POST",   path: "/api/v1/time-off",         auth: "write", desc: "Submit time-off request" },
+  { method: "GET",    path: "/api/v1/service-requests", auth: "read",  desc: "List service requests" },
+  { method: "POST",   path: "/api/v1/service-requests", auth: "write", desc: "Create service request" },
+  { method: "GET",    path: "/api/v1/analytics",        auth: "admin", desc: "Full analytics snapshot" },
+  { method: "POST",   path: "/api/v1/webhooks/test",    auth: "admin", desc: "Test fire a webhook" },
+];
+
+const WEBHOOK_EVENTS = [
+  "job.created","job.updated","job.completed",
+  "invoice.created","invoice.paid","invoice.voided",
+  "customer.created","customer.updated",
+  "employee.created","employee.updated",
+  "time_off.submitted","time_off.approved","time_off.denied",
+  "service_request.created","service_request.resolved",
+  "open_job.created","open_job.assigned",
+  "api_key.created","api_key.revoked",
+];
+
+function DocumentationTab() {
+  const [section, setSection] = useState<"overview"|"endpoints"|"webhooks"|"examples">("overview");
+  const [copied,  setCopied]  = useState<string | null>(null);
+
+  function copy(text: string, key: string) {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(key);
+      setTimeout(() => setCopied(null), 1500);
+    });
+  }
+
+  const methodColor = (m: string) =>
+    m === "GET"    ? "bg-blue-100 text-blue-700"
+    : m === "POST"   ? "bg-green-100 text-green-700"
+    : m === "PUT"    ? "bg-amber-100 text-amber-700"
+    : m === "DELETE" ? "bg-red-100 text-red-700"
+    : "bg-gray-100 text-gray-600";
+
+  const authColor = (a: string) =>
+    a === "admin" ? "bg-purple-100 text-purple-700"
+    : a === "write" ? "bg-amber-100 text-amber-700"
+    : a === "read"  ? "bg-blue-100 text-blue-700"
+    : "bg-gray-100 text-gray-500";
+
+  const SECTIONS = [
+    { id: "overview",   label: "Overview"   },
+    { id: "endpoints",  label: "Endpoints"  },
+    { id: "webhooks",   label: "Webhooks"   },
+    { id: "examples",   label: "Examples"   },
+  ] as const;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-900">API Documentation</h2>
+          <p className="text-xs text-gray-500 mt-0.5">REST API for integrating external systems with TechForce Pro</p>
+        </div>
+        <a href={`${API_BASE}/api/v1`} target="_blank" rel="noreferrer"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium">
+          <Globe className="size-3.5" /> Full JSON Reference <ExternalLink className="size-3" />
+        </a>
+      </div>
+
+      {/* Sub-nav */}
+      <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-fit">
+        {SECTIONS.map(s => (
+          <button key={s.id} onClick={() => setSection(s.id)}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              section === s.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+            }`}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {section === "overview" && (
+        <div className="space-y-4">
+          {/* Base URL */}
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
+              <Globe className="size-3.5 text-blue-500" /> Base URL
+            </h3>
+            <div className="flex items-center gap-2 bg-gray-50 border rounded-lg px-3 py-2">
+              <code className="text-xs text-gray-700 flex-1 break-all">{API_BASE}</code>
+              <button onClick={() => copy(API_BASE, "base")}
+                className="text-gray-400 hover:text-gray-700 shrink-0">
+                {copied === "base" ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Authentication */}
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
+              <Key className="size-3.5 text-amber-500" /> Authentication
+            </h3>
+            <p className="text-xs text-gray-500">
+              All requests (except <code className="bg-gray-100 px-1 rounded">/api/v1/healthz</code>) require an API key in the Authorization header.
+              Create keys in the <strong>API Keys</strong> tab.
+            </p>
+            <div className="flex items-center gap-2 bg-gray-900 rounded-lg px-3 py-2.5">
+              <code className="text-xs text-green-400 flex-1">Authorization: Bearer tfp_xxxx…</code>
+              <button onClick={() => copy("Authorization: Bearer <your_api_key>", "auth")}
+                className="text-gray-500 hover:text-gray-300 shrink-0">
+                {copied === "auth" ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Permission levels */}
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
+              <Shield className="size-3.5 text-purple-500" /> Permission Levels
+            </h3>
+            <div className="space-y-2">
+              {[
+                { level: "read",  desc: "List and fetch jobs, customers, invoices, open jobs, service requests" },
+                { level: "write", desc: "All read permissions + create and update records" },
+                { level: "admin", desc: "All write permissions + employees, analytics, webhook testing, delete" },
+              ].map(p => (
+                <div key={p.level} className="flex items-start gap-2">
+                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold mt-0.5 ${authColor(p.level)}`}>{p.level}</span>
+                  <span className="text-xs text-gray-500">{p.desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Data isolation */}
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+            <div className="flex items-start gap-2">
+              <Shield className="size-4 text-blue-600 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-semibold text-blue-800">Full Data Isolation</p>
+                <p className="text-xs text-blue-700 mt-0.5">
+                  All API responses are scoped to your organization. Your API keys can never access data from another organization.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {section === "endpoints" && (
+        <div className="bg-white rounded-xl border overflow-hidden">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-gray-50 border-b">
+                {["Method", "Endpoint", "Auth", "Description"].map(h => (
+                  <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {ENDPOINTS.map((ep, i) => (
+                <tr key={i} className="hover:bg-gray-50/50">
+                  <td className="px-4 py-2.5">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${methodColor(ep.method)}`}>{ep.method}</span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <code className="text-[10px] text-gray-700">{ep.path}</code>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${authColor(ep.auth)}`}>{ep.auth}</span>
+                  </td>
+                  <td className="px-4 py-2.5 text-gray-500">{ep.desc}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {section === "webhooks" && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-gray-700">Webhook Signature Verification</h3>
+            <p className="text-xs text-gray-500">
+              Each delivery includes an <code className="bg-gray-100 px-1 rounded">X-TechForce-Signature</code> header.
+              Verify it with HMAC-SHA256 using your webhook secret.
+            </p>
+            <div className="bg-gray-900 rounded-lg px-3 py-2.5">
+              <code className="text-xs text-green-400 whitespace-pre">{`const expected = "sha256=" + createHmac("sha256", secret)\n  .update(rawBody).digest("hex");\nconst ok = expected === req.headers["x-techforce-signature"];`}</code>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-gray-700">Available Events ({WEBHOOK_EVENTS.length})</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {WEBHOOK_EVENTS.map(e => (
+                <span key={e} className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[10px] font-mono">{e}</span>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border p-4 space-y-2">
+            <h3 className="text-xs font-semibold text-gray-700">Payload Format</h3>
+            <div className="bg-gray-900 rounded-lg px-3 py-2.5">
+              <code className="text-xs text-green-400 whitespace-pre">{`{\n  "event": "job.completed",\n  "timestamp": "2026-05-31T14:00:00.000Z",\n  "data": { "id": "abc123", "status": "completed" }\n}`}</code>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {section === "examples" && (
+        <div className="space-y-4">
+          {[
+            {
+              label: "List all jobs",
+              code: `curl -H "Authorization: Bearer <api_key>" \\\n  "${API_BASE}/api/v1/jobs"`,
+            },
+            {
+              label: "Create a job",
+              code: `curl -X POST \\\n  -H "Authorization: Bearer <api_key>" \\\n  -H "Content-Type: application/json" \\\n  -d '{"customerId":"<id>","serviceType":"sprinkler_inspection"}' \\\n  "${API_BASE}/api/v1/jobs"`,
+            },
+            {
+              label: "Mark invoice as paid",
+              code: `curl -X PUT \\\n  -H "Authorization: Bearer <api_key>" \\\n  -H "Content-Type: application/json" \\\n  -d '{"status":"paid"}' \\\n  "${API_BASE}/api/v1/invoices/<id>"`,
+            },
+            {
+              label: "Submit time-off request",
+              code: `curl -X POST \\\n  -H "Authorization: Bearer <api_key>" \\\n  -H "Content-Type: application/json" \\\n  -d '{"employeeId":"<id>","startDate":"2026-07-01","endDate":"2026-07-05","type":"vacation"}' \\\n  "${API_BASE}/api/v1/time-off"`,
+            },
+          ].map((ex, i) => (
+            <div key={i} className="bg-white rounded-xl border overflow-hidden">
+              <div className="px-4 py-2.5 border-b bg-gray-50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Code2 className="size-3.5 text-gray-400" />
+                  <span className="text-xs font-semibold text-gray-700">{ex.label}</span>
+                </div>
+                <button onClick={() => copy(ex.code.replace(/\\n/g, "\n"), `ex${i}`)}
+                  className="text-gray-400 hover:text-gray-700">
+                  {copied === `ex${i}` ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
+                </button>
+              </div>
+              <div className="bg-gray-900 px-4 py-3">
+                <code className="text-xs text-green-400 whitespace-pre-wrap">{ex.code}</code>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

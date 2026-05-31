@@ -87,7 +87,7 @@ export const createForOrg = action({
 export const validate = action({
   args: { rawKey: v.string() },
   handler: async (ctx, { rawKey }): Promise<{
-    valid: boolean; keyId?: string; permissions?: string[]; error?: string;
+    valid: boolean; keyId?: string; permissions?: string[]; organizationId?: string; error?: string;
   }> => {
     const keyHash = hashKey(rawKey);
     const key = await ctx.runQuery(api.apiKeys.getByHash, { keyHash });
@@ -97,6 +97,11 @@ export const validate = action({
       return { valid: false, error: "API key has expired" };
     }
     await ctx.runMutation(api.apiKeys.recordUsage, { id: key._id });
-    return { valid: true, keyId: String(key._id), permissions: key.permissions };
+    return {
+      valid:          true,
+      keyId:          String(key._id),
+      permissions:    key.permissions,
+      organizationId: key.organizationId ? String(key.organizationId) : undefined,
+    };
   },
 });

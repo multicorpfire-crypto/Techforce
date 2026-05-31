@@ -54,6 +54,14 @@ function lastSegment(url: URL): string {
   return url.pathname.split("/").filter(Boolean).pop() ?? "";
 }
 
+// Org ownership check: returns true if the record belongs to the same org as the key
+function sameOrg(record: unknown, keyOrgId: string | undefined): boolean {
+  const recOrgId = (record as any)?.organizationId
+    ? String((record as any).organizationId)
+    : undefined;
+  return keyOrgId === recOrgId;
+}
+
 // ── CORS preflight ────────────────────────────────────────────────────────────
 
 http.route({
@@ -104,13 +112,14 @@ http.route({
   path: "/api/v1/jobs",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
+    const orgId  = info?.organizationId as any;
     const url    = new URL(request.url);
     const status = url.searchParams.get("status") ?? undefined;
     const date   = url.searchParams.get("date")   ?? undefined;
-    const jobs   = await ctx.runQuery(api.jobs.list, { status, date }) as unknown[];
-    return json({ data: jobs, count: (jobs as unknown[]).length });
+    const jobs   = await ctx.runQuery(api.jobs.list, { status, date, organizationId: orgId }) as unknown[];
+    return json({ data: jobs, count: jobs.length });
   }),
 });
 
@@ -118,15 +127,16 @@ http.route({
   path: "/api/v1/jobs",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
     catch { return err("Invalid JSON body"); }
 
-    if (!body.customerId)   return err("Missing required field: customerId");
-    if (!body.serviceType)  return err("Missing required field: serviceType");
+    if (!body.customerId)  return err("Missing required field: customerId");
+    if (!body.serviceType) return err("Missing required field: serviceType");
 
     try {
       const id = await ctx.runMutation(api.jobs.create, {
@@ -139,13 +149,21 @@ http.route({
         scheduledDate:         body.scheduledDate ? String(body.scheduledDate) : undefined,
         scheduledTime:         body.scheduledTime ? String(body.scheduledTime) : undefined,
         dueDate:               body.dueDate    ? String(body.dueDate)    : undefined,
-        revenue:               body.revenue    !== undefined ? Number(body.revenue)   : undefined,
-        quantity:              body.quantity   !== undefined ? Number(body.quantity)  : 1,
+        revenue:               body.revenue    !== undefined ? Number(body.revenue)  : undefined,
+        quantity:              body.quantity   !== undefined ? Number(body.quantity) : 1,
         notes:                 body.notes      ? String(body.notes)      : undefined,
         certificationRequired: body.certificationRequired ? String(body.certificationRequired) : "any",
         locationId:            body.locationId as any ?? undefined,
         locationName:          body.locationName ? String(body.locationName) : undefined,
+        organizationId:        orgId,
       } as any);
+
+      await ctx.runAction(api.webhooksNode.dispatch, {
+        event:          "job.created",
+        payload:        JSON.stringify({ id: String(id), customerId: String(body.customerId), serviceType: body.serviceType }),
+        organizationId: orgId,
+      });
+
       return json({ success: true, id, message: "Job created successfully." }, 201);
     } catch (e) {
       return err(`Failed to create job: ${e instanceof Error ? e.message : "Unknown error"}`, 500);
@@ -158,13 +176,13 @@ http.route({
   pathPrefix: "/api/v1/jobs/",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
     if (!id) return err("Missing job ID");
     try {
       const job = await ctx.runQuery(api.jobs.get, { id: id as any });
-      if (!job) return err("Job not found", 404);
+      if (!job || !sameOrg(job, info?.organizationId)) return err("Job not found", 404);
       return json({ data: job });
     } catch {
       return err("Invalid job ID", 400);
@@ -177,7 +195,7 @@ http.route({
   pathPrefix: "/api/v1/jobs/",
   method: "PUT",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
     if (!id) return err("Missing job ID");
@@ -187,25 +205,37 @@ http.route({
     catch { return err("Invalid JSON body"); }
 
     try {
+      const existing = await ctx.runQuery(api.jobs.get, { id: id as any });
+      if (!existing || !sameOrg(existing, info?.organizationId)) return err("Job not found", 404);
+
       const updated = await ctx.runMutation(api.jobs.update, {
         id:                    id as any,
         employeeId:            body.employeeId    as any ?? undefined,
         additionalEmployeeIds: body.additionalEmployeeIds as any ?? undefined,
-        serviceType:           body.serviceType   ? String(body.serviceType)  : undefined,
-        status:                body.status        ? String(body.status)       : undefined,
-        priority:              body.priority      ? String(body.priority)     : undefined,
-        scheduledDate:         body.scheduledDate ? String(body.scheduledDate): undefined,
-        scheduledTime:         body.scheduledTime ? String(body.scheduledTime): undefined,
-        dueDate:               body.dueDate       ? String(body.dueDate)      : undefined,
+        serviceType:           body.serviceType   ? String(body.serviceType)   : undefined,
+        status:                body.status        ? String(body.status)        : undefined,
+        priority:              body.priority      ? String(body.priority)      : undefined,
+        scheduledDate:         body.scheduledDate ? String(body.scheduledDate) : undefined,
+        scheduledTime:         body.scheduledTime ? String(body.scheduledTime) : undefined,
+        dueDate:               body.dueDate       ? String(body.dueDate)       : undefined,
         revenue:               body.revenue       !== undefined ? Number(body.revenue)  : undefined,
         quantity:              body.quantity      !== undefined ? Number(body.quantity) : undefined,
-        notes:                 body.notes         ? String(body.notes)        : undefined,
-        requiresFollowUp:      body.requiresFollowUp !== undefined ? Boolean(body.requiresFollowUp) : undefined,
+        notes:                 body.notes         ? String(body.notes)         : undefined,
+        requiresFollowUp:      body.requiresFollowUp  !== undefined ? Boolean(body.requiresFollowUp)  : undefined,
         followUpConfirmed:     body.followUpConfirmed !== undefined ? Boolean(body.followUpConfirmed) : undefined,
-        returnReason:          body.returnReason  ? String(body.returnReason) : undefined,
-        rescheduleReason:      body.rescheduleReason ? String(body.rescheduleReason) : undefined,
+        returnReason:          body.returnReason        ? String(body.returnReason)        : undefined,
+        rescheduleReason:      body.rescheduleReason    ? String(body.rescheduleReason)    : undefined,
         nonComplianceReason:   body.nonComplianceReason ? String(body.nonComplianceReason) : undefined,
       } as any);
+
+      if (body.status === "completed") {
+        await ctx.runAction(api.webhooksNode.dispatch, {
+          event:          "job.completed",
+          payload:        JSON.stringify({ id: String(id), status: "completed" }),
+          organizationId: info?.organizationId as any,
+        });
+      }
+
       return json({ success: true, data: updated });
     } catch (e) {
       return err(`Failed to update job: ${e instanceof Error ? e.message : "Unknown error"}`, 500);
@@ -218,11 +248,13 @@ http.route({
   pathPrefix: "/api/v1/jobs/",
   method: "DELETE",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "admin");
+    const { valid, info, response } = await validateKey(ctx, request, "admin");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
     if (!id) return err("Missing job ID");
     try {
+      const existing = await ctx.runQuery(api.jobs.get, { id: id as any });
+      if (!existing || !sameOrg(existing, info?.organizationId)) return err("Job not found", 404);
       await ctx.runMutation(api.jobs.remove, { id: id as any });
       return json({ success: true, message: "Job deleted." });
     } catch (e) {
@@ -237,9 +269,10 @@ http.route({
   path: "/api/v1/customers",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
-    const customers = await ctx.runQuery(api.customers.list, {}) as unknown[];
+    const orgId     = info?.organizationId as any;
+    const customers = await ctx.runQuery(api.customers.list, { organizationId: orgId }) as unknown[];
     return json({ data: customers, count: customers.length });
   }),
 });
@@ -248,8 +281,9 @@ http.route({
   path: "/api/v1/customers",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
@@ -269,12 +303,13 @@ http.route({
         contactPhone:        String(body.contactPhone),
         contactEmail:        body.contactEmail ? String(body.contactEmail) : undefined,
         inspectionFrequency: String(body.inspectionFrequency),
+        organizationId:      orgId,
       });
 
-      // Dispatch customer.created webhook
       await ctx.runAction(api.webhooksNode.dispatch, {
-        event:   "customer.created",
-        payload: JSON.stringify({ id: String(id), name: body.name, facilityType: body.facilityType }),
+        event:          "customer.created",
+        payload:        JSON.stringify({ id: String(id), name: body.name, facilityType: body.facilityType }),
+        organizationId: orgId,
       });
 
       return json({ success: true, id, message: "Customer created successfully." }, 201);
@@ -289,12 +324,12 @@ http.route({
   pathPrefix: "/api/v1/customers/",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
     try {
       const customer = await ctx.runQuery(api.customers.get, { id: id as any });
-      if (!customer) return err("Customer not found", 404);
+      if (!customer || !sameOrg(customer, info?.organizationId)) return err("Customer not found", 404);
       return json({ data: customer });
     } catch {
       return err("Invalid customer ID", 400);
@@ -307,7 +342,7 @@ http.route({
   pathPrefix: "/api/v1/customers/",
   method: "PUT",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
 
@@ -316,6 +351,9 @@ http.route({
     catch { return err("Invalid JSON body"); }
 
     try {
+      const existing = await ctx.runQuery(api.customers.get, { id: id as any });
+      if (!existing || !sameOrg(existing, info?.organizationId)) return err("Customer not found", 404);
+
       const updated = await ctx.runMutation(api.customers.update, {
         id:                  id as any,
         name:                body.name                ? String(body.name)                : undefined,
@@ -340,9 +378,10 @@ http.route({
   path: "/api/v1/employees",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "admin");
+    const { valid, info, response } = await validateKey(ctx, request, "admin");
     if (!valid) return response!;
-    const employees = await ctx.runQuery(api.employees.list, {}) as unknown[];
+    const orgId     = info?.organizationId as any;
+    const employees = await ctx.runQuery(api.employees.list, { organizationId: orgId }) as unknown[];
     return json({ data: employees, count: employees.length });
   }),
 });
@@ -352,8 +391,9 @@ http.route({
   path: "/api/v1/employees",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "admin");
+    const { valid, info, response } = await validateKey(ctx, request, "admin");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
@@ -364,18 +404,19 @@ http.route({
 
     try {
       const id = await ctx.runMutation(api.employees.create, {
-        name:               String(body.name),
-        role:               String(body.role),
-        salary:             body.salary      !== undefined ? Number(body.salary)      : 50000,
-        billableRate:       body.billableRate !== undefined ? Number(body.billableRate): 800,
-        homeZip:            body.homeZip     ? String(body.homeZip)     : "00000",
-        certifications:     Array.isArray(body.certifications) ? body.certifications.map(String) : [],
-        allowedShopDays:    body.allowedShopDays    !== undefined ? Number(body.allowedShopDays)    : 5,
-        shopDaysUsedYtd:    body.shopDaysUsedYtd    !== undefined ? Number(body.shopDaysUsedYtd)    : 0,
-        allowedTrainingDays:body.allowedTrainingDays !== undefined ? Number(body.allowedTrainingDays): 3,
-        trainingDaysUsedYtd:body.trainingDaysUsedYtd !== undefined ? Number(body.trainingDaysUsedYtd): 0,
-        utilizationPct:     body.utilizationPct     !== undefined ? Number(body.utilizationPct)     : 0,
-        isActive:           body.isActive !== undefined ? Boolean(body.isActive) : true,
+        name:                String(body.name),
+        role:                String(body.role),
+        salary:              body.salary      !== undefined ? Number(body.salary)       : 50000,
+        billableRate:        body.billableRate !== undefined ? Number(body.billableRate) : 800,
+        homeZip:             body.homeZip     ? String(body.homeZip)     : "00000",
+        certifications:      Array.isArray(body.certifications) ? body.certifications.map(String) : [],
+        allowedShopDays:     body.allowedShopDays     !== undefined ? Number(body.allowedShopDays)     : 5,
+        shopDaysUsedYtd:     body.shopDaysUsedYtd     !== undefined ? Number(body.shopDaysUsedYtd)     : 0,
+        allowedTrainingDays: body.allowedTrainingDays !== undefined ? Number(body.allowedTrainingDays) : 3,
+        trainingDaysUsedYtd: body.trainingDaysUsedYtd !== undefined ? Number(body.trainingDaysUsedYtd): 0,
+        utilizationPct:      body.utilizationPct      !== undefined ? Number(body.utilizationPct)      : 0,
+        isActive:            body.isActive !== undefined ? Boolean(body.isActive) : true,
+        organizationId:      orgId,
       } as any);
       return json({ success: true, id, message: "Employee created successfully." }, 201);
     } catch (e) {
@@ -389,12 +430,12 @@ http.route({
   pathPrefix: "/api/v1/employees/",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "admin");
+    const { valid, info, response } = await validateKey(ctx, request, "admin");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
     try {
       const emp = await ctx.runQuery(api.employees.get, { id: id as any });
-      if (!emp) return err("Employee not found", 404);
+      if (!emp || !sameOrg(emp, info?.organizationId)) return err("Employee not found", 404);
       return json({ data: emp });
     } catch {
       return err("Invalid employee ID", 400);
@@ -408,11 +449,12 @@ http.route({
   path: "/api/v1/invoices",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
+    const orgId  = info?.organizationId as any;
     const url    = new URL(request.url);
     const status = url.searchParams.get("status") ?? undefined;
-    const invoices = await ctx.runQuery(api.invoices.list, { status }) as unknown[];
+    const invoices = await ctx.runQuery(api.invoices.list, { status, organizationId: orgId }) as unknown[];
     return json({ data: invoices, count: invoices.length });
   }),
 });
@@ -422,8 +464,9 @@ http.route({
   path: "/api/v1/invoices",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
@@ -438,21 +481,22 @@ http.route({
 
     try {
       const id = await ctx.runMutation(api.invoices.create, {
-        customerId:   body.customerId as any,
-        jobId:        body.jobId     as any ?? undefined,
-        techId:       body.techId   as any ?? undefined,
-        lineItems:    lineItems as any,
-        totalAmount:  Number(body.totalAmount),
-        status:       body.status       ? String(body.status)       : "draft",
-        notes:        body.notes        ? String(body.notes)        : undefined,
-        poNumber:     body.poNumber     ? String(body.poNumber)     : undefined,
-        scheduledDate:body.scheduledDate? String(body.scheduledDate): undefined,
+        customerId:     body.customerId as any,
+        jobId:          body.jobId     as any ?? undefined,
+        techId:         body.techId   as any ?? undefined,
+        lineItems:      lineItems as any,
+        totalAmount:    Number(body.totalAmount),
+        status:         body.status       ? String(body.status)       : "draft",
+        notes:          body.notes        ? String(body.notes)        : undefined,
+        poNumber:       body.poNumber     ? String(body.poNumber)     : undefined,
+        scheduledDate:  body.scheduledDate? String(body.scheduledDate): undefined,
+        organizationId: orgId,
       });
 
-      // Dispatch webhook
       await ctx.runAction(api.webhooksNode.dispatch, {
-        event:   "invoice.created",
-        payload: JSON.stringify({ id: String(id), customerId: String(body.customerId), totalAmount: body.totalAmount }),
+        event:          "invoice.created",
+        payload:        JSON.stringify({ id: String(id), customerId: String(body.customerId), totalAmount: body.totalAmount }),
+        organizationId: orgId,
       });
 
       return json({ success: true, id, message: "Invoice created successfully." }, 201);
@@ -467,12 +511,12 @@ http.route({
   pathPrefix: "/api/v1/invoices/",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
     try {
       const inv = await ctx.runQuery(api.invoices.get, { id: id as any });
-      if (!inv) return err("Invoice not found", 404);
+      if (!inv || !sameOrg(inv, info?.organizationId)) return err("Invoice not found", 404);
       return json({ data: inv });
     } catch {
       return err("Invalid invoice ID", 400);
@@ -485,7 +529,7 @@ http.route({
   pathPrefix: "/api/v1/invoices/",
   method: "PUT",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
     const id = lastSegment(new URL(request.url));
 
@@ -495,28 +539,28 @@ http.route({
 
     try {
       const prevInv = await ctx.runQuery(api.invoices.get, { id: id as any }) as any;
-      if (!prevInv) return err("Invoice not found", 404);
+      if (!prevInv || !sameOrg(prevInv, info?.organizationId)) return err("Invoice not found", 404);
 
       const updated = await ctx.runMutation(api.invoices.update, {
         id:          id as any,
-        status:      body.status      ? String(body.status)       : undefined,
+        status:      body.status      ? String(body.status)      : undefined,
         techId:      body.techId     as any ?? undefined,
         lineItems:   body.lineItems  as any ?? undefined,
         totalAmount: body.totalAmount !== undefined ? Number(body.totalAmount) : undefined,
-        notes:       body.notes       ? String(body.notes)        : undefined,
+        notes:       body.notes       ? String(body.notes)       : undefined,
         poNumber:    body.poNumber    ? String(body.poNumber)     : undefined,
       } as any);
 
-      // Dispatch invoice.paid webhook when status → paid
       if (body.status === "paid" && prevInv.status !== "paid") {
         await ctx.runAction(api.webhooksNode.dispatch, {
-          event:   "invoice.paid",
-          payload: JSON.stringify({
-            id:          String(id),
-            customerId:  String(prevInv.customerId),
-            totalAmount: prevInv.totalAmount,
+          event:          "invoice.paid",
+          payload:        JSON.stringify({
+            id:            String(id),
+            customerId:    String(prevInv.customerId),
+            totalAmount:   prevInv.totalAmount,
             invoiceNumber: prevInv.invoiceNumber,
           }),
+          organizationId: info?.organizationId as any,
         });
       }
 
@@ -533,9 +577,10 @@ http.route({
   path: "/api/v1/open-jobs",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
-    const openJobs = await ctx.runQuery(api.openJobs.list, {}) as unknown[];
+    const orgId    = info?.organizationId as any;
+    const openJobs = await ctx.runQuery(api.openJobs.list, { organizationId: orgId }) as unknown[];
     return json({ data: openJobs, count: openJobs.length });
   }),
 });
@@ -544,8 +589,9 @@ http.route({
   path: "/api/v1/open-jobs",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
@@ -556,13 +602,14 @@ http.route({
 
     try {
       const id = await ctx.runMutation(api.openJobs.create, {
-        title:         String(body.title),
-        clientName:    String(body.clientName),
-        clientAddress: body.clientAddress ? String(body.clientAddress) : undefined,
-        zipCode:       body.zipCode       ? String(body.zipCode)       : undefined,
-        certRequired:  body.certRequired  ? String(body.certRequired)  : "any",
-        priority:      body.priority      ? String(body.priority)      : "medium",
-        notes:         body.notes         ? String(body.notes)         : undefined,
+        title:          String(body.title),
+        clientName:     String(body.clientName),
+        clientAddress:  body.clientAddress ? String(body.clientAddress) : undefined,
+        zipCode:        body.zipCode       ? String(body.zipCode)       : undefined,
+        certRequired:   body.certRequired  ? String(body.certRequired)  : "any",
+        priority:       body.priority      ? String(body.priority)      : "medium",
+        notes:          body.notes         ? String(body.notes)         : undefined,
+        organizationId: orgId,
       } as any);
       return json({ success: true, id, message: "Open job created." }, 201);
     } catch (e) {
@@ -577,9 +624,10 @@ http.route({
   path: "/api/v1/time-off",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "admin");
+    const { valid, info, response } = await validateKey(ctx, request, "admin");
     if (!valid) return response!;
-    const requests = await ctx.runQuery(api.timeoff.list, {}) as unknown[];
+    const orgId    = info?.organizationId as any;
+    const requests = await ctx.runQuery(api.timeoff.list, { organizationId: orgId }) as unknown[];
     return json({ data: requests, count: requests.length });
   }),
 });
@@ -588,8 +636,9 @@ http.route({
   path: "/api/v1/time-off",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
@@ -608,11 +657,13 @@ http.route({
         endDate:       body.endDate ? String(body.endDate) : undefined,
         reason:        body.reason  ? String(body.reason)  : undefined,
         notes:         body.notes   ? String(body.notes)   : undefined,
+        organizationId: orgId,
       } as any);
 
       await ctx.runAction(api.webhooksNode.dispatch, {
-        event:   "time_off.submitted",
-        payload: JSON.stringify({ id: String(id), employeeId: String(body.employeeId), startDate: body.startDate, endDate: body.endDate }),
+        event:          "time_off.submitted",
+        payload:        JSON.stringify({ id: String(id), employeeId: String(body.employeeId), startDate: body.startDate, endDate: body.endDate }),
+        organizationId: orgId,
       });
 
       return json({ success: true, id, message: "Time-off request submitted." }, 201);
@@ -628,9 +679,10 @@ http.route({
   path: "/api/v1/service-requests",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "read");
+    const { valid, info, response } = await validateKey(ctx, request, "read");
     if (!valid) return response!;
-    const requests = await ctx.runQuery(api.serviceRequests.list, {}) as unknown[];
+    const orgId    = info?.organizationId as any;
+    const requests = await ctx.runQuery(api.serviceRequests.list, { organizationId: orgId }) as unknown[];
     return json({ data: requests, count: requests.length });
   }),
 });
@@ -639,30 +691,33 @@ http.route({
   path: "/api/v1/service-requests",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "write");
+    const { valid, info, response } = await validateKey(ctx, request, "write");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     let body: Record<string, unknown>;
     try { body = await request.json() as Record<string, unknown>; }
     catch { return err("Invalid JSON body"); }
 
-    if (!body.customerId)   return err("Missing required field: customerId");
-    if (!body.serviceType)  return err("Missing required field: serviceType");
-    if (!body.description)  return err("Missing required field: description");
+    if (!body.customerId)  return err("Missing required field: customerId");
+    if (!body.serviceType) return err("Missing required field: serviceType");
+    if (!body.description) return err("Missing required field: description");
 
     try {
       const id = await ctx.runMutation(api.serviceRequests.create, {
-        customerId:  body.customerId  as any,
-        serviceType: String(body.serviceType),
-        description: String(body.description),
-        priority:    body.priority ? String(body.priority) : "medium",
-        contactName: body.contactName ? String(body.contactName) : undefined,
-        contactPhone:body.contactPhone ? String(body.contactPhone) : undefined,
+        customerId:   body.customerId  as any,
+        serviceType:  String(body.serviceType),
+        description:  String(body.description),
+        priority:     body.priority    ? String(body.priority)    : "medium",
+        contactName:  body.contactName ? String(body.contactName) : undefined,
+        contactPhone: body.contactPhone? String(body.contactPhone): undefined,
+        organizationId: orgId,
       } as any);
 
       await ctx.runAction(api.webhooksNode.dispatch, {
-        event:   "service_request.created",
-        payload: JSON.stringify({ id: String(id), customerId: String(body.customerId), serviceType: body.serviceType }),
+        event:          "service_request.created",
+        payload:        JSON.stringify({ id: String(id), customerId: String(body.customerId), serviceType: body.serviceType }),
+        organizationId: orgId,
       });
 
       return json({ success: true, id, message: "Service request created." }, 201);
@@ -678,14 +733,15 @@ http.route({
   path: "/api/v1/analytics",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const { valid, response } = await validateKey(ctx, request, "admin");
+    const { valid, info, response } = await validateKey(ctx, request, "admin");
     if (!valid) return response!;
+    const orgId = info?.organizationId as any;
 
     const [summary, userStats, keyStats, hookStats] = await Promise.all([
-      ctx.runQuery(api.dashboard.summary, {}),
-      ctx.runQuery(api.users.getStats, {}),
-      ctx.runQuery(api.apiKeys.getStats, {}),
-      ctx.runQuery(api.webhooks.getStats, {}),
+      ctx.runQuery(api.dashboard.summary, { organizationId: orgId }),
+      ctx.runQuery(api.users.getStats,    { organizationId: orgId }),
+      ctx.runQuery(api.apiKeys.getStats,  { organizationId: orgId }),
+      ctx.runQuery(api.webhooks.getStats, { organizationId: orgId }),
     ]) as [unknown, unknown, unknown, unknown];
 
     return json({
@@ -728,43 +784,34 @@ http.route({
       version:     "2.0.0",
       baseUrl:     "https://quixotic-partridge-824.convex.site",
       authHeader:  "Authorization: Bearer <your_api_key>",
-      description: "REST API for integrating external applications with TechForce Pro. Full CRUD for jobs, customers, invoices, employees, open jobs, time-off requests, and service requests.",
+      description: "REST API for integrating external applications with TechForce Pro. All data is scoped to your organization — API keys can only access data belonging to your account.",
       endpoints: [
-        // Auth / info
-        { method: "GET",    path: "/api/v1/healthz",              auth: false,     description: "Health check — no auth required" },
-        { method: "GET",    path: "/api/v1/me",                   auth: "any",     description: "Info about your API key and permissions" },
-        // Jobs
-        { method: "GET",    path: "/api/v1/jobs",                 auth: "read",    description: "List jobs. ?status=<val> ?date=YYYY-MM-DD filters" },
-        { method: "POST",   path: "/api/v1/jobs",                 auth: "write",   description: "Create a job. Body: {customerId, serviceType, employeeId?, status?, priority?, scheduledDate?, scheduledTime?, dueDate?, revenue?, quantity?, notes?, certificationRequired?}" },
-        { method: "GET",    path: "/api/v1/jobs/:id",             auth: "read",    description: "Get a single job by ID" },
-        { method: "PUT",    path: "/api/v1/jobs/:id",             auth: "write",   description: "Update a job. Completing triggers auto-invoice + job.completed webhook" },
-        { method: "DELETE", path: "/api/v1/jobs/:id",             auth: "admin",   description: "Delete a job (admin only)" },
-        // Customers
-        { method: "GET",    path: "/api/v1/customers",            auth: "read",    description: "List all customers" },
-        { method: "POST",   path: "/api/v1/customers",            auth: "write",   description: "Create a customer" },
-        { method: "GET",    path: "/api/v1/customers/:id",        auth: "read",    description: "Get a single customer by ID" },
-        { method: "PUT",    path: "/api/v1/customers/:id",        auth: "write",   description: "Update a customer" },
-        // Employees
-        { method: "GET",    path: "/api/v1/employees",            auth: "admin",   description: "List employees (admin)" },
-        { method: "POST",   path: "/api/v1/employees",            auth: "admin",   description: "Create an employee (admin)" },
-        { method: "GET",    path: "/api/v1/employees/:id",        auth: "admin",   description: "Get a single employee by ID (admin)" },
-        // Invoices
-        { method: "GET",    path: "/api/v1/invoices",             auth: "read",    description: "List invoices. ?status=<val> filter" },
-        { method: "POST",   path: "/api/v1/invoices",             auth: "write",   description: "Create an invoice" },
-        { method: "GET",    path: "/api/v1/invoices/:id",         auth: "read",    description: "Get a single invoice by ID" },
-        { method: "PUT",    path: "/api/v1/invoices/:id",         auth: "write",   description: "Update an invoice. Setting status=paid fires invoice.paid webhook" },
-        // Open Jobs
-        { method: "GET",    path: "/api/v1/open-jobs",            auth: "read",    description: "List unscheduled open job queue" },
-        { method: "POST",   path: "/api/v1/open-jobs",            auth: "write",   description: "Add an open job to the queue" },
-        // Time-Off
-        { method: "GET",    path: "/api/v1/time-off",             auth: "admin",   description: "List time-off requests (admin)" },
-        { method: "POST",   path: "/api/v1/time-off",             auth: "write",   description: "Submit a time-off request" },
-        // Service Requests
-        { method: "GET",    path: "/api/v1/service-requests",     auth: "read",    description: "List customer service requests" },
-        { method: "POST",   path: "/api/v1/service-requests",     auth: "write",   description: "Create a service request" },
-        // Analytics & Webhooks
-        { method: "GET",    path: "/api/v1/analytics",            auth: "admin",   description: "Full analytics snapshot" },
-        { method: "POST",   path: "/api/v1/webhooks/test",        auth: "admin",   description: "Test fire a webhook by webhookId" },
+        { method: "GET",    path: "/api/v1/healthz",           auth: false,   description: "Health check — no auth required" },
+        { method: "GET",    path: "/api/v1/me",                auth: "any",   description: "Info about your API key and permissions" },
+        { method: "GET",    path: "/api/v1/jobs",              auth: "read",  description: "List jobs. ?status=<val> ?date=YYYY-MM-DD" },
+        { method: "POST",   path: "/api/v1/jobs",              auth: "write", description: "Create a job" },
+        { method: "GET",    path: "/api/v1/jobs/:id",          auth: "read",  description: "Get a single job by ID" },
+        { method: "PUT",    path: "/api/v1/jobs/:id",          auth: "write", description: "Update a job. status=completed triggers auto-invoice + webhook" },
+        { method: "DELETE", path: "/api/v1/jobs/:id",          auth: "admin", description: "Delete a job (admin only)" },
+        { method: "GET",    path: "/api/v1/customers",         auth: "read",  description: "List customers" },
+        { method: "POST",   path: "/api/v1/customers",         auth: "write", description: "Create a customer" },
+        { method: "GET",    path: "/api/v1/customers/:id",     auth: "read",  description: "Get a single customer" },
+        { method: "PUT",    path: "/api/v1/customers/:id",     auth: "write", description: "Update a customer" },
+        { method: "GET",    path: "/api/v1/employees",         auth: "admin", description: "List employees (admin)" },
+        { method: "POST",   path: "/api/v1/employees",         auth: "admin", description: "Create an employee (admin)" },
+        { method: "GET",    path: "/api/v1/employees/:id",     auth: "admin", description: "Get a single employee (admin)" },
+        { method: "GET",    path: "/api/v1/invoices",          auth: "read",  description: "List invoices. ?status=<val>" },
+        { method: "POST",   path: "/api/v1/invoices",          auth: "write", description: "Create an invoice" },
+        { method: "GET",    path: "/api/v1/invoices/:id",      auth: "read",  description: "Get a single invoice" },
+        { method: "PUT",    path: "/api/v1/invoices/:id",      auth: "write", description: "Update invoice. status=paid fires invoice.paid webhook" },
+        { method: "GET",    path: "/api/v1/open-jobs",         auth: "read",  description: "List unscheduled open job queue" },
+        { method: "POST",   path: "/api/v1/open-jobs",         auth: "write", description: "Add an open job to the queue" },
+        { method: "GET",    path: "/api/v1/time-off",          auth: "admin", description: "List time-off requests (admin)" },
+        { method: "POST",   path: "/api/v1/time-off",          auth: "write", description: "Submit a time-off request" },
+        { method: "GET",    path: "/api/v1/service-requests",  auth: "read",  description: "List service requests" },
+        { method: "POST",   path: "/api/v1/service-requests",  auth: "write", description: "Create a service request" },
+        { method: "GET",    path: "/api/v1/analytics",         auth: "admin", description: "Full analytics snapshot (org-scoped)" },
+        { method: "POST",   path: "/api/v1/webhooks/test",     auth: "admin", description: "Test fire a webhook by webhookId" },
       ],
       webhookEvents: [
         "job.created", "job.updated", "job.status_changed", "job.completed",
@@ -775,8 +822,6 @@ http.route({
         "service_request.created", "service_request.assigned", "service_request.resolved",
         "open_job.created", "open_job.assigned", "open_job.cancelled",
         "schedule.created", "schedule.updated", "schedule.cancelled",
-        "van.created", "van.location_updated", "van.tracker_installed", "van.tracker_removed",
-        "organization.created", "organization.updated", "organization.suspended",
         "api_key.created", "api_key.revoked",
         "import.completed",
         "alert.shop_day_exceeded", "alert.utilization_low", "alert.return_job_created",
@@ -791,6 +836,7 @@ http.route({
         write: "Read + create/update jobs, customers, invoices, open-jobs, time-off, service requests",
         admin: "Full access including employees, analytics, webhook testing, delete operations",
       },
+      isolation: "All API responses are scoped to your organization. Cross-org access is blocked at the key validation layer.",
     };
     return json(docs);
   }),

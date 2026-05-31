@@ -411,7 +411,7 @@ export function DashboardPage() {
                 <stat.icon className={cn("size-4", stat.color)} />
               </div>
             </div>
-            <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-gray-900">
+            <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white">
               {loading
                 ? <Skeleton className="h-7 w-20 mt-0.5" />
                 : statAnim[stat.title]
@@ -431,8 +431,8 @@ export function DashboardPage() {
               <Zap className="size-5 text-white" />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 className="font-bold text-gray-900 text-sm">Get started with TechForce Pro</h3>
-              <p className="text-xs text-gray-600 mt-0.5 mb-3">Complete these steps to set up your workspace.</p>
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm">Get started with TechForce Pro</h3>
+              <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 mb-3">Complete these steps to set up your workspace.</p>
               <div className="space-y-1.5">
                 {([
                   { done: employees.length > 0, label: "Add your first employee", link: "/employees" },
@@ -503,11 +503,11 @@ export function DashboardPage() {
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {trendData.map(m => (
                 <div key={m.month} className="text-center">
-                  <div className="w-full bg-gray-100 rounded-full h-1 mb-1 overflow-hidden">
+                  <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1 mb-1 overflow-hidden">
                     <div className="bg-red-500 h-1 rounded-full" style={{ width: `${(m.revenue / maxTrendRev) * 100}%` }} />
                   </div>
-                  <div className="text-[10px] text-gray-500">{m.label}</div>
-                  <div className="text-xs font-bold text-gray-900">{m.revenue > 0 ? `$${Math.round(m.revenue / 1000)}k` : "—"}</div>
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400">{m.label}</div>
+                  <div className="text-xs font-bold text-gray-900 dark:text-white">{m.revenue > 0 ? `$${Math.round(m.revenue / 1000)}k` : "—"}</div>
                   <div className="text-[9px] text-gray-400">{m.completedCount} jobs</div>
                 </div>
               ))}
@@ -533,11 +533,11 @@ export function DashboardPage() {
         {todayJobs.length === 0 ? (
           <p className="text-center text-sm text-gray-400 py-8">No jobs scheduled for today.</p>
         ) : (
-          <div className="divide-y">
+          <div className="divide-y dark:divide-gray-800">
             {todayJobs.slice(0, 6).map(job => {
               const emp = employees.find(e => e._id === job.employeeId);
               return (
-                <div key={job._id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate("/jobs")}>
+                <div key={job._id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer" onClick={() => navigate("/jobs")}>
                   <div className="flex items-center gap-3 min-w-0">
                     {emp && (
                       <div className="size-7 rounded-full bg-red-100 flex items-center justify-center text-[10px] font-bold text-red-700 shrink-0">
@@ -554,7 +554,7 @@ export function DashboardPage() {
                     <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium",
                       job.status === "completed" ? "bg-emerald-100 text-emerald-700" :
                       job.status === "in_progress" ? "bg-blue-100 text-blue-700" :
-                      "bg-gray-100 text-gray-600"
+                      "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
                     )}>{job.status?.replace(/_/g," ") ?? "pending"}</span>
                   </div>
                 </div>
@@ -577,13 +577,13 @@ export function DashboardPage() {
           <span className="text-sm font-bold">Job Status Overview</span>
           <ArrowRight className="size-3 text-gray-400 ml-auto" />
         </div>
-        <div className="flex gap-1 h-3 rounded-full overflow-hidden mb-3 bg-gray-100">
+        <div className="flex gap-1 h-3 rounded-full overflow-hidden mb-3 bg-gray-100 dark:bg-gray-700">
           {completedJobs > 0 && <div className="bg-emerald-500 transition-all" style={{ width: `${(completedJobs / totalJobs) * 100}%` }} />}
           {activeJobs > 0 && <div className="bg-blue-500 transition-all" style={{ width: `${(activeJobs / totalJobs) * 100}%` }} />}
           {pendingJobs > 0 && <div className="bg-gray-300 transition-all" style={{ width: `${(pendingJobs / totalJobs) * 100}%` }} />}
           {issueJobs > 0 && <div className="bg-amber-500 transition-all" style={{ width: `${(issueJobs / totalJobs) * 100}%` }} />}
         </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-emerald-500" /> {completedJobs} Completed</span>
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-blue-500" /> {activeJobs} In Progress</span>
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-gray-400" /> {pendingJobs} Pending</span>
@@ -688,17 +688,17 @@ export function DashboardPage() {
                     </div>
                     <div>
                       <div className="text-sm font-semibold leading-tight">{emp.name.split(" ")[0]}</div>
-                      <div className="text-[11px] text-gray-500 capitalize">{emp.role.replace(/_/g, " ")}</div>
+                      <div className="text-[11px] text-gray-500 dark:text-gray-400 capitalize">{emp.role.replace(/_/g, " ")}</div>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className={cn("text-lg font-extrabold", isDanger ? "text-red-600" : isWarning ? "text-amber-600" : "text-gray-900")}>
+                    <div className={cn("text-lg font-extrabold", isDanger ? "text-red-600" : isWarning ? "text-amber-600" : "text-gray-900 dark:text-white")}>
                       {emp.shopDaysUsedYtd}/{emp.allowedShopDays}
                     </div>
                     <div className="text-[10px] text-gray-400">{remaining > 0 ? `${remaining} left` : "maxed out"}</div>
                   </div>
                 </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
+                <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
                   <div
                     className={cn("h-2 rounded-full transition-all", isDanger ? "bg-red-600" : isWarning ? "bg-amber-500" : "bg-red-600")}
                     style={{ width: `${Math.min(pct, 100)}%` }}
@@ -722,24 +722,24 @@ export function DashboardPage() {
               All customers <ArrowRight className="size-3" />
             </button>
           </div>
-          <div className="divide-y">
+          <div className="divide-y dark:divide-gray-800">
             {topCustomers.map((c, idx) => {
               const topRev = topCustomers[0]?.revenue || 1;
               return (
-                <div key={c.customerId} className="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 cursor-pointer" onClick={() => navigate("/customers")}>
+                <div key={c.customerId} className="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer" onClick={() => navigate("/customers")}>
                   <div className={cn("size-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0",
-                    idx === 0 ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-500"
+                    idx === 0 ? "bg-amber-100 text-amber-700" : "bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300"
                   )}>
                     {idx + 1}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{c.name}</p>
-                    <div className="mt-1 w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                    <div className="mt-1 w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1.5 overflow-hidden">
                       <div className="bg-red-500 h-1.5 rounded-full transition-all" style={{ width: `${(c.revenue / topRev) * 100}%` }} />
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-gray-900">{formatCurrency(c.revenue)}</p>
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">{formatCurrency(c.revenue)}</p>
                     <p className="text-[10px] text-gray-400">{c.completedCount} completed</p>
                   </div>
                 </div>
@@ -764,23 +764,23 @@ export function DashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-gray-50">
+                <tr className="border-b bg-gray-50 dark:bg-gray-800 dark:border-gray-700">
                   {["Technician","This Month","Total Jobs","Completed","Revenue"].map(h => (
                     <th key={h} className={cn("py-2.5 px-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400",
                       h === "Technician" ? "text-left" : "text-right")}>{h}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y dark:divide-gray-800">
                 {teamWorkload.slice(0, 5).map(tw => (
-                  <tr key={tw.employeeId} className="hover:bg-gray-50">
+                  <tr key={tw.employeeId} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-2">
                         <div className="size-7 rounded-full bg-red-100 flex items-center justify-center text-[10px] font-bold text-red-700 shrink-0">
                           {initials(tw.name)}
                         </div>
                         <div>
-                          <p className="font-medium text-gray-900 text-xs leading-tight">{tw.name}</p>
+                          <p className="font-medium text-gray-900 dark:text-white text-xs leading-tight">{tw.name}</p>
                           <p className="text-[10px] text-gray-400 capitalize">{tw.role?.replace(/_/g," ")}</p>
                         </div>
                       </div>
@@ -788,7 +788,7 @@ export function DashboardPage() {
                     <td className="py-2.5 px-4 text-right">
                       <span className="font-semibold">{tw.thisMonthJobs}</span>
                     </td>
-                    <td className="py-2.5 px-4 text-right text-gray-600">{tw.totalJobs}</td>
+                    <td className="py-2.5 px-4 text-right text-gray-600 dark:text-gray-400">{tw.totalJobs}</td>
                     <td className="py-2.5 px-4 text-right">
                       <span className="text-emerald-600 font-semibold">{tw.completedJobs}</span>
                     </td>
