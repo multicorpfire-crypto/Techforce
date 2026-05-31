@@ -6,7 +6,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useAction, useMutation } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAuth } from "@/contexts/AuthContext";
@@ -136,6 +136,27 @@ export function AIAssistant() {
 
   const role      = user?.role ?? "technician";
   const firstName = user?.name ? user.name.split(" ")[0] : null;
+
+  // Load persisted messages from Convex when there's a saved conversation
+  const convexMessages = useQuery(
+    api.ai.getMessages,
+    conversationId ? { conversationId } : "skip",
+  );
+
+  // Repopulate local message list from Convex whenever the widget opens
+  // and the local list is empty but history exists in the DB
+  useEffect(() => {
+    if (!open || !convexMessages || messages.length > 0) return;
+    const hydrated: Message[] = convexMessages.map((m: any) => ({
+      role:    m.role as "user" | "assistant",
+      content: m.content,
+      id:      m._id,
+    }));
+    if (hydrated.length > 0) {
+      setMessages(hydrated);
+      setShowQuickPrompts(false);
+    }
+  }, [open, convexMessages]);
 
   // Auto-scroll on new messages or while loading
   useEffect(() => {

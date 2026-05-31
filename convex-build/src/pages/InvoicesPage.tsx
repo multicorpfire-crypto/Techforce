@@ -26,8 +26,13 @@ type ScannedInvoice = {
   parseError?: boolean; raw?: string;
 };
 
+const WELCOME_MSG = { role: "assistant" as const, content: "Hi! I'm your billing assistant. I can help you:\n\n- **Generate invoices** for completed jobs\n- **Track outstanding** invoices and balances\n- **Mark invoices** as sent or paid\n- **Summarize** your billing status\n\nWhat would you like to do?" };
+
 export function InvoicesPage() {
   const [tab, setTab] = useState<Tab>("list");
+  // Lifted here so chat persists when switching tabs
+  const [aiMessages, setAiMessages] = useState<Array<{role:"user"|"assistant";content:string}>>([WELCOME_MSG]);
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -45,7 +50,7 @@ export function InvoicesPage() {
       </div>
       {tab === "list" && <InvoiceListTab />}
       {tab === "scan" && <ScanInvoiceTab />}
-      {tab === "ai"   && <AIBillingTab />}
+      {tab === "ai"   && <AIBillingTab messages={aiMessages} setMessages={setAiMessages} onClear={() => setAiMessages([WELCOME_MSG])} />}
     </div>
   );
 }
@@ -887,11 +892,16 @@ function ScanInvoiceTab() {
 }
 
 // ─── Tab 3: AI Billing Assistant ────────────────────────────────────────────
-function AIBillingTab() {
+function AIBillingTab({
+  messages,
+  setMessages,
+  onClear,
+}: {
+  messages: Array<{role:"user"|"assistant";content:string}>;
+  setMessages: React.Dispatch<React.SetStateAction<Array<{role:"user"|"assistant";content:string}>>>;
+  onClear: () => void;
+}) {
   const invoiceChat = useAction(api.ai.invoiceChat);
-  const [messages, setMessages] = useState<Array<{role:"user"|"assistant";content:string}>>([
-    { role: "assistant", content: "Hi! I'm your billing assistant. I can help you:\n\n- **Generate invoices** for completed jobs\n- **Track outstanding** invoices and balances\n- **Mark invoices** as sent or paid\n- **Summarize** your billing status\n\nWhat would you like to do?" },
-  ]);
   const [input,   setInput]   = useState("");
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -906,10 +916,15 @@ function AIBillingTab() {
   async function send(text: string) {
     if (!text.trim() || loading) return;
     const msg = text.trim();
+    // Build history from all messages except the welcome message (assistant-only, index 0)
+    const history = messages
+      .slice(messages[0]?.role === "assistant" && messages.length === 1 ? 1 : 0)
+      .filter(m => m.role === "user" || m.role === "assistant")
+      .map(m => ({ role: m.role, content: m.content }));
     setMessages(p => [...p, { role: "user", content: msg }]);
     setInput(""); setLoading(true);
     try {
-      const reply = await invoiceChat({ message: msg });
+      const reply = await invoiceChat({ message: msg, history });
       setMessages(p => [...p, { role: "assistant", content: reply }]);
     } catch (e) {
       setMessages(p => [...p, { role: "assistant", content: `Error: ${String(e)}` }]);
@@ -924,7 +939,13 @@ function AIBillingTab() {
       <div className="lg:col-span-3 bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl flex flex-col" style={{ height: 600 }}>
         <div className="p-4 border-b flex items-center gap-2">
           <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center"><Bot className="size-4 text-red-600" /></div>
-          <div><p className="font-semibold text-sm">AI Billing Assistant</p><p className="text-xs text-gray-400">Powered by GPT-4o</p></div>
+          <div className="flex-1"><p className="font-semibold text-sm">AI Billing Assistant</p><p className="text-xs text-gray-400">Powered by GPT-4o · Remembers this session</p></div>
+          {messages.length > 1 && (
+            <button onClick={onClear} title="Clear chat"
+              className="flex items-center gap-1 text-xs text-gray-400 hover:text-red-600 border border-gray-200 hover:border-red-200 px-2.5 py-1.5 rounded-lg transition-colors">
+              <RefreshCw className="size-3" /> Clear
+            </button>
+          )}
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {messages.map((m, i) => (

@@ -1042,8 +1042,11 @@ Return ONLY the JSON. No markdown, no explanation.`,
 // ─── AI Invoice Assistant ──────────────────────────────────────────────────────
 
 export const invoiceChat = action({
-  args: { message: v.string() },
-  handler: async (ctx, { message }): Promise<string> => {
+  args: {
+    message: v.string(),
+    history: v.optional(v.array(v.object({ role: v.string(), content: v.string() }))),
+  },
+  handler: async (ctx, { message, history }): Promise<string> => {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
 
@@ -1129,6 +1132,11 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
 
     const chatMessages: ChatMessage[] = [
       { role: "system", content: BILLING_SYSTEM },
+      // Thread prior turns so the AI remembers the conversation
+      ...((history ?? []).map(h => ({
+        role: h.role as "user" | "assistant",
+        content: h.content,
+      }))),
       { role: "user", content: message },
     ];
 

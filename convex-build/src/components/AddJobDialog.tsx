@@ -57,6 +57,9 @@ export function AddJobDialog({
   const createOpenJob = useMutation(api.openJobs.create);
   const quickCreate   = useMutation(api.customers.quickCreate);
 
+  // Customer state — declared BEFORE any query that depends on customerId
+  const [customerId,    setCustomerId]    = useState("");
+
   // Existing jobs for this customer → job name autocomplete
   const customerJobs = (useQuery(
     api.jobs.listByCustomer,
@@ -77,9 +80,6 @@ export function AddJobDialog({
   }, [customerJobs]);
   const [showJobNameSuggestions, setShowJobNameSuggestions] = useState(false);
   const jobNameRef = useRef<HTMLDivElement>(null);
-
-  // Customer state
-  const [customerId,    setCustomerId]    = useState("");
   const [customerName,  setCustomerName]  = useState("");
   const [isNewCustomer, setIsNewCustomer] = useState(false);
 
