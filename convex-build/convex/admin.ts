@@ -543,10 +543,41 @@ export const importAll = mutation({
         const techName    = pick(j, "technician", "technicianName", "techName", "assignedTo", "employeeName") as string | undefined;
         const techNameKey = techName ? `name:${String(techName).trim().toLowerCase()}` : "";
         const oldEmpId    = String(pick(j, "employeeId", "empId") ?? "");
-        const newEmpId: Id<"employees"> | undefined =
+        let newEmpId: Id<"employees"> | undefined =
           (sfTechId ? empIdMap.get(`sf:${sfTechId}`) : undefined) ??
           (oldEmpId ? empIdMap.get(oldEmpId) : undefined) ??
           (techNameKey ? empIdMap.get(techNameKey) : undefined);
+
+        // If still unresolved but we have a tech name or ID, auto-create a stub employee
+        // so the assignment is preserved. Subsequent rows with the same tech reuse this ID.
+        if (!newEmpId && (techName || sfTechId)) {
+          const stubName    = techName ? String(techName).trim() : `Tech ${sfTechId}`;
+          const stubNameKey = `name:${stubName.toLowerCase()}`;
+          // Another row in the same batch may have already created this stub
+          newEmpId = empIdMap.get(stubNameKey) ?? (sfTechId ? empIdMap.get(`sf:${sfTechId}`) : undefined);
+          if (!newEmpId) {
+            newEmpId = await ctx.db.insert("employees", {
+              name:                stubName,
+              role:                "extinguisher_tech",
+              salary:              50000,
+              billableRate:        800,
+              homeZip:             "00000",
+              certifications:      [],
+              allowedShopDays:     5,
+              shopDaysUsedYtd:     0,
+              allowedTrainingDays: 3,
+              trainingDaysUsedYtd: 0,
+              utilizationPct:      0,
+              isActive:            true,
+              sfTechnicianId:      sfTechId || undefined,
+              organizationId,
+            });
+            counts.employees = (counts.employees ?? 0) + 1;
+          }
+          empIdMap.set(stubNameKey, newEmpId);
+          if (sfTechId) empIdMap.set(`sf:${sfTechId}`, newEmpId);
+          if (oldEmpId) empIdMap.set(oldEmpId, newEmpId);
+        }
 
         // Build service location address
         const svcAddr1 = String(pick(j, "serviceLocationAddress1", "svcAddr1", "address1") ?? "");
