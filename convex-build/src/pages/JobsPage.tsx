@@ -97,20 +97,20 @@ function EditJobModal({
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-bold text-lg flex items-center gap-2">
             <Edit2 className="size-4 text-red-600" /> Edit Job
           </h2>
-          <button onClick={onClose}><X className="size-5 text-gray-400 hover:text-gray-700" /></button>
+          <button onClick={onClose}><X className="size-5 text-gray-400 hover:text-gray-700 dark:text-gray-300" /></button>
         </div>
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Customer</label>
-            <p className="text-sm font-medium text-gray-800 bg-gray-50 rounded-lg px-3 py-2 border">{job.customerName}</p>
+            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Customer</label>
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-2 border">{job.customerName}</p>
           </div>
           <div>
-            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Service Type</label>
+            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Service Type</label>
             <select value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
               {dynamicServiceTypes.map(s => <option key={s} value={s}>{s}</option>)}
@@ -118,19 +118,19 @@ function EditJobModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Date</label>
+              <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Date</label>
               <input type="date" value={form.scheduledDate} onChange={e => setForm(f => ({ ...f, scheduledDate: e.target.value }))}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Time</label>
+              <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Time</label>
               <input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Status</label>
+              <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Status</label>
               <select value={job.status}
                 onChange={async e => {
                   try { await updateJob({ id: job._id, status: e.target.value }); toast.success("Status updated"); }
@@ -141,7 +141,7 @@ function EditJobModal({
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Priority</label>
+              <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Priority</label>
               <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 {["low","medium","high"].map(p => <option key={p} value={p}>{p}</option>)}
@@ -151,13 +151,13 @@ function EditJobModal({
           <div className={`grid gap-3 ${isManager ? "grid-cols-2" : "grid-cols-1"}`}>
             {isManager && (
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Revenue ($)</label>
+                <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Revenue ($)</label>
                 <input type="number" value={form.revenue} onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
               </div>
             )}
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Assigned Tech</label>
+              <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Assigned Tech</label>
               <select value={form.employeeId} onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 <option value="">Unassigned</option>
@@ -166,13 +166,13 @@ function EditJobModal({
             </div>
           </div>
           <div>
-            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Notes</label>
+            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Notes</label>
             <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" />
           </div>
         </div>
         <div className="flex gap-3 mt-6">
-          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 font-medium">Cancel</button>
+          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800 font-medium">Cancel</button>
           <button onClick={handleSave} disabled={saving}
             className="flex-1 bg-red-600 text-white rounded-lg py-2.5 text-sm font-semibold hover:bg-red-700 disabled:opacity-50">
             {saving ? "Saving…" : "Save Changes"}
@@ -237,7 +237,7 @@ export function JobsPage() {
 
   function SortIcon({ field }: { field: typeof sortField }) {
     if (sortField !== field) return <ChevronDown className="size-3 text-gray-300" />;
-    return sortDir === "asc" ? <ChevronUp className="size-3 text-gray-500" /> : <ChevronDown className="size-3 text-gray-500" />;
+    return sortDir === "asc" ? <ChevronUp className="size-3 text-gray-500 dark:text-gray-400" /> : <ChevronDown className="size-3 text-gray-500 dark:text-gray-400" />;
   }
 
   // ── Bulk selection helpers ──────────────────────────────────────────────────
@@ -302,7 +302,7 @@ export function JobsPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Briefcase className="size-6 text-red-600" /> Jobs
           </h1>
-          <p className="text-sm text-gray-500">{jobs.length} jobs</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">{jobs.length} jobs</p>
         </div>
         {canEdit && (
           <button onClick={() => setShowForm(true)}
@@ -331,7 +331,7 @@ export function JobsPage() {
           onChange={setSearchCriteria}
           placeholder="Search jobs by customer, service, location…"
         />
-        <div className="flex items-center gap-1.5 border rounded-lg px-3 py-2 bg-white self-start w-fit">
+        <div className="flex items-center gap-1.5 border rounded-lg px-3 py-2 bg-white dark:bg-gray-900 self-start w-fit">
           <Filter className="size-3.5 text-gray-400" />
           <select value={statusFilter ?? ""} onChange={e => setStatusFilter(e.target.value || undefined)}
             className="text-sm focus:outline-none bg-transparent">
@@ -358,21 +358,21 @@ export function JobsPage() {
                   </th>
                 )}
                 <th className="px-4 py-3 text-left">
-                  <button className="flex items-center gap-1 hover:text-gray-800 dark:hover:text-gray-100" onClick={() => toggleSort("customerName")}>
+                  <button className="flex items-center gap-1 hover:text-gray-800 dark:text-gray-200 dark:hover:text-gray-100" onClick={() => toggleSort("customerName")}>
                     Customer <SortIcon field="customerName" />
                   </button>
                 </th>
                 <th className="px-4 py-3 text-left">Location</th>
                 <th className="px-4 py-3 text-left">Service</th>
                 <th className="px-4 py-3 text-left">
-                  <button className="flex items-center gap-1 hover:text-gray-800" onClick={() => toggleSort("scheduledDate")}>
+                  <button className="flex items-center gap-1 hover:text-gray-800 dark:text-gray-200" onClick={() => toggleSort("scheduledDate")}>
                     Date <SortIcon field="scheduledDate" />
                   </button>
                 </th>
                 <th className="px-4 py-3 text-left">Assigned To</th>
                 {isManager ? (
                   <th className="px-4 py-3 text-right">
-                    <button className="flex items-center gap-1 hover:text-gray-800 ml-auto" onClick={() => toggleSort("revenue")}>
+                    <button className="flex items-center gap-1 hover:text-gray-800 dark:text-gray-200 ml-auto" onClick={() => toggleSort("revenue")}>
                       Revenue <SortIcon field="revenue" />
                     </button>
                   </th>
@@ -397,7 +397,7 @@ export function JobsPage() {
                 </tr>
               )}
               {jobs.map((job: any) => (
-                <tr key={job._id} className={`hover:bg-gray-50 dark:hover:bg-gray-800 group transition-colors ${selectedIds.has(job._id) ? "bg-blue-50 dark:bg-blue-900/20" : ""}`}>
+                <tr key={job._id} className={`hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-800 group transition-colors ${selectedIds.has(job._id) ? "bg-blue-50 dark:bg-blue-900/20" : ""}`}>
                   {canEdit && (
                     <td className="pl-4 pr-2 py-3 w-8" onClick={e => e.stopPropagation()}>
                       <input
@@ -411,20 +411,20 @@ export function JobsPage() {
                   <td className="px-4 py-3 font-semibold cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     {job.customerName}
                   </td>
-                  <td className="px-4 py-3 text-gray-500 text-xs cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
+                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     {job.locationName
                       ? <span className="flex items-center gap-1"><MapPin className="size-3 shrink-0" />{job.locationName}</span>
                       : <span className="text-gray-300">—</span>}
                   </td>
-                  <td className="px-4 py-3 text-gray-600 cursor-pointer capitalize" onClick={() => navigate(`/jobs/${job._id}`)}>
+                  <td className="px-4 py-3 text-gray-600 dark:text-gray-400 cursor-pointer capitalize" onClick={() => navigate(`/jobs/${job._id}`)}>
                     {job.serviceType.replace(/_/g, " ")}
                   </td>
-                  <td className="px-4 py-3 text-gray-500 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
+                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     <span className="flex items-center gap-1">
                       <Calendar className="size-3 text-gray-300" />{job.scheduledDate ?? "—"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-gray-500 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
+                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     <div className="flex items-center gap-1 flex-wrap">
                       <User className="size-3 text-gray-300 shrink-0" />
                       <span>{job.employeeName ?? "—"}</span>
@@ -440,7 +440,7 @@ export function JobsPage() {
                       {formatCurrency(job.revenue ?? 0)}
                     </td>
                   ) : (
-                    <td className="px-4 py-3 text-gray-500 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
+                    <td className="px-4 py-3 text-gray-500 dark:text-gray-400 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                       {job.customerContactPhone ? (
                         <a href={`tel:${job.customerContactPhone}`} onClick={e => e.stopPropagation()}
                           className="flex items-center gap-1 text-blue-600 hover:underline text-xs">
@@ -460,7 +460,7 @@ export function JobsPage() {
                     <td className="px-4 py-3 text-center">
                       <button
                         onClick={(e) => { e.stopPropagation(); setEditJob(job); }}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 text-xs border rounded px-2 py-1 hover:bg-gray-100 text-gray-600">
+                        className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 text-xs border rounded px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
                         <Edit2 className="size-3" /> Edit
                       </button>
                     </td>
@@ -496,18 +496,18 @@ export function JobsPage() {
       {/* Old inline form (kept for reference — replaced by AddJobDialog above) */}
       {false && showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-bold text-lg flex items-center gap-2">
                 <Plus className="size-4 text-red-600" /> New Job
               </h2>
               <button onClick={() => { setShowForm(false); setForm(EMPTY_FORM); }}>
-                <X className="size-5 text-gray-400 hover:text-gray-700" />
+                <X className="size-5 text-gray-400 hover:text-gray-700 dark:text-gray-300" />
               </button>
             </div>
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Customer *</label>
+                <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Customer *</label>
                 <select value={form.customerId} onChange={e => handleCustomerChange(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                   <option value="">Select customer…</option>
@@ -516,7 +516,7 @@ export function JobsPage() {
               </div>
               {form.customerId && locations.length > 0 && (
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1 flex items-center gap-1">
+                  <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1 flex items-center gap-1">
                     <MapPin className="size-3" /> Location / Site
                   </label>
                   <select value={form.locationId} onChange={e => handleLocationChange(e.target.value)}
@@ -529,7 +529,7 @@ export function JobsPage() {
                 </div>
               )}
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Service Type *</label>
+                <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Service Type *</label>
                 <select value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                   <option value="">Select service type…</option>
@@ -538,18 +538,18 @@ export function JobsPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Date *</label>
+                  <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Date *</label>
                   <input type="date" value={form.scheduledDate} onChange={e => setForm(f => ({ ...f, scheduledDate: e.target.value }))}
                     className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Time</label>
+                  <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Time</label>
                   <input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))}
                     className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
                 </div>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Assign Technician</label>
+                <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Assign Technician</label>
                 <select value={form.employeeId} onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                   <option value="">Unassigned — assign later</option>
@@ -558,7 +558,7 @@ export function JobsPage() {
               </div>
               <div className={`grid gap-3 ${isManager ? "grid-cols-2" : "grid-cols-1"}`}>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Priority</label>
+                  <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Priority</label>
                   <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
                     className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                     {["low","medium","high"].map(p => <option key={p} value={p}>{p}</option>)}
@@ -566,21 +566,21 @@ export function JobsPage() {
                 </div>
                 {isManager && (
                   <div>
-                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Revenue ($)</label>
+                    <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Revenue ($)</label>
                     <input type="number" value={form.revenue} onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))}
                       className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
                   </div>
                 )}
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Notes</label>
+                <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Notes</label>
                 <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" />
               </div>
             </div>
             <div className="flex gap-3 mt-6">
               <button onClick={() => { setShowForm(false); setForm(EMPTY_FORM); }}
-                className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 font-medium">Cancel</button>
+                className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800 font-medium">Cancel</button>
               <button onClick={handleSave} disabled={saving}
                 className="flex-1 bg-red-600 text-white rounded-lg py-2.5 text-sm font-semibold hover:bg-red-700 disabled:opacity-50">
                 {saving ? "Creating…" : "Create Job"}
@@ -604,10 +604,10 @@ export function JobsPage() {
 
 function KPICard({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
-    <div className="bg-white border rounded-xl p-4 flex items-center gap-3">
-      <div className="size-9 rounded-full bg-gray-50 border flex items-center justify-center shrink-0">{icon}</div>
+    <div className="bg-white dark:bg-gray-900 border rounded-xl p-4 flex items-center gap-3">
+      <div className="size-9 rounded-full bg-gray-50 dark:bg-gray-800 border flex items-center justify-center shrink-0">{icon}</div>
       <div>
-        <p className="text-xs text-gray-500">{label}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
         <p className="font-bold text-base">{value}</p>
       </div>
     </div>

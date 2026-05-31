@@ -17,6 +17,7 @@ import {
   DashboardPage,
   EmployeesPage,
   GPSTrackingPage,
+  EquipmentPage,
   JobDetailPage,
   JobsPage,
   LandingPage,
@@ -159,6 +160,7 @@ function App() {
               <Route path="/customers/:id" element={<NotTech><CustomerDetailPage /></NotTech>} />
               <Route path="/catalogs"      element={<NotTech><CatalogPage /></NotTech>} />
               <Route path="/gps-tracking"  element={<NotTech><GPSTrackingPage /></NotTech>} />
+              <Route path="/equipment"     element={<NotTech><EquipmentPage /></NotTech>} />
               <Route path="/time-off"      element={<TimeOffPage />} />
 
               {/* Financial */}

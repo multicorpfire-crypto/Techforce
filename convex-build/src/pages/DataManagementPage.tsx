@@ -245,15 +245,30 @@ function parseHtmlTable(html: string): Record<string, unknown>[] {
 // ─── Entity detection from filename ──────────────────────────────────────────
 
 const ENTITY_ALIASES: Record<string, string> = {
+  // Standard names
   employee: "employees", employees: "employees", staff: "employees", techs: "employees",
   customer: "customers", customers: "customers", clients: "customers",
   location: "customerLocations", locations: "customerLocations", customerlocations: "customerLocations",
   job: "jobs", jobs: "jobs", workorder: "jobs", workorders: "jobs",
-  openjob: "openJobs", openjobs: "openJobs", "open-jobs": "openJobs",
+  openjob: "openJobs", openjobs: "openJobs",
   invoice: "invoices", invoices: "invoices",
   van: "vans", vans: "vans", fleet: "vans",
-  timeoff: "timeOffRequests", "time-off": "timeOffRequests", timeoffrequests: "timeOffRequests",
+  timeoff: "timeOffRequests", timeoffrequests: "timeOffRequests",
   servicerequest: "serviceRequests", servicerequests: "serviceRequests",
+  equipment: "equipment", fireextinguisher: "equipment", extinguishers: "equipment",
+  estimate: "estimates", estimates: "estimates",
+  payment: "payments", payments: "payments", paymenthistory: "payments",
+  // Service Fusion numbered file patterns (01_Customer_List → "01customerlist")
+  "01customerlist": "customers",
+  "02servicelocations": "customerLocations", "servicelocations": "customerLocations",
+  "03products": "products",
+  "04services": "services",
+  "05estimates": "estimates",
+  "06jobs": "jobs",
+  "07invoicesallsales": "invoices", "07invoices": "invoices", "invoicesallsales": "invoices",
+  "08equipment": "equipment",
+  "09technicians": "employees", "technicians": "employees", "technician": "employees",
+  "10paymenthistory": "payments",
 };
 
 function detectEntity(filename: string): string | null {
@@ -270,18 +285,30 @@ function detectEntity(filename: string): string | null {
 // Used when filename detection fails. Returns the best-match entity or null.
 function detectEntityFromHeaders(headers: string[]): string | null {
   const norm = headers.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
-  const has = (...keys: string[]) => keys.some(k => norm.includes(k));
+  const has    = (...keys: string[]) => keys.some(k => norm.includes(k));
   const hasAny = (...keys: string[]) => keys.some(k => norm.some(h => h.includes(k)));
 
-  // Strong signals first
-  if (has("invoicenumber", "invoiceno", "invoiceid") || hasAny("invoice") && has("totalamount", "amountdue", "balance")) return "invoices";
+  // SF-specific strong signals (check first — most precise)
+  if (has("technicianid") && (has("hiredate") || has("hourlyrate"))) return "employees";
+  if (has("equipmentid") || has("serialnumber") || (has("agenttype") && has("manufacturer"))) return "equipment";
+  if (has("paymentid") || (has("paymentamount") && has("invoicenumber"))) return "payments";
+  if (has("estimatenumber") || (has("estimatedtotal") && has("expirationdate"))) return "estimates";
+  if (has("locationid") && (has("locationname") || has("gatecode"))) return "customerLocations";
+  if (has("jobnumber") && (has("scheduleddate") || has("jobdescription"))) return "jobs";
+  if (has("invoicenumber") && has("lineitemname")) return "invoices";
+
+  // Generic strong signals
+  if (has("invoicenumber", "invoiceno", "invoiceid") || (hasAny("invoice") && has("totalamount", "amountdue", "balance"))) return "invoices";
   if (has("salary", "billablerate", "shopdaysusedytd") || (hasAny("employee", "tech", "technician", "staff") && has("role", "salary", "position"))) return "employees";
-  if (has("certifications", "certs") && has("name")) return "employees";
+  if (has("certifications", "certs") && (has("name") || has("firstname") || has("technicianid"))) return "employees";
+  if (has("accountnumber") && has("locationname")) return "customerLocations";
   if (has("facilitytype", "inspectionfrequency") || (hasAny("customer", "client", "company") && has("contactphone", "phone", "address"))) return "customers";
+  if (has("accountnumber") && has("customername") && !has("jobnumber") && !has("invoicenumber")) return "customers";
   if (has("servicetype", "scheduleddate", "jobnumber", "workorder", "workordernumber")) return "jobs";
-  if ((has("revenue", "amount", "total") && has("customer", "customername", "client")) ) return "jobs";
+  if (has("revenue", "amount", "total") && has("customer", "customername", "client")) return "jobs";
   if (has("licenseplate", "make", "model", "gpstrackerid")) return "vans";
   if (has("requesteddate", "timeofftype")) return "timeOffRequests";
+  if (has("nextinspectiondue") || (has("serialnumber") && has("condition"))) return "equipment";
   return null;
 }
 
@@ -305,6 +332,9 @@ type DataBundle = {
   vans?: unknown[];
   timeOffRequests?: unknown[];
   serviceRequests?: unknown[];
+  equipment?: unknown[];
+  estimates?: unknown[];
+  payments?: unknown[];
 };
 
 type ImportPreview = DataBundle & {
@@ -410,6 +440,9 @@ const CSV_ENTITIES = [
   { key: "vans",             label: "Fleet / Vans",       icon: Car },
   { key: "timeOffRequests",  label: "Time-Off Requests",  icon: Clock },
   { key: "serviceRequests",  label: "Service Requests",   icon: ClipboardList },
+  { key: "equipment",        label: "Equipment",          icon: ClipboardList },
+  { key: "estimates",        label: "Estimates",          icon: FileText },
+  { key: "payments",         label: "Payments",           icon: FileText },
 ] as const;
 
 // ─── Known fields per entity (for column-mapping dropdown) ───────────────────
@@ -519,6 +552,50 @@ const ENTITY_FIELDS: Record<string, FieldDef[]> = {
     { value: "locationName",  label: "Location Name" },
     { value: "preferredDate", label: "Preferred Date" },
     { value: "notes",         label: "Notes" },
+  ],
+  equipment: [
+    { value: "sfEquipmentId",      label: "SF Equipment ID" },
+    { value: "customerId",         label: "Customer ID" },
+    { value: "sfAccountNumber",    label: "SF Account Number" },
+    { value: "locationId",         label: "Location ID" },
+    { value: "locationName",       label: "Location Name" },
+    { value: "locationAddress",    label: "Location Address" },
+    { value: "equipmentType",      label: "Equipment Type" },
+    { value: "agentType",          label: "Agent Type" },
+    { value: "size",               label: "Size" },
+    { value: "pressureType",       label: "Pressure Type" },
+    { value: "manufacturer",       label: "Manufacturer" },
+    { value: "modelNumber",        label: "Model Number" },
+    { value: "serialNumber",       label: "Serial Number" },
+    { value: "barcode",            label: "Barcode" },
+    { value: "manufactureDate",    label: "Manufacture Date" },
+    { value: "lastInspectionDate", label: "Last Inspection Date" },
+    { value: "nextInspectionDue",  label: "Next Inspection Due" },
+    { value: "last6YearService",   label: "Last 6-Year Service" },
+    { value: "lastHydroTest",      label: "Last Hydro Test" },
+    { value: "condition",          label: "Condition" },
+    { value: "floorLocationDetail",label: "Floor / Location Detail" },
+    { value: "notes",              label: "Notes" },
+  ],
+  estimates: [
+    { value: "sfEstimateNumber",  label: "SF Estimate Number" },
+    { value: "sfAccountNumber",   label: "SF Account Number" },
+    { value: "customerId",        label: "Customer ID" },
+    { value: "title",             label: "Title" },
+    { value: "status",            label: "Status" },
+    { value: "totalAmount",       label: "Total Amount ($)" },
+    { value: "issuedDate",        label: "Issued Date" },
+    { value: "expiryDate",        label: "Expiry Date" },
+    { value: "notes",             label: "Notes" },
+  ],
+  payments: [
+    { value: "sfInvoiceNumber",   label: "SF Invoice Number" },
+    { value: "sfPaymentId",       label: "SF Payment ID" },
+    { value: "paymentDate",       label: "Payment Date" },
+    { value: "paymentAmount",     label: "Payment Amount ($)" },
+    { value: "paymentMethod",     label: "Payment Method" },
+    { value: "referenceNumber",   label: "Reference Number" },
+    { value: "notes",             label: "Notes" },
   ],
 };
 
@@ -1001,6 +1078,9 @@ export function DataManagementPage() {
         ["Vans",       importPreview.vans?.length            ?? 0],
         ["Time-Off",   importPreview.timeOffRequests?.length ?? 0],
         ["Requests",   importPreview.serviceRequests?.length ?? 0],
+        ["Equipment",  (importPreview as any).equipment?.length  ?? 0],
+        ["Estimates",  (importPreview as any).estimates?.length  ?? 0],
+        ["Payments",   (importPreview as any).payments?.length   ?? 0],
       ].filter(([, n]) => (n as number) > 0) as [string, number][]
     : [];
 

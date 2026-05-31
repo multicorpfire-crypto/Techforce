@@ -6,6 +6,7 @@ export { CustomersPage } from "./CustomersPage";
 export { DashboardPage } from "./DashboardPage";
 export { EmployeesPage } from "./EmployeesPage";
 export { GPSTrackingPage } from "./GPSTrackingPage";
+export { EquipmentPage } from "./EquipmentPage";
 export { JobDetailPage } from "./JobDetailPage";
 export { JobsPage } from "./JobsPage";
 export { LandingPage } from "./LandingPage";

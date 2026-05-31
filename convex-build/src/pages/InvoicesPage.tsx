@@ -35,7 +35,7 @@ export function InvoicesPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <FileText className="size-6 text-red-600" /> Invoices
           </h1>
-          <p className="text-sm text-gray-500">Billing, AI scanner & invoice management</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Billing, AI scanner & invoice management</p>
         </div>
         <div className="flex gap-2">
           <TabBtn active={tab === "list"} onClick={() => setTab("list")} icon={<FileText className="size-4" />} label="Invoice List" />
@@ -53,7 +53,7 @@ export function InvoicesPage() {
 function TabBtn({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
     <button onClick={onClick} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors
-      ${active ? "bg-red-600 text-white" : "border hover:bg-gray-50 text-gray-600"}`}>
+      ${active ? "bg-red-600 text-white" : "border hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800 text-gray-600 dark:text-gray-400"}`}>
       {icon} {label}
     </button>
   );
@@ -162,7 +162,7 @@ function InvoiceEditorModal({
               </p>
             )}
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800">
             <X className="size-5 text-gray-400" />
           </button>
         </div>
@@ -174,20 +174,20 @@ function InvoiceEditorModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {isEdit ? (
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer</label>
-                <div className="border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700 font-medium">{invoice.customerName}</div>
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Customer</label>
+                <div className="border rounded-lg px-3 py-2 text-sm bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium">{invoice.customerName}</div>
               </div>
             ) : prefill?.customerId ? (
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer</label>
-                <div className="border rounded-lg px-3 py-2 text-sm bg-amber-50 border-amber-200 text-gray-800 font-medium flex items-center justify-between">
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Customer</label>
+                <div className="border rounded-lg px-3 py-2 text-sm bg-amber-50 border-amber-200 text-gray-800 dark:text-gray-200 font-medium flex items-center justify-between">
                   <span>{prefill.customerName ?? customers.find(c => c._id === customerId)?.name ?? "Customer"}</span>
                   <span className="text-[10px] text-amber-600 font-normal bg-amber-100 px-1.5 py-0.5 rounded">from job</span>
                 </div>
               </div>
             ) : (
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Customer *</label>
                 <select value={customerId} onChange={e => setCustomerId(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                   <option value="">Select customer…</option>
@@ -196,7 +196,7 @@ function InvoiceEditorModal({
               </div>
             )}
             <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">Technician</label>
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Technician</label>
               <select value={techId} onChange={e => setTechId(e.target.value)}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 <option value="">None</option>
@@ -204,7 +204,7 @@ function InvoiceEditorModal({
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">Status</label>
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Status</label>
               <select value={status} onChange={e => setStatus(e.target.value)}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 <option value="draft">Draft</option>
@@ -216,7 +216,7 @@ function InvoiceEditorModal({
 
           {/* PO number */}
           <div>
-            <label className="text-xs font-semibold text-gray-600 block mb-1">
+            <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">
               PO Number <span className="text-gray-400 font-normal">(optional)</span>
             </label>
             <input value={poNumber} onChange={e => setPoNumber(e.target.value)}
@@ -227,7 +227,7 @@ function InvoiceEditorModal({
           {/* Line items */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-gray-600">Line Items</label>
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Line Items</label>
               <button onClick={() => setLines(p => [...p, { service: "", quantity: 1, rate: 0, total: 0 }])}
                 className="flex items-center gap-1 text-xs text-red-600 font-medium border border-red-200 bg-red-50 px-2.5 py-1 rounded-lg hover:bg-red-100">
                 <Plus className="size-3" /> Add Line
@@ -263,7 +263,7 @@ function InvoiceEditorModal({
                   onChange={e => updateLine(idx, "rate", Number(e.target.value))}
                   className="border rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-red-500"
                 />
-                <span className="text-sm font-semibold text-right text-gray-700 pr-1">
+                <span className="text-sm font-semibold text-right text-gray-700 dark:text-gray-300 pr-1">
                   {formatCurrency(line.quantity * line.rate)}
                 </span>
                 <button onClick={() => setLines(p => p.filter((_, i) => i !== idx))}
@@ -276,14 +276,14 @@ function InvoiceEditorModal({
 
             {/* Total */}
             <div className="flex justify-end items-center gap-3 pt-2 border-t mt-1">
-              <span className="text-sm text-gray-500">Invoice Total</span>
-              <span className="text-2xl font-bold text-gray-900">{formatCurrency(runningTotal)}</span>
+              <span className="text-sm text-gray-500 dark:text-gray-400">Invoice Total</span>
+              <span className="text-2xl font-bold text-gray-900 dark:text-white">{formatCurrency(runningTotal)}</span>
             </div>
           </div>
 
           {/* Notes */}
           <div>
-            <label className="text-xs font-semibold text-gray-600 block mb-1">Notes</label>
+            <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Notes</label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
               placeholder="Payment terms, special instructions, work summary…"
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" />
@@ -292,7 +292,7 @@ function InvoiceEditorModal({
 
         {/* Footer */}
         <div className="flex gap-2 p-5 border-t shrink-0">
-          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50">
+          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800">
             Cancel
           </button>
           {isEdit && (
@@ -308,7 +308,7 @@ function InvoiceEditorModal({
                 notes:         (invoice as any).notes,
                 poNumber:      (invoice as any).poNumber,
               })}
-              className="flex items-center gap-1.5 border rounded-lg py-2.5 px-4 text-sm hover:bg-gray-50 text-gray-600 font-medium"
+              className="flex items-center gap-1.5 border rounded-lg py-2.5 px-4 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium"
             >
               <Download className="size-3.5" /> PDF
             </button>
@@ -345,7 +345,7 @@ function JobPreviewModal({
               {job.scheduledDate ? ` · ${job.scheduledDate}` : ""}
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 shrink-0 ml-3">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800 shrink-0 ml-3">
             <X className="size-5 text-gray-400" />
           </button>
         </div>
@@ -364,30 +364,30 @@ function JobPreviewModal({
 
           {/* Details grid */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+            <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border p-3 space-y-0.5">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Service</p>
-              <p className="text-sm font-semibold text-gray-800 capitalize">{job.serviceType?.replace(/_/g, " ") ?? "—"}</p>
+              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 capitalize">{job.serviceType?.replace(/_/g, " ") ?? "—"}</p>
             </div>
-            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+            <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border p-3 space-y-0.5">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Date</p>
-              <p className="text-sm font-semibold text-gray-800">{job.scheduledDate ?? "—"}</p>
+              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{job.scheduledDate ?? "—"}</p>
             </div>
-            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+            <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border p-3 space-y-0.5">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Technician</p>
-              <p className="text-sm font-semibold text-gray-800">{job.employeeName ?? "—"}</p>
+              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{job.employeeName ?? "—"}</p>
             </div>
-            <div className="bg-gray-50 rounded-xl border p-3 space-y-0.5">
+            <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border p-3 space-y-0.5">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Revenue</p>
-              <p className="text-sm font-bold text-gray-900">{formatCurrency(job.revenue ?? 0)}</p>
+              <p className="text-sm font-bold text-gray-900 dark:text-white">{formatCurrency(job.revenue ?? 0)}</p>
             </div>
           </div>
 
           {/* Location */}
           {(job.customerAddress || job.locationName) && (
-            <div className="bg-gray-50 rounded-xl border p-3 space-y-1">
+            <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border p-3 space-y-1">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Location</p>
-              {job.locationName && <p className="text-sm font-medium text-gray-800">{job.locationName}</p>}
-              {job.customerAddress && <p className="text-xs text-gray-500">{job.customerAddress}</p>}
+              {job.locationName && <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{job.locationName}</p>}
+              {job.customerAddress && <p className="text-xs text-gray-500 dark:text-gray-400">{job.customerAddress}</p>}
             </div>
           )}
 
@@ -395,7 +395,7 @@ function JobPreviewModal({
           {job.notes && (
             <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 space-y-1">
               <p className="text-[10px] font-semibold text-blue-400 uppercase tracking-wide">Field Notes</p>
-              <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{job.notes}</p>
+              <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">{job.notes}</p>
             </div>
           )}
 
@@ -406,7 +406,7 @@ function JobPreviewModal({
 
         {/* Footer */}
         <div className="flex gap-2 p-5 border-t shrink-0">
-          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50">
+          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800">
             Close
           </button>
           <button
@@ -470,9 +470,9 @@ function InvoiceListTab() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        {([["Draft", totals.draft, "bg-gray-50 border-gray-200"],["Sent", totals.sent, "bg-blue-50 border-blue-200"],["Paid", totals.paid, "bg-emerald-50 border-emerald-200"]] as const).map(([label, amount, cls]) => (
+        {([["Draft", totals.draft, "bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700"],["Sent", totals.sent, "bg-blue-50 border-blue-200"],["Paid", totals.paid, "bg-emerald-50 border-emerald-200"]] as const).map(([label, amount, cls]) => (
           <div key={label} className={`rounded-xl border p-4 ${cls}`}>
-            <p className="text-xs text-gray-500 mb-1">{label}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{label}</p>
             <p className="text-xl font-bold">{formatCurrency(amount as number)}</p>
           </div>
         ))}
@@ -499,7 +499,7 @@ function InvoiceListTab() {
                   <div className="text-sm min-w-0">
                     <span className="font-medium">{job.customerName ?? "Customer"}</span>
                     <span className="text-gray-400 mx-1.5">·</span>
-                    <span className="text-gray-600 capitalize">{job.serviceType?.replace(/_/g, " ")}</span>
+                    <span className="text-gray-600 dark:text-gray-400 capitalize">{job.serviceType?.replace(/_/g, " ")}</span>
                     {job.locationName && <span className="text-gray-400 text-xs ml-2 hidden sm:inline">{job.locationName}</span>}
                     {job.scheduledDate && <span className="text-gray-400 text-xs ml-2">{job.scheduledDate}</span>}
                   </div>
@@ -523,7 +523,7 @@ function InvoiceListTab() {
         <div className="flex rounded-lg border overflow-hidden text-sm">
           {(["all","draft","sent","paid"] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)}
-              className={`px-3 py-1.5 capitalize font-medium ${filter === f ? "bg-red-600 text-white" : "hover:bg-gray-50"}`}>
+              className={`px-3 py-1.5 capitalize font-medium ${filter === f ? "bg-red-600 text-white" : "hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800"}`}>
               {f}
             </button>
           ))}
@@ -539,7 +539,7 @@ function InvoiceListTab() {
       <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
+            <thead className="bg-gray-50 dark:bg-gray-800 text-xs text-gray-500 dark:text-gray-400 uppercase"><tr>
               <th className="px-4 py-3 w-10">
                 <input type="checkbox" className="rounded"
                   checked={selectedIds.size > 0 && selectedIds.size >= filtered.length}
@@ -567,7 +567,7 @@ function InvoiceListTab() {
                   </td>
                   <td className="px-4 py-3 font-mono text-xs font-semibold text-red-700">{inv.invoiceNumber}</td>
                   <td className="px-4 py-3 font-medium">{inv.customerName}</td>
-                  <td className="px-4 py-3 text-gray-500 hidden md:table-cell">{inv.techName ?? "—"}</td>
+                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 hidden md:table-cell">{inv.techName ?? "—"}</td>
                   <td className="px-4 py-3 text-right font-semibold">{formatCurrency(inv.totalAmount)}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(inv.status)}`}>
@@ -602,11 +602,11 @@ function InvoiceListTab() {
                           poNumber:        (inv as any).poNumber,
                           scheduledDate:   (inv as any).scheduledDate,
                         })}
-                        className="p-1.5 hover:bg-gray-100 rounded-lg" title="Download PDF">
-                        <Download className="size-3.5 text-gray-500" />
+                        className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800 rounded-lg" title="Download PDF">
+                        <Download className="size-3.5 text-gray-500 dark:text-gray-400" />
                       </button>
                       <button onClick={() => setEditing(inv)}
-                        className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-700" title="Edit invoice">
+                        className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800 rounded-lg text-gray-400 hover:text-gray-700 dark:text-gray-300" title="Edit invoice">
                         <Edit3 className="size-3.5" />
                       </button>
                     </div>
@@ -633,7 +633,7 @@ function InvoiceListTab() {
             <CheckCircle2 className="size-3.5" /> Mark Paid
           </button>
           <button onClick={() => setSelectedIds(new Set())}
-            className="p-1.5 rounded-lg hover:bg-white/10 ml-1">
+            className="p-1.5 rounded-lg hover:bg-white dark:bg-gray-900/10 ml-1">
             <X className="size-4" />
           </button>
         </div>
@@ -755,13 +755,13 @@ function ScanInvoiceTab() {
         <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-5">
           <h2 className="font-semibold mb-3 flex items-center gap-2"><Scan className="size-4 text-red-600" /> Upload Invoice Image</h2>
           <div onClick={() => fileRef.current?.click()}
-            className="border-2 border-dashed border-gray-200 rounded-xl p-8 flex flex-col items-center gap-3 cursor-pointer hover:border-red-300 hover:bg-red-50/30 transition-colors">
+            className="border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl p-8 flex flex-col items-center gap-3 cursor-pointer hover:border-red-300 hover:bg-red-50/30 transition-colors">
             {preview ? <img src={preview} alt="Invoice" className="max-h-64 rounded-lg object-contain" />
-              : <><ImageIcon className="size-12 text-gray-300" /><p className="text-sm text-gray-500 text-center">Click to upload invoice<br /><span className="text-xs text-gray-400">JPG, PNG, WebP</span></p></>}
+              : <><ImageIcon className="size-12 text-gray-300" /><p className="text-sm text-gray-500 dark:text-gray-400 text-center">Click to upload invoice<br /><span className="text-xs text-gray-400">JPG, PNG, WebP</span></p></>}
           </div>
           <input ref={fileRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
           <div className="flex gap-2 mt-3">
-            {preview && <button onClick={() => { setPreview(null); setParsed(null); if (fileRef.current) fileRef.current.value = ""; }} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50">Clear</button>}
+            {preview && <button onClick={() => { setPreview(null); setParsed(null); if (fileRef.current) fileRef.current.value = ""; }} className="flex-1 border rounded-lg py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800">Clear</button>}
             <button onClick={handleScan} disabled={!preview || scanning}
               className="flex-1 bg-red-600 text-white rounded-lg py-2.5 text-sm font-semibold hover:bg-red-700 disabled:opacity-50 flex items-center justify-center gap-2">
               {scanning ? <><Loader2 className="size-4 animate-spin" /> Analyzing…</> : <><Bot className="size-4" /> Analyze Invoice</>}
@@ -810,13 +810,13 @@ function ScanInvoiceTab() {
           </div>
         ) : (
           <>
-            <div><label className="text-xs font-semibold text-gray-600 block mb-1">Customer *</label>
+            <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Customer *</label>
             <select value={editedCustomerId} onChange={e => setEditedCustomerId(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
               <option value="">Select customer…</option>{customers.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
             </select></div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-gray-600">Line Items</label>
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Line Items</label>
                 <button onClick={() => setEditedItems(p => [...p, { description:"", quantity:1, unitPrice:0, total:0 }])} className="text-xs text-red-600 hover:text-red-700 font-medium flex items-center gap-0.5"><Plus className="size-3" /> Add</button>
               </div>
               <div className="space-y-1.5">
@@ -831,17 +831,17 @@ function ScanInvoiceTab() {
                 ))}
               </div>
             </div>
-            <div><label className="text-xs font-semibold text-gray-600 block mb-1">Technician</label>
+            <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Technician</label>
             <select value={editedTechId} onChange={e => setEditedTechId(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
               <option value="">None</option>{employees.map(e => <option key={e._id} value={e._id}>{e.name}</option>)}
             </select></div>
-            <div><label className="text-xs font-semibold text-gray-600 block mb-1">Notes</label>
+            <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Notes</label>
             <textarea value={editedNotes} onChange={e => setEditedNotes(e.target.value)} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" /></div>
-            <div className="bg-gray-50 rounded-lg p-3 flex items-center justify-between">
-              <span className="text-sm text-gray-600">Total Amount</span>
+            <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 flex items-center justify-between">
+              <span className="text-sm text-gray-600 dark:text-gray-400">Total Amount</span>
               <div className="flex items-center gap-2">
                 <span className="text-lg font-bold">{formatCurrency(editedTotal)}</span>
-                <button onClick={recalc} title="Recalculate" className="text-gray-400 hover:text-gray-600"><RefreshCw className="size-3.5" /></button>
+                <button onClick={recalc} title="Recalculate" className="text-gray-400 hover:text-gray-600 dark:text-gray-400"><RefreshCw className="size-3.5" /></button>
               </div>
             </div>
             <button onClick={handleSave} disabled={saving}
@@ -898,7 +898,7 @@ function AIBillingTab() {
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {messages.map((m, i) => (
             <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm ${m.role === "user" ? "bg-red-600 text-white rounded-br-sm" : "bg-gray-100 text-gray-800 rounded-bl-sm"}`}>
+              <div className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm ${m.role === "user" ? "bg-red-600 text-white rounded-br-sm" : "bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-sm"}`}>
                 {m.role === "assistant"
                   ? <div className="prose prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0"><ReactMarkdown>{m.content}</ReactMarkdown></div>
                   : m.content}
@@ -907,7 +907,7 @@ function AIBillingTab() {
           ))}
           {loading && (
             <div className="flex justify-start">
-              <div className="bg-gray-100 px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm text-gray-500 flex items-center gap-2">
+              <div className="bg-gray-100 dark:bg-gray-800 px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2">
                 <Loader2 className="size-3.5 animate-spin" /> Thinking…
               </div>
             </div>

@@ -17,6 +17,11 @@ export default defineSchema({
     isActive: v.boolean(),
     hourlyRate: v.optional(v.number()),
     hoursPerDay: v.optional(v.number()),
+    sfTechnicianId: v.optional(v.string()),
+    email: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    territory: v.optional(v.string()),
+    hireDate: v.optional(v.string()),
     organizationId: v.optional(v.id("organizations")),
   }).index("by_org", ["organizationId"]),
 
@@ -29,6 +34,11 @@ export default defineSchema({
     contactEmail: v.optional(v.string()),
     inspectionFrequency: v.string(),
     isActive: v.boolean(),
+    sfAccountNumber: v.optional(v.string()),
+    paymentTerms: v.optional(v.string()),
+    tags: v.optional(v.string()),
+    creditRating: v.optional(v.string()),
+    notes: v.optional(v.string()),
     organizationId: v.optional(v.id("organizations")),
   }).index("by_org", ["organizationId"]),
 
@@ -39,6 +49,15 @@ export default defineSchema({
     contactName: v.optional(v.string()),
     contactPhone: v.optional(v.string()),
     isPrimary: v.boolean(),
+    sfLocationId: v.optional(v.string()),
+    city: v.optional(v.string()),
+    state: v.optional(v.string()),
+    zipCode: v.optional(v.string()),
+    contactEmail: v.optional(v.string()),
+    territory: v.optional(v.string()),
+    gateCode: v.optional(v.string()),
+    taxRate: v.optional(v.number()),
+    notes: v.optional(v.string()),
   }).index("by_customer", ["customerId"]),
 
   customerPricing: defineTable({
@@ -73,6 +92,16 @@ export default defineSchema({
     additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
     returnReason: v.optional(v.string()),
     rescheduleReason: v.optional(v.string()),
+    sfJobNumber: v.optional(v.string()),
+    sfEstimateNumber: v.optional(v.string()),
+    contactName: v.optional(v.string()),
+    contactPhone: v.optional(v.string()),
+    contactEmail: v.optional(v.string()),
+    address: v.optional(v.string()),
+    territory: v.optional(v.string()),
+    completedDate: v.optional(v.string()),
+    duration: v.optional(v.number()),
+    source: v.optional(v.string()),
     organizationId: v.optional(v.id("organizations")),
   })
     .index("by_customer", ["customerId"])
@@ -134,6 +163,14 @@ export default defineSchema({
     scheduledDate: v.optional(v.string()),
     generatedAt: v.optional(v.string()),
     paidAt: v.optional(v.string()),
+    dueDate: v.optional(v.string()),
+    sfInvoiceNumber: v.optional(v.string()),
+    sfJobNumber: v.optional(v.string()),
+    paymentMethod: v.optional(v.string()),
+    paymentDate: v.optional(v.string()),
+    paymentsApplied: v.optional(v.number()),
+    totalDue: v.optional(v.number()),
+    taxTotal: v.optional(v.number()),
     organizationId: v.optional(v.id("organizations")),
   })
     .index("by_customer", ["customerId"])
@@ -210,6 +247,35 @@ export default defineSchema({
     notes: v.optional(v.string()),
     organizationId: v.optional(v.id("organizations")),
   }).index("by_org", ["organizationId"]),
+
+  equipment: defineTable({
+    sfEquipmentId: v.optional(v.string()),
+    customerId: v.id("customers"),
+    locationId: v.optional(v.id("customerLocations")),
+    customerName: v.optional(v.string()),
+    locationName: v.optional(v.string()),
+    locationAddress: v.optional(v.string()),
+    equipmentType: v.string(),
+    agentType: v.optional(v.string()),
+    size: v.optional(v.string()),
+    pressureType: v.optional(v.string()),
+    manufacturer: v.optional(v.string()),
+    modelNumber: v.optional(v.string()),
+    serialNumber: v.optional(v.string()),
+    manufactureDate: v.optional(v.string()),
+    lastInspectionDate: v.optional(v.string()),
+    nextInspectionDue: v.optional(v.string()),
+    last6YearService: v.optional(v.string()),
+    lastHydroTest: v.optional(v.string()),
+    condition: v.optional(v.string()),
+    floorLocationDetail: v.optional(v.string()),
+    barcode: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  })
+    .index("by_customer", ["customerId"])
+    .index("by_location", ["locationId"])
+    .index("by_org", ["organizationId"]),
 
   appointments: defineTable({
     title: v.string(),

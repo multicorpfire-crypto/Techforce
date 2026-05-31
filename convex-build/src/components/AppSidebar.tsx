@@ -25,6 +25,7 @@ import {
   MessageSquare,
   Moon,
   Navigation,
+  Wrench,
   PieChart,
   RotateCcw,
   Settings,
@@ -98,6 +99,7 @@ const managerAdminNav = [
   { href: "/analytics",       label: "Analytics",       icon: PieChart },
   { href: "/catalogs",        label: "Catalogs",        icon: Box },
   { href: "/gps-tracking",    label: "GPS Tracking",    icon: Navigation },
+  { href: "/equipment",       label: "Equipment",       icon: Wrench },
   { href: "/invites",         label: "Portal Invites",  icon: LinkIcon },
   { href: "/enquiries",       label: "Enquiries",       icon: MessageSquare },
   { href: "/data-management", label: "Data Management", icon: Database },
@@ -121,6 +123,7 @@ const supervisorNav = [
   { href: "/licenses",      label: "Licenses",          icon: FileBadge },
   { href: "/clock-history", label: "Clock History",     icon: Clock },
   { href: "/gps-tracking",  label: "GPS Tracking",      icon: Navigation },
+  { href: "/equipment",     label: "Equipment",         icon: Wrench },
 ];
 
 const supervisorCommsNav = [

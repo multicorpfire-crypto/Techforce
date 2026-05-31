@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { api } from "./_generated/api";
 
 export const list = query({
   args: {
@@ -67,7 +68,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const now = new Date();
     const num = `MC-${now.getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
-    return await ctx.db.insert("invoices", {
+    const id = await ctx.db.insert("invoices", {
       invoiceNumber:   num,
       customerId:      args.customerId,
       jobId:           args.jobId,
@@ -82,6 +83,14 @@ export const create = mutation({
       generatedAt:     now.toISOString(),
       organizationId:  args.organizationId,
     });
+    await ctx.scheduler.runAfter(0, api.activityFeed.add, {
+      type: "invoice",
+      description: `Invoice ${num} created ($${args.totalAmount?.toFixed(2) ?? "0.00"})`,
+      entityId: String(id),
+      entityType: "invoice",
+      organizationId: args.organizationId,
+    });
+    return id;
   },
 });
 
@@ -110,6 +119,16 @@ export const update = mutation({
     // Stamp paidAt when marking paid
     if (fields.status === "paid") patch.paidAt = new Date().toISOString();
     await ctx.db.patch(id, patch);
+    if (fields.status) {
+      const inv = await ctx.db.get(id);
+      await ctx.scheduler.runAfter(0, api.activityFeed.add, {
+        type: "invoice",
+        description: `Invoice ${(inv as any)?.invoiceNumber ?? id} marked ${fields.status}`,
+        entityId: String(id),
+        entityType: "invoice",
+        organizationId: (inv as any)?.organizationId,
+      });
+    }
     return await ctx.db.get(id);
   },
 });

@@ -20,6 +20,7 @@ import type * as customers from "../customers.js";
 import type * as dashboard from "../dashboard.js";
 import type * as directMessages from "../directMessages.js";
 import type * as employees from "../employees.js";
+import type * as equipment from "../equipment.js";
 import type * as estimates from "../estimates.js";
 import type * as http from "../http.js";
 import type * as invoices from "../invoices.js";
@@ -63,6 +64,7 @@ declare const fullApi: ApiFromModules<{
   dashboard: typeof dashboard;
   directMessages: typeof directMessages;
   employees: typeof employees;
+  equipment: typeof equipment;
   estimates: typeof estimates;
   http: typeof http;
   invoices: typeof invoices;

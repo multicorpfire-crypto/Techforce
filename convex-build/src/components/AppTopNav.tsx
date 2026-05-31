@@ -5,7 +5,7 @@ import {
   Clock, Database, DollarSign, FileBadge, FileCheck, FileText, Flame,
   Home, LayoutDashboard, Link as LinkIcon, ListTodo, LogOut, Mail, Menu, MessageSquare,
   Moon, Navigation, PieChart, RotateCcw, Settings, Settings2, Shield, ShieldX, Sun,
-  TrendingUp, UserCircle, UserRound, Users, Box, X, Zap, Bell, LineChart,
+  TrendingUp, UserCircle, UserRound, Users, Box, Wrench, X, Zap, Bell, LineChart,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -75,6 +75,7 @@ const managerGroups: NavGroup[] = [
       { href: "/clock-history",       label: "Clock History",      icon: Clock },
       { href: "/catalogs",            label: "Catalogs",           icon: Box },
       { href: "/gps-tracking",        label: "GPS Tracking",       icon: Navigation },
+      { href: "/equipment",           label: "Equipment",          icon: Wrench },
       { href: "/invites",             label: "Portal Invites",     icon: LinkIcon },
       { href: "/enquiries",           label: "Enquiries",          icon: MessageSquare },
       { href: "/notifications",       label: "Notifications",      icon: Bell },
@@ -110,6 +111,7 @@ const supervisorGroups: NavGroup[] = [
       { href: "/team-clock",    label: "Team Clock",        icon: Clock },
       { href: "/clock-history", label: "Clock History",     icon: Clock },
       { href: "/gps-tracking",  label: "GPS Tracking",      icon: Navigation },
+      { href: "/equipment",     label: "Equipment",         icon: Wrench },
     ],
   },
   {
