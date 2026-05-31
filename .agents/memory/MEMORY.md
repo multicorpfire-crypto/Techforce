@@ -1,3 +1,4 @@
-- [Convex deploy + Vercel publish](deploy-flow.md) — deploy sequence: `cd convex-build && npx convex deploy --yes` then `npm run build && rm -rf .vercel/output/static && cp -r dist .vercel/output/static && npx vercel deploy --prod --prebuilt --token "$VERCEL_TOKEN" --scope gajeoos-projects`
+- [Convex deploy + Vercel publish](deploy-flow.md) — deploy from `convex-build/`: convex deploy → npm build → copy dist → vercel deploy --prebuilt
 - [Leaflet icons in production](leaflet-icons.md) — must copy from node_modules/leaflet/dist/images/ to convex-build/public/leaflet/ and set L.Icon.Default.mergeOptions to /leaflet/... paths
 - [http.ts TS errors](http-ts-errors.md) — pre-existing GenericActionCtx TS2345 errors in convex/http.ts; do not attempt to fix, they don't block build
+- [api/chat.ts security](chat-security.md) — workspace-root Vercel serverless fn; requires CHAT_SECRET env var as Bearer token + OPENAI_API_KEY; returns 503 if either missing

@@ -22,21 +22,9 @@ Company info:
 
 Be concise, professional, and proactive. If you are missing information to complete a task, ask for just what you need.`;
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 20;
-const ipHits = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = ipHits.get(ip);
-  if (!entry || now > entry.resetAt) {
-    ipHits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= RATE_LIMIT_MAX) return false;
-  entry.count++;
-  return true;
-}
+const MAX_MESSAGES = 20;
+const MAX_CONTENT_CHARS = 4_000;
+const MAX_BODY_BYTES = 32_768;
 
 export default async function handler(
   req: IncomingMessage & { body?: unknown },
@@ -47,7 +35,7 @@ export default async function handler(
   res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
@@ -61,14 +49,36 @@ export default async function handler(
     return;
   }
 
-  const ip =
-    (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ??
-    "unknown";
-
-  if (!checkRateLimit(ip)) {
-    res.statusCode = 429;
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    res.statusCode = 503;
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ error: "Too many requests. Please wait a moment." }));
+    res.end(JSON.stringify({ error: "AI service not configured." }));
+    return;
+  }
+
+  const chatSecret = process.env.CHAT_SECRET;
+  if (!chatSecret) {
+    res.statusCode = 503;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ error: "Chat endpoint not enabled." }));
+    return;
+  }
+
+  const authHeader = req.headers["authorization"] ?? "";
+  const providedToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (providedToken !== chatSecret) {
+    res.statusCode = 401;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ error: "Unauthorized." }));
+    return;
+  }
+
+  const contentLength = Number(req.headers["content-length"] ?? 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    res.statusCode = 413;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ error: "Request too large." }));
     return;
   }
 
@@ -76,20 +86,14 @@ export default async function handler(
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    res.write(`data: ${JSON.stringify({ error: "AI service not configured." })}\n\n`);
-    res.end();
-    return;
-  }
-
   try {
     const body = req.body as { messages?: Array<{ role: string; content: string }> } | undefined;
     const userMessages = (body?.messages ?? [])
-      .slice(-20)
+      .slice(-MAX_MESSAGES)
+      .filter(m => m.role === "user" || m.role === "assistant")
       .map((m) => ({
         role: m.role as "user" | "assistant",
-        content: String(m.content).slice(0, 4000),
+        content: String(m.content).slice(0, MAX_CONTENT_CHARS),
       }));
 
     const openaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
