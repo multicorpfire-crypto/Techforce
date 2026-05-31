@@ -65,6 +65,7 @@ import {
   ServiceTypeConfigPage,
   CompanyPortalPage,
   JoinPage,
+  DeveloperPage,
 } from "./pages";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { AIAssistant } from "./components/AIAssistant";
@@ -180,6 +181,7 @@ function App() {
               {/* Admin */}
               <Route path="/analytics"          element={<ManagerOnly><AnalyticsPage /></ManagerOnly>} />
               <Route path="/advanced-analytics" element={<ManagerOnly><AdvancedAnalyticsPage /></ManagerOnly>} />
+              <Route path="/developer"          element={<ManagerOnly><DeveloperPage /></ManagerOnly>} />
               <Route path="/notifications"      element={<NotificationsPage />} />
               <Route path="/invites"            element={<NotTech><InvitesPage /></NotTech>} />
               <Route path="/enquiries"          element={<NotTech><EnquiriesPage /></NotTech>} />

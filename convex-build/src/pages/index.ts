@@ -55,3 +55,4 @@ export { TechReturnsPage } from "./TechReturnsPage";
 export { JobStatusConfigPage } from "./JobStatusConfigPage";
 export { CompanyPortalPage } from "./CompanyPortalPage";
 export { JoinPage } from "./JoinPage";
+export { DeveloperPage } from "./DeveloperPage";

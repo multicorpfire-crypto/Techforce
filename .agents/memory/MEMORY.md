@@ -3,3 +3,4 @@
 - [http.ts pre-existing errors](convex-http-errors.md) — TS2345 errors in http.ts are pre-existing; only fix new errors
 - [DashboardPage animation pattern](dashboard-animation.md) — framer-motion motion.div + useCountUp hook + AnimatedValue component for KPI tile animations; statAnim lookup map for numericValue+format pairs
 - [Org isolation login fix](org-login-fix.md) — login() in LoginPage/InvitePage must include organizationId; SessionHydrator auto-patches stale sessions
+- [Dark mode primary = white bug](dark-mode-primary-white.md) — .dark{} block set --primary to var(--color-white); active nav items turn white-on-white; fix: use red oklch(0.58 0.21 25) for dark mode primary

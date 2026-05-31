@@ -16,7 +16,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -137,13 +137,29 @@ function calcTechProfit(t: TechRow) {
 export function ShopDayCalculatorPage() {
   const { user } = useAuth();
   const orgId = user?.organizationId as any;
-  const apiEmps = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
+  const rawEmps = useQuery(api.employees.list, { organizationId: orgId });
+  const apiEmps = (rawEmps ?? []) as any[];
 
   const [techs, setTechs]   = useState<TechRow[]>([]);
   const [showHowTo, setShowHowTo] = useState(false);
   const baselineRef = useRef<TechRow[]>([]);
 
-  // Load real employees from API on mount
+  useEffect(() => {
+    if (!apiEmps.length) return;
+    const rows: TechRow[] = apiEmps
+      .filter((e: any) => e.isActive !== false)
+      .map((e: any) => ({
+        id: String(e._id),
+        name: e.name ?? "Unknown",
+        salary: Number(e.salary) || 50000,
+        dailyRate: Number(e.billableRate) || 600,
+        shopDays: Number(e.shopDaysUsedYtd) || 3,
+        maxShopDays: Number(e.allowedShopDays) || 5,
+        isShopGuy: false,
+      }));
+    setTechs(rows);
+    baselineRef.current = rows;
+  }, [apiEmps.length]);
 
   const updateTech = useCallback((id: string, field: keyof TechRow, value: number) => {
     setTechs(prev => prev.map(t => t.id === id ? { ...t, [field]: value } : t));
@@ -233,7 +249,7 @@ export function ShopDayCalculatorPage() {
     a.click();
   }
 
-  if (!apiEmps.length) {
+  if (rawEmps === undefined) {
     return (
       <div className="flex items-center justify-center py-24">
         <Loader2 className="size-6 animate-spin text-muted-foreground mr-3" />

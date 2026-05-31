@@ -97,10 +97,10 @@
 }
 
 .dark {
-  --primary: var(--color-white);
-  --primary-foreground: var(--color-slate-900);
-  --sidebar-primary: var(--color-white);
-  --sidebar-primary-foreground: var(--color-slate-900);
+  --primary: oklch(0.58 0.21 25);
+  --primary-foreground: var(--color-white);
+  --sidebar-primary: oklch(0.58 0.21 25);
+  --sidebar-primary-foreground: var(--color-white);
 
   --success: var(--color-emerald-400);
   --success-foreground: var(--color-emerald-950);

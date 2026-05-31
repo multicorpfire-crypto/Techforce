@@ -5,7 +5,7 @@ import {
   Clock, Database, DollarSign, FileBadge, FileCheck, FileText, Flame,
   Home, LayoutDashboard, Link as LinkIcon, ListTodo, LogOut, Mail, Menu, MessageSquare,
   Moon, Navigation, PieChart, RotateCcw, Settings, Settings2, Shield, ShieldX, Sun,
-  TrendingUp, UserCircle, UserRound, Users, Box, Wrench, X, Zap, Bell, LineChart,
+  TrendingUp, UserCircle, UserRound, Users, Box, Wrench, X, Zap, Bell, LineChart, Code2,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -82,6 +82,7 @@ const managerGroups: NavGroup[] = [
       { href: "/data-management",     label: "Data Management",    icon: Database },
       { href: "/service-type-config", label: "Service Types",       icon: Settings2 },
       { href: "/job-status-config",   label: "Job Status Config",  icon: Settings2 },
+      { href: "/developer",           label: "API & Webhooks",     icon: Code2    },
       { href: "/settings",            label: "Settings",           icon: Settings },
     ],
   },

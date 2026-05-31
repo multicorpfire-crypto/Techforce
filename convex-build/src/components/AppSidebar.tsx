@@ -37,6 +37,7 @@ import {
   UserRound,
   Users,
   Box,
+  Code2,
   Zap,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -103,6 +104,7 @@ const managerAdminNav = [
   { href: "/invites",         label: "Portal Invites",  icon: LinkIcon },
   { href: "/enquiries",       label: "Enquiries",       icon: MessageSquare },
   { href: "/data-management", label: "Data Management", icon: Database },
+  { href: "/developer",       label: "API & Webhooks",  icon: Code2    },
   { href: "/settings",        label: "Settings",        icon: Settings },
 ];
 
