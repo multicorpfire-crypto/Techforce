@@ -215,6 +215,27 @@ export function ProfitabilityPage() {
     return () => document.removeEventListener("mousedown", h);
   }, [popup]);
 
+  // After popup renders, measure its actual height and clamp to viewport.
+  // We start it invisible so there's no layout flash before clamping.
+  useEffect(() => {
+    if (!popup || !popupRef.current) return;
+    const el = popupRef.current;
+    const raf = requestAnimationFrame(() => {
+      const rect = el.getBoundingClientRect();
+      const MARGIN = 8;
+      let x = popup.x;
+      let y = popup.y;
+      if (x + rect.width  > window.innerWidth  - MARGIN) x = window.innerWidth  - rect.width  - MARGIN;
+      if (x < MARGIN) x = MARGIN;
+      if (y + rect.height > window.innerHeight - MARGIN) y = Math.max(MARGIN, popup.y - rect.height - 12);
+      if (y < MARGIN) y = MARGIN;
+      el.style.left       = `${x}px`;
+      el.style.top        = `${y}px`;
+      el.style.visibility = "visible";
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [popup]);
+
   // ── Clock-hours helper ────────────────────────────────────────────────────
   /** Returns actual hours worked from Convex clock entries for a given date, or null if none. */
   function getActualHours(empId: string, dateStr: string): number | null {
@@ -1457,8 +1478,8 @@ export function ProfitabilityPage() {
       {popup && (
         <div
           ref={popupRef}
-          className="fixed z-[9999] bg-white rounded-xl border border-gray-200 shadow-2xl w-72 overflow-hidden"
-          style={{ left: popup.x, top: popup.y }}
+          className="fixed z-[9999] bg-white rounded-xl border border-gray-200 shadow-2xl w-72 max-h-[calc(100vh-16px)] overflow-y-auto"
+          style={{ left: popup.x, top: popup.y, visibility: "hidden" }}
           onMouseDown={e => e.stopPropagation()}
         >
           {/* ── Job list ────────────────────────────────────────────────── */}
