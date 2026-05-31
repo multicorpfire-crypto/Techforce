@@ -1073,7 +1073,7 @@ export function JobDetailPage() {
         customerId: job.customerId as Id<"customers">,
         jobId: id as Id<"jobs">,
         techId: job.employeeId ? (job.employeeId as Id<"employees">) : undefined,
-        lineItems: [{ service: job.serviceType.replace(/_/g," "), quantity: 1, rate: amount, total: amount }],
+        lineItems: [{ service: (job.serviceType ?? "").replace(/_/g," "), quantity: 1, rate: amount, total: amount }],
         totalAmount: amount,
         status: "draft",
       });
@@ -1108,7 +1108,7 @@ export function JobDetailPage() {
         </button>
         <div className="flex-1 min-w-0">
           <h1 className="font-bold text-base truncate">
-            {job.jobName || job.serviceType.replace(/_/g," ").replace(/\b\w/g,(c:string)=>c.toUpperCase())}
+            {job.jobName || (job.serviceType ?? "").replace(/_/g," ").replace(/\b\w/g,(c:string)=>c.toUpperCase()) || "Job Detail"}
           </h1>
           <p className="text-xs text-gray-400">{job.customerName} · {job.scheduledDate ?? "No date"}</p>
         </div>
@@ -1165,7 +1165,7 @@ export function JobDetailPage() {
                       <div>
                         <p className="font-bold text-emerald-800 text-sm">Job Completed</p>
                         <p className="text-[11px] text-emerald-600">
-                          {job.serviceType.replace(/_/g, " ")} — {job.scheduledDate ?? "No date"}
+                          {(job.serviceType ?? "").replace(/_/g, " ")} — {job.scheduledDate ?? "No date"}
                         </p>
                       </div>
                     </div>
@@ -1279,7 +1279,7 @@ export function JobDetailPage() {
                 <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Service</p>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-red-100 text-red-700">{job.serviceType.replace(/_/g," ")}</span>
+                    <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-red-100 text-red-700">{(job.serviceType ?? "").replace(/_/g," ")}</span>
                     {job.certificationRequired && job.certificationRequired !== "none" && (
                       <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">{job.certificationRequired} required</span>
                     )}
@@ -1436,7 +1436,7 @@ export function JobDetailPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-sm truncate group-hover:text-red-600 transition-colors">{job.customerName}</p>
-                  {job.address && <p className="text-xs text-gray-400 truncate">{job.address}</p>}
+                  {job.customerAddress && <p className="text-xs text-gray-400 truncate">{job.customerAddress}</p>}
                 </div>
                 <ChevronRight className="size-3.5 text-gray-300 shrink-0" />
               </button>
@@ -1447,7 +1447,7 @@ export function JobDetailPage() {
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Job Summary</p>
               <InfoRow label="ID"        value={id?.slice(-8).toUpperCase() ?? "—"} />
               <InfoRow label="Customer"  value={job.customerName} />
-              <InfoRow label="Service"   value={job.serviceType.replace(/_/g," ")} />
+              <InfoRow label="Service"   value={(job.serviceType ?? "").replace(/_/g," ")} />
               <InfoRow label="Scheduled" value={job.scheduledDate ? `${job.scheduledDate}${job.scheduledTime ? " @ "+job.scheduledTime : ""}` : "—"} />
               <InfoRow label="Primary"   value={job.employeeName ?? "Unassigned"} />
               {(job.additionalTechnicianNames ?? []).length > 0 && (
@@ -1629,7 +1629,7 @@ export function JobDetailPage() {
 
             <div className="rounded-xl bg-gray-50 border p-3 space-y-1.5 text-sm">
               <div className="flex justify-between"><span className="text-gray-500">Customer</span><span className="font-medium">{job.customerName}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="font-medium capitalize">{job.serviceType.replace(/_/g," ")}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="font-medium capitalize">{(job.serviceType ?? "").replace(/_/g," ")}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Date</span><span className="font-medium">{job.scheduledDate ?? "—"}</span></div>
             </div>
 
