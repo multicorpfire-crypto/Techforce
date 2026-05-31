@@ -21,8 +21,9 @@ export function ReturnsPage() {
   const isManager = user?.role === "manager";
   const canEdit   = user?.role === "manager" || user?.role === "supervisor";
 
-  const returns   = (useQuery(api.jobs.listReturns) ?? []) as any[];
-  const employees = (useQuery(api.employees.list)   ?? []) as any[];
+  const orgId     = user?.organizationId as Id<"organizations"> | undefined;
+  const returns   = (useQuery(api.jobs.listReturns, { organizationId: orgId }) ?? []) as any[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const updateJob = useMutation(api.jobs.update);
 
   // Techs only see their own

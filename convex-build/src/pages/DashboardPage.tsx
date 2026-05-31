@@ -277,7 +277,7 @@ export function DashboardPage() {
 
       {emergencyOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4">
             <h2 className="text-lg font-bold text-red-600 flex items-center gap-2">
               <Zap className="size-5" /> Emergency Job Override
             </h2>
@@ -347,7 +347,7 @@ export function DashboardPage() {
       )}
 
       {/* ── Clock-In Widget ── */}
-      <div className="rounded-xl border bg-white p-4 flex items-center justify-between gap-4">
+      <div className="rounded-xl border bg-white dark:bg-gray-900 dark:border-gray-700 p-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className={`size-10 rounded-full flex items-center justify-center shrink-0 ${clockedIn ? "bg-emerald-100" : "bg-gray-100"}`}>
             <Clock className={`size-5 ${clockedIn ? "text-emerald-600" : "text-gray-500"}`} />
@@ -464,8 +464,8 @@ export function DashboardPage() {
 
       {/* ── Monthly Revenue Trend ───────────────────────────────────────────── */}
       {trendData.length > 0 && (
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <div className="px-5 py-4 border-b flex items-center justify-between">
+        <div className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border overflow-hidden">
+          <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BarChart3 className="size-4 text-red-600" />
               <h2 className="font-semibold text-sm">
@@ -516,8 +516,8 @@ export function DashboardPage() {
       )}
 
       {/* ── Today's Schedule ────────────────────────────────────────────────── */}
-      <div className="bg-white rounded-xl border overflow-hidden">
-        <div className="px-5 py-4 border-b flex items-center justify-between">
+      <div className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border overflow-hidden">
+        <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <CalendarDays className="size-4 text-red-600" />
             <h2 className="font-semibold text-sm">Today's Schedule</h2>
@@ -568,7 +568,7 @@ export function DashboardPage() {
 
       {/* Job Status Overview */}
       <div
-        className="bg-white rounded-xl border p-4 sm:p-5 cursor-pointer hover:shadow-sm transition-shadow"
+        className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border p-4 sm:p-5 cursor-pointer hover:shadow-sm transition-shadow"
         onClick={() => navigate("/jobs")}
       >
         <div className="flex items-center gap-2 mb-3">
@@ -592,7 +592,7 @@ export function DashboardPage() {
 
       {/* Invoice Overview */}
       <div
-        className="bg-white rounded-xl border p-4 sm:p-5 cursor-pointer hover:shadow-sm transition-shadow"
+        className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border p-4 sm:p-5 cursor-pointer hover:shadow-sm transition-shadow"
         onClick={() => navigate("/invoices")}
       >
         <div className="flex items-center gap-2 mb-3">
@@ -652,8 +652,8 @@ export function DashboardPage() {
       )}
 
       {/* Shop Day Tracker */}
-      <div className="bg-white rounded-xl border overflow-hidden">
-        <div className="px-5 py-4 border-b flex items-center justify-between">
+      <div className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border overflow-hidden">
+        <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Wrench className="size-4 text-red-600" />
             <h2 className="font-semibold text-sm">Shop Day Tracker — YTD</h2>
@@ -711,8 +711,8 @@ export function DashboardPage() {
 
       {/* ── Top Customers ───────────────────────────────────────────────────── */}
       {topCustomers.length > 0 && (
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <div className="px-5 py-4 border-b flex items-center justify-between">
+        <div className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border overflow-hidden">
+          <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Star className="size-4 text-red-600" />
               <h2 className="font-semibold text-sm">Top Customers by Revenue</h2>
@@ -801,8 +801,8 @@ export function DashboardPage() {
       )}
 
       {/* Recent Jobs */}
-      <div className="bg-white rounded-xl border overflow-hidden">
-        <div className="px-5 py-4 border-b flex items-center justify-between">
+      <div className="bg-white dark:bg-gray-900 dark:border-gray-700 rounded-xl border overflow-hidden">
+        <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="size-4 text-red-600" />
             <h2 className="font-semibold text-sm">Recent Jobs</h2>

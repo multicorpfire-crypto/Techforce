@@ -22,8 +22,9 @@ export function TechReturnsPage() {
   const isSup      = user?.role === "supervisor";
   const isManagerOrSup = isManager || isSup;
 
-  const allReturns = (useQuery(api.jobs.listReturns) ?? []) as any[];
-  const employees  = (useQuery(api.employees.list) ?? []) as any[];
+  const orgId      = user?.organizationId as Id<"organizations"> | undefined;
+  const allReturns = (useQuery(api.jobs.listReturns, { organizationId: orgId }) ?? []) as any[];
+  const employees  = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
 
   const updateJob      = useMutation(api.jobs.update);
   const createInvoice  = useMutation(api.invoices.create);

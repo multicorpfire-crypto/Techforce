@@ -16,8 +16,9 @@ export function ReschedulePage() {
   const isManager = user?.role === "manager";
   const canEdit   = user?.role === "manager" || user?.role === "supervisor";
 
-  const reschedules = (useQuery(api.jobs.listReschedules) ?? []) as any[];
-  const employees   = (useQuery(api.employees.list) ?? []) as any[];
+  const orgId       = user?.organizationId as Id<"organizations"> | undefined;
+  const reschedules = (useQuery(api.jobs.listReschedules, { organizationId: orgId }) ?? []) as any[];
+  const employees   = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const updateJob   = useMutation(api.jobs.update);
   const confirmFollowup = useMutation(api.jobs.confirmFollowup);
 

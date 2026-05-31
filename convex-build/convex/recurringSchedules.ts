@@ -43,8 +43,8 @@ function calcNextOccurrence(startDate: string, intervalType: string, customDays?
 }
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
     const schedules = await ctx.db.query("recurringSchedules").collect();
     const [customers, employees] = await Promise.all([
       ctx.db.query("customers").collect(),

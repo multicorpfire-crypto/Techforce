@@ -80,6 +80,8 @@ export function AddJobDialog({
   const [notes,          setNotes]          = useState("");
   const [zipCode,        setZipCode]        = useState("");
   const [certRequired,   setCertRequired]   = useState("any");
+  const [jobName,        setJobName]        = useState("");
+  const [recurringFreq,  setRecurringFreq]  = useState("one-time");
   const [saving,         setSaving]         = useState(false);
 
   // Reset on open
@@ -100,6 +102,8 @@ export function AddJobDialog({
     setNotes("");
     setZipCode("");
     setCertRequired("any");
+    setJobName("");
+    setRecurringFreq("one-time");
   }, [open]);
 
   function handleCustomerSelect(customer: any | null, rawName: string) {
@@ -186,6 +190,8 @@ export function AddJobDialog({
           certificationRequired: certRequired,
           status: scheduledDate ? "scheduled" : "pending",
           quantity: 1,
+          jobName: jobName.trim() || undefined,
+          recurringFrequency: recurringFreq !== "one-time" ? recurringFreq : undefined,
         }) as string;
       }
 
@@ -229,6 +235,21 @@ export function AddJobDialog({
             />
           </div>
 
+          {/* Job Name */}
+          {mode === "job" && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">
+                Job Name <span className="text-muted-foreground font-normal">(optional — used for search)</span>
+              </Label>
+              <Input
+                value={jobName}
+                onChange={e => setJobName(e.target.value)}
+                placeholder="e.g. Annual Hood Inspection – 3rd Floor Kitchen"
+                className="text-sm"
+              />
+            </div>
+          )}
+
           {/* Address */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Job Address / Location</Label>
@@ -254,6 +275,24 @@ export function AddJobDialog({
               ))}
             </select>
           </div>
+
+          {/* Inspection / Recurring Frequency */}
+          {mode === "job" && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Inspection Frequency</Label>
+              <select
+                value={recurringFreq}
+                onChange={e => setRecurringFreq(e.target.value)}
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                <option value="one-time">One-time (no recurrence)</option>
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly (every 3 months)</option>
+                <option value="semi-annual">Semi-Annual (every 6 months)</option>
+                <option value="annual">Annual (yearly)</option>
+              </select>
+            </div>
+          )}
 
           {/* Scheduled date — for job mode only */}
           {mode === "job" && (

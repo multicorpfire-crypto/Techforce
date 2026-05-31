@@ -453,7 +453,8 @@ export function TechPortalPage() {
     return employees.find(e => techRoles.includes(e.role)) ?? employees[0];
   }, [employees, user?.id, user?.name]);
 
-  const allReturns = (useQuery(api.jobs.listReturns) ?? []) as any[];
+  const orgId      = user?.organizationId as import("@/convex/_generated/dataModel").Id<"organizations"> | undefined;
+  const allReturns = (useQuery(api.jobs.listReturns, { organizationId: orgId }) ?? []) as any[];
   const myReturns  = useMemo(
     () => allReturns.filter((j: any) => String(j.employeeId) === String(currentTech?._id)),
     [allReturns, currentTech],

@@ -55,6 +55,8 @@ export default defineSchema({
     locationId: v.optional(v.id("customerLocations")),
     locationName: v.optional(v.string()),
     serviceType: v.string(),
+    jobName: v.optional(v.string()),
+    recurringFrequency: v.optional(v.string()),
     status: v.string(),
     priority: v.string(),
     scheduledDate: v.optional(v.string()),

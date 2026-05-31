@@ -5,14 +5,17 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { RefreshCw, Plus, X, Pause, Play } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "../lib/utils";
+import { useAuth } from "../contexts/AuthContext";
 
 const SERVICE_TYPES = ["Kitchen Suppression","Sprinkler Inspection","Fire Extinguisher","Backflow Testing","Alarm Inspection"];
 const INTERVALS = ["monthly","quarterly","biannual","annual","custom"];
 
 export function RecurringSchedulesPage() {
-  const schedules = (useQuery(api.recurringSchedules.list) ?? []) as any[];
-  const customers = (useQuery(api.customers.list) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const { user } = useAuth();
+  const orgId     = user?.organizationId as Id<"organizations"> | undefined;
+  const schedules = (useQuery(api.recurringSchedules.list, { organizationId: orgId }) ?? []) as any[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as any[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ customerId: "", employeeId: "", serviceType: SERVICE_TYPES[0], intervalType: "quarterly", customDays: "", startDate: "", revenue: 0, notes: "" });
 

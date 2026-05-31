@@ -28,6 +28,7 @@ export const create = mutation({
     contactPhone: v.string(),
     contactEmail: v.optional(v.string()),
     inspectionFrequency: v.optional(v.string()),
+    isActive: v.optional(v.boolean()),
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
@@ -39,7 +40,7 @@ export const create = mutation({
       contactPhone: args.contactPhone,
       contactEmail: args.contactEmail,
       inspectionFrequency: args.inspectionFrequency ?? "annual",
-      isActive: true,
+      isActive: args.isActive ?? true,
       organizationId: args.organizationId,
     });
     // Auto-create primary location

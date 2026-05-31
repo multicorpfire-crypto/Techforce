@@ -97,14 +97,18 @@ export const get = query({
 });
 
 export const listReturns = query({
-  args: {},
-  handler: async (ctx) => {
-    // Use by_status index for each status value — avoids full table scan
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
     const [returnJobs, willReturnJobs] = await Promise.all([
       ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "return")).collect(),
       ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "will_return")).collect(),
     ]);
-    const returns = [...returnJobs, ...willReturnJobs];
+    let returns = [...returnJobs, ...willReturnJobs];
+    if (organizationId !== undefined) {
+      returns = returns.filter((j: any) => j.organizationId === organizationId);
+    } else {
+      returns = returns.filter((j: any) => !j.organizationId);
+    }
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -119,10 +123,14 @@ export const listReturns = query({
 });
 
 export const listReschedules = query({
-  args: {},
-  handler: async (ctx) => {
-    // Use by_status index — avoids full table scan
-    const reschedules = await ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "reschedule")).collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    let reschedules = await ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "reschedule")).collect();
+    if (organizationId !== undefined) {
+      reschedules = reschedules.filter((j: any) => j.organizationId === organizationId);
+    } else {
+      reschedules = reschedules.filter((j: any) => !j.organizationId);
+    }
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -154,6 +162,8 @@ export const create = mutation({
     notes: v.optional(v.string()),
     certificationRequired: v.optional(v.string()),
     organizationId:        v.optional(v.id("organizations")),
+    jobName:               v.optional(v.string()),
+    recurringFrequency:    v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Try to get revenue from customer pricing if not provided
@@ -181,6 +191,8 @@ export const create = mutation({
       followUpConfirmed: false,
       certificationRequired: args.certificationRequired ?? "any",
       organizationId:        args.organizationId,
+      jobName:               args.jobName,
+      recurringFrequency:    args.recurringFrequency,
     });
 
     // Fire outbound webhook asynchronously
@@ -196,6 +208,14 @@ export const create = mutation({
         scheduledDate: args.scheduledDate ?? null,
         employeeId:  args.employeeId ? String(args.employeeId) : null,
       }),
+    });
+
+    await ctx.scheduler.runAfter(0, api.activityFeed.add, {
+      type:           "job",
+      description:    `New job created: ${args.serviceType.replace(/_/g, " ")}`,
+      entityId:       String(newId),
+      entityType:     "job",
+      organizationId: args.organizationId,
     });
 
     return newId;
@@ -223,6 +243,8 @@ export const update = mutation({
     followUpConfirmed: v.optional(v.boolean()),
     returnReason: v.optional(v.string()),
     rescheduleReason: v.optional(v.string()),
+    jobName: v.optional(v.string()),
+    recurringFrequency: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...fields }) => {
     const job = await ctx.db.get(id);
@@ -276,6 +298,18 @@ export const update = mutation({
         revenue:        fields.revenue ?? job.revenue ?? 0,
       }),
     });
+
+    if (fields.status && fields.status !== prevStatus) {
+      await ctx.scheduler.runAfter(0, api.activityFeed.add, {
+        type:           isNowCompleted ? "invoice" : "job",
+        description:    isNowCompleted
+          ? `Job completed — invoice auto-generated`
+          : `Job status changed to ${newStatus.replace(/_/g, " ")}`,
+        entityId:       String(id),
+        entityType:     "job",
+        organizationId: (job as any).organizationId,
+      });
+    }
 
     return await enrichJob(ctx, await ctx.db.get(id));
   },
