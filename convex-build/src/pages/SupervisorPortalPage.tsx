@@ -152,7 +152,7 @@ export function SupervisorPortalPage() {
   const shopCount = liveTechData.filter(t => t.status === "shop").length;
   const doneCount = liveTechData.filter(t => t.status === "done").length;
 
-  const completedJobsCount = Object.values(liveStatuses).filter(s => s === "completed").length;
+  const completedJobsCount = (jobs as any[]).filter((j: any) => j.status === "completed").length;
   const totalTodayJobs = jobs.length;
 
   const [reassignOpen, setReassignOpen] = useState(false);

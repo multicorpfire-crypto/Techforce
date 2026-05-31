@@ -1421,10 +1421,10 @@ export function DataManagementPage() {
                             <select
                               value={CSV_ENTITIES.some(e => e.key === editingSheet) ? editingSheet : ""}
                               onChange={e => { if (e.target.value) renameSheet(editingSheet, e.target.value); }}
-                              className={`border rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:ring-1 bg-white ${
+                              className={`border rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:ring-1 bg-white dark:bg-gray-900 dark:text-gray-100 ${
                                 sheetPendingCategory.has(editingSheet)
-                                  ? "border-amber-400 focus:ring-amber-500 font-semibold text-amber-800"
-                                  : "border-muted-foreground/30 focus:ring-primary"
+                                  ? "border-amber-400 focus:ring-amber-500 font-semibold text-amber-800 dark:text-amber-300"
+                                  : "border-muted-foreground/30 focus:ring-primary dark:border-gray-700"
                               }`}
                             >
                               {!CSV_ENTITIES.some(e => e.key === editingSheet) && (
@@ -1538,7 +1538,7 @@ export function DataManagementPage() {
                                   <select
                                     value={recurringConfig.intervalType}
                                     onChange={e => setRecurringConfig(c => ({ ...c, intervalType: e.target.value }))}
-                                    className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white"
+                                    className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100"
                                   >
                                     {INTERVAL_OPTIONS.map(o => (
                                       <option key={o.value} value={o.value}>{o.label}</option>
@@ -1552,7 +1552,7 @@ export function DataManagementPage() {
                                       type="number" min="1"
                                       value={recurringConfig.customDays}
                                       onChange={e => setRecurringConfig(c => ({ ...c, customDays: e.target.value }))}
-                                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white"
+                                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100"
                                       placeholder="e.g. 180"
                                     />
                                   </div>
@@ -1563,7 +1563,7 @@ export function DataManagementPage() {
                                       type="number" min="1" max="90"
                                       value={recurringConfig.promptDaysBefore}
                                       onChange={e => setRecurringConfig(c => ({ ...c, promptDaysBefore: Number(e.target.value) }))}
-                                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white"
+                                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-green-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100"
                                     />
                                   </div>
                                 )}
@@ -1628,7 +1628,7 @@ export function DataManagementPage() {
                                               if (e.key === "Enter") e.currentTarget.blur();
                                               if (e.key === "Escape") { setEditingHeader(null); setHeaderCustomMode(null); }
                                             }}
-                                            className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
+                                            className="w-full bg-white dark:bg-gray-900 dark:text-gray-100 border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
                                           />
                                         ) : (
                                           // Field-mapping dropdown
@@ -1644,7 +1644,7 @@ export function DataManagementPage() {
                                               }
                                             }}
                                             onBlur={() => { setEditingHeader(null); setHeaderCustomMode(null); }}
-                                            className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
+                                            className="w-full bg-white dark:bg-gray-900 dark:text-gray-100 border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none font-semibold"
                                           >
                                             {!isKnownField && <option value="">— map to field —</option>}
                                             {knownFields.map(f => (
@@ -1724,7 +1724,7 @@ export function DataManagementPage() {
                                                   setEditingCell({ row: ri + 1, col: editedImport[editingSheet].headers[0] });
                                               }
                                             }}
-                                            className="w-full bg-white border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none"
+                                            className="w-full bg-white dark:bg-gray-900 dark:text-gray-100 border border-primary rounded px-1.5 py-0.5 text-xs focus:outline-none"
                                           />
                                         ) : (
                                           <button

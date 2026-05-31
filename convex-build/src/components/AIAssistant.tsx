@@ -215,12 +215,14 @@ export function AIAssistant() {
       }
 
       // Call the full agentic Convex action (GPT-4o + tools + history)
+      const orgId = (user as any)?.organizationId ?? undefined;
       const response = await chatAction({
         conversationId: convId,
         userMessage:    text.trim(),
         userRole:       role,
         userId:         user?.id ?? "",
         userName:       user?.name ?? "User",
+        organizationId: orgId,
       });
 
       setMessages(prev => [

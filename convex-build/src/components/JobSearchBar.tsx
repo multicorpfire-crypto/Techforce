@@ -63,7 +63,7 @@ function CriterionSlot({
         value={value.type}
         disabled={disabled}
         onChange={e => onChange({ type: e.target.value as CriterionType, value: "" })}
-        className="shrink-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white disabled:opacity-40"
+        className="shrink-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 disabled:opacity-40"
       >
         <option value="">— Filter by —</option>
         <option value="customer">Customer</option>
@@ -77,7 +77,7 @@ function CriterionSlot({
         <select
           value={value.value}
           onChange={e => onChange({ ...value, value: e.target.value })}
-          className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+          className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100"
         >
           <option value="">All customers</option>
           {customers.map((c: any) => (
@@ -90,7 +90,7 @@ function CriterionSlot({
         <select
           value={value.value}
           onChange={e => onChange({ ...value, value: e.target.value })}
-          className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+          className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100"
         >
           <option value="">All service types</option>
           {serviceTypes.map(s => (
@@ -114,7 +114,7 @@ function CriterionSlot({
         <select
           value={value.value}
           onChange={e => onChange({ ...value, value: e.target.value })}
-          className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+          className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100"
         >
           <option value="">Any month</option>
           {monthOptions.map(m => (
@@ -171,7 +171,7 @@ export function JobSearchBar({
           value={value.freeText}
           onChange={e => onChange({ ...value, freeText: e.target.value })}
           placeholder={placeholder}
-          className="w-full border rounded-lg pl-9 pr-9 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+          className="w-full border rounded-lg pl-9 pr-9 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
         />
         {value.freeText && (
           <button

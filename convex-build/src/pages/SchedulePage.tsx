@@ -30,7 +30,7 @@ function jobCardStyle(job: any): string {
   if (job.status === "completed")  return "bg-emerald-50 border-emerald-200 text-emerald-800";
   if (job.status === "in_progress") return "bg-blue-50 border-blue-200 text-blue-800";
   if (job.priority === "high")      return "bg-red-50 border-red-200 text-red-800";
-  return "bg-white border-gray-200 text-gray-700";
+  return "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200";
 }
 
 export function SchedulePage() {

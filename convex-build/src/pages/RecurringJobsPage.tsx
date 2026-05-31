@@ -188,7 +188,7 @@ export function RecurringJobsPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <RefreshCw className="size-6" /> Recurring Schedules
           </h1>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             {schedules.filter(s => s.status === "active").length} active
             {dueSoon.length > 0 && (
               <span className="ml-2 inline-flex items-center gap-1 text-amber-600 font-medium">
@@ -221,12 +221,12 @@ export function RecurringJobsPage() {
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {alertRows.map((s: any) => (
-              <div key={s._id} className="flex items-start justify-between gap-2 bg-white rounded-lg border border-amber-200 px-3 py-2">
+              <div key={s._id} className="flex items-start justify-between gap-2 bg-white dark:bg-gray-800 rounded-lg border border-amber-200 dark:border-amber-800 px-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900 truncate">{s.customerName}</p>
-                  <p className="text-xs text-gray-500 truncate">{s.serviceType}</p>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{s.customerName}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{s.serviceType}</p>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <Calendar className="size-3 text-gray-400" />
+                    <Calendar className="size-3 text-gray-400 dark:text-gray-500" />
                     <span className="text-xs text-gray-500">{s.nextOccurrence}</span>
                     <span className={`text-xs ${dueColor(s.daysUntilDue)}`}>
                       {s.daysUntilDue === 0 ? "Due today" : `${s.daysUntilDue}d`}
@@ -251,11 +251,11 @@ export function RecurringJobsPage() {
       )}
 
       {/* ── NFPA Compliance Reference Card ── */}
-      <details className="rounded-xl border bg-white">
-        <summary className="px-4 py-3 cursor-pointer text-sm font-medium text-gray-700 flex items-center gap-2 select-none">
+      <details className="rounded-xl border bg-white dark:bg-gray-900 dark:border-gray-700">
+        <summary className="px-4 py-3 cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2 select-none">
           <Info className="size-4 text-blue-500" />
           NFPA Inspection Frequency Reference
-          <span className="ml-auto text-xs text-gray-400">expand</span>
+          <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">expand</span>
         </summary>
         <div className="px-4 pb-4 pt-1 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
           {[
@@ -268,35 +268,35 @@ export function RecurringJobsPage() {
             { code: "NFPA 2001", desc: "Clean Agent Systems",         freq: "Every 6 months" },
             { code: "State/Local",desc: "Backflow Prevention",        freq: "Annual" },
           ].map(r => (
-            <div key={r.code} className="rounded-lg bg-gray-50 border p-2.5 space-y-0.5">
-              <p className="font-semibold text-blue-700">{r.code}</p>
-              <p className="text-gray-700">{r.desc}</p>
-              <p className="text-gray-500 italic">{r.freq}</p>
+            <div key={r.code} className="rounded-lg bg-gray-50 dark:bg-gray-800 border dark:border-gray-700 p-2.5 space-y-0.5">
+              <p className="font-semibold text-blue-700 dark:text-blue-400">{r.code}</p>
+              <p className="text-gray-700 dark:text-gray-300">{r.desc}</p>
+              <p className="text-gray-500 dark:text-gray-400 italic">{r.freq}</p>
             </div>
           ))}
         </div>
       </details>
 
       {/* ── Filter + Table ── */}
-      <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
         {/* Filter row */}
-        <div className="px-4 py-2.5 border-b bg-gray-50 flex items-center gap-2">
+        <div className="px-4 py-2.5 border-b dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 flex items-center gap-2">
           {(["all","active","paused"] as const).map(s => (
             <button
               key={s}
               onClick={() => setFilterStatus(s)}
               className={`px-3 py-1 text-xs rounded-full font-medium transition-colors capitalize ${
-                filterStatus === s ? "bg-primary text-primary-foreground" : "hover:bg-gray-100 text-gray-600"
+                filterStatus === s ? "bg-primary text-primary-foreground" : "hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
               }`}
             >
               {s}
             </button>
           ))}
-          <span className="ml-auto text-xs text-gray-400">{visibleSchedules.length} schedule{visibleSchedules.length !== 1 ? "s" : ""}</span>
+          <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">{visibleSchedules.length} schedule{visibleSchedules.length !== 1 ? "s" : ""}</span>
         </div>
 
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
+          <thead className="bg-gray-50 dark:bg-gray-800/60 text-xs text-gray-500 dark:text-gray-400 uppercase">
             <tr>
               <th className="px-4 py-3 text-left">Customer</th>
               <th className="px-4 py-3 text-left">Service</th>
@@ -318,14 +318,14 @@ export function RecurringJobsPage() {
               const isDue   = (s as any).nextOccurrence <= today;
               const isSoon  = daysUntil <= 30 && !isDue;
               return (
-                <tr key={s._id} className={`hover:bg-gray-50 ${isDue ? "bg-red-50/40" : isSoon ? "bg-amber-50/30" : ""}`}>
+                <tr key={s._id} className={`hover:bg-gray-50 dark:hover:bg-gray-800/40 divide-y dark:divide-gray-800 ${isDue ? "bg-red-50/40 dark:bg-red-900/10" : isSoon ? "bg-amber-50/30 dark:bg-amber-900/10" : ""}`}>
                   <td className="px-4 py-3 font-medium">
                     <div>{(s as any).customerName ?? "—"}</div>
                     {(s as any).locationAddress && (
-                      <div className="text-xs text-gray-400 truncate max-w-[180px]">{(s as any).locationAddress}</div>
+                      <div className="text-xs text-gray-400 dark:text-gray-500 truncate max-w-[180px]">{(s as any).locationAddress}</div>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
                     <div className="flex items-center gap-1.5">
                       {s.serviceType}
                       {nfpaRef && (
@@ -335,7 +335,7 @@ export function RecurringJobsPage() {
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
                     <div>{INTERVAL_LABELS[s.intervalType] ?? s.intervalType}{s.customDays ? ` (${s.customDays}d)` : ""}</div>
                     <div className="flex gap-1 mt-0.5">
                       {(s as any).autoSchedule && (
@@ -357,7 +357,7 @@ export function RecurringJobsPage() {
                     {isDue && <div className="text-xs text-red-500 font-medium">OVERDUE</div>}
                     {isSoon && <div className="text-xs text-amber-500">{daysUntil}d away</div>}
                   </td>
-                  <td className="px-4 py-3 text-gray-500">
+                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400">
                     {s.employeeId ? empMap[s.employeeId as string] ?? "—" : "Unassigned"}
                   </td>
                   {isManager && <td className="px-4 py-3 text-right">{formatCurrency(s.revenue)}</td>}
@@ -401,15 +401,15 @@ export function RecurringJobsPage() {
       {/* ── New Schedule Modal ── */}
       {showForm && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">New Recurring Schedule</h2>
-              <button onClick={resetForm}><X className="size-5" /></button>
+              <button onClick={resetForm} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><X className="size-5" /></button>
             </div>
 
             {/* Customer */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">
+              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                 Customer *
                 {form.isNewCustomer && (
                   <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-medium">New</span>
@@ -425,7 +425,7 @@ export function RecurringJobsPage() {
 
             {/* Address */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">Job Address / Location</label>
+              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Job Address / Location</label>
               <AddressAutocomplete
                 value={form.address}
                 onChange={(addr, locId) => setForm(f => ({ ...f, address: addr, locationId: locId }))}
@@ -436,9 +436,9 @@ export function RecurringJobsPage() {
 
             {/* Service Type */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">Service Type *</label>
+              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Service Type *</label>
               <select
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                 value={form.serviceType}
                 onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
               >
@@ -456,9 +456,9 @@ export function RecurringJobsPage() {
             {/* Interval + Start Date */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-700">Interval</label>
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Interval</label>
                 <select
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                   value={form.intervalType}
                   onChange={e => setForm(f => ({ ...f, intervalType: e.target.value as IntervalType }))}
                 >
@@ -471,20 +471,20 @@ export function RecurringJobsPage() {
               </div>
               {form.intervalType === "custom" ? (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-700">Every (days)</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Every (days)</label>
                   <input
                     type="number" min="1"
-                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                     value={form.customDays}
                     onChange={e => setForm(f => ({ ...f, customDays: e.target.value }))}
                   />
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-700">Start Date *</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Start Date *</label>
                   <input
                     type="date"
-                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                     value={form.startDate}
                     onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))}
                   />
@@ -493,10 +493,10 @@ export function RecurringJobsPage() {
             </div>
             {form.intervalType === "custom" && (
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-700">Start Date *</label>
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Start Date *</label>
                 <input
                   type="date"
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                   value={form.startDate}
                   onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))}
                 />
@@ -506,9 +506,9 @@ export function RecurringJobsPage() {
             {/* Technician + Revenue */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-700">Technician</label>
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Technician</label>
                 <select
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                   value={form.employeeId}
                   onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
                 >
@@ -519,10 +519,10 @@ export function RecurringJobsPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-700">Revenue ($)</label>
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Revenue ($)</label>
                 <input
                   type="number" min="0"
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
                   value={form.revenue}
                   onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))}
                 />
@@ -530,8 +530,8 @@ export function RecurringJobsPage() {
             </div>
 
             {/* Auto-schedule + Prompt */}
-            <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
-              <p className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
+            <div className="rounded-lg border dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 p-3 space-y-3">
+              <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                 <Zap className="size-3.5 text-blue-500" /> Scheduling Behavior
               </p>
               <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
@@ -541,12 +541,12 @@ export function RecurringJobsPage() {
                   onChange={e => setForm(f => ({ ...f, autoSchedule: e.target.checked }))}
                   className="accent-blue-600 size-3.5"
                 />
-                <span className="text-gray-700">
+                <span className="text-gray-700 dark:text-gray-300">
                   <span className="font-medium">Auto-schedule</span> — create a job automatically when the next occurrence is reached
                 </span>
               </label>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-700">
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                   Prompt {form.promptDaysBefore} days before due date
                 </label>
                 <input
@@ -555,7 +555,7 @@ export function RecurringJobsPage() {
                   onChange={e => setForm(f => ({ ...f, promptDaysBefore: Number(e.target.value) }))}
                   className="w-full accent-red-600"
                 />
-                <div className="flex justify-between text-[10px] text-gray-400">
+                <div className="flex justify-between text-[10px] text-gray-400 dark:text-gray-500">
                   <span>3 days</span><span>30 days</span><span>60 days</span>
                 </div>
               </div>
@@ -563,10 +563,10 @@ export function RecurringJobsPage() {
 
             {/* Notes */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">Notes</label>
+              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">Notes</label>
               <input
                 type="text"
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
                 placeholder="Optional notes…"
                 value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
@@ -577,7 +577,7 @@ export function RecurringJobsPage() {
               <button onClick={handleCreate} className="flex-1 bg-red-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-red-700">
                 Create Schedule
               </button>
-              <button onClick={resetForm} className="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50">
+              <button onClick={resetForm} className="flex-1 border dark:border-gray-700 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 dark:text-gray-300">
                 Cancel
               </button>
             </div>

@@ -518,16 +518,21 @@ export const chat = action({
     userRole: v.optional(v.string()),
     userId: v.optional(v.string()),
     userName: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, {
-    conversationId,
+    conversationId: _conversationId,
     userMessage,
     userRole,
     userId,
     userName,
+    organizationId,
   }): Promise<string> => {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
+
+    // Mutable working conversationId — may be updated if the client sent a stale/deleted ID
+    let conversationId = _conversationId;
 
     // ── 1. Input validation ───────────────────────────────────────────────────
     const MAX_MSG = 4_000;
@@ -572,12 +577,24 @@ export const chat = action({
 
     const isManager = safeRole === "manager" || safeRole === "admin";
 
-    // ── 4. Save user message ──────────────────────────────────────────────────
-    await ctx.runMutation(api.ai.saveMessage, {
-      conversationId,
-      role: "user",
-      content: userMessage,
-    });
+    // ── 4. Save user message (with stale-conversation recovery) ──────────────
+    // If the client stored a conversationId that no longer exists in Convex (e.g. after a
+    // database reset or cleanup), saveMessage throws "Conversation not found". We recover by
+    // creating a fresh conversation and retrying — the new ID is returned in the response so
+    // the client can persist it via the _newConversationId sentinel in the reply.
+    try {
+      await ctx.runMutation(api.ai.saveMessage, { conversationId, role: "user", content: userMessage });
+    } catch (e) {
+      if (String(e).includes("Conversation not found")) {
+        conversationId = await ctx.runMutation(api.ai.createConversation, {
+          title: userMessage.slice(0, 60),
+          ownerRole: safeRole,
+        }) as any;
+        await ctx.runMutation(api.ai.saveMessage, { conversationId, role: "user", content: userMessage });
+      } else {
+        throw e;
+      }
+    }
 
     // ── 5. Load conversation history ──────────────────────────────────────────
     const history = await ctx.runQuery(api.ai.getMessages, { conversationId });
@@ -613,7 +630,7 @@ export const chat = action({
 
       // ── Shared lookups ──
       if (name === "list_customers") {
-        const customers = await ctx.runQuery(api.customers.list, {});
+        const customers = await ctx.runQuery(api.customers.list, { organizationId });
         return JSON.stringify(
           (customers as any[])
             .filter((c) => c.isActive)
@@ -623,7 +640,7 @@ export const chat = action({
       }
 
       if (name === "list_employees") {
-        const employees = await ctx.runQuery(api.employees.list, {});
+        const employees = await ctx.runQuery(api.employees.list, { organizationId });
         return JSON.stringify(
           (employees as any[])
             .filter((e) => e.isActive)
@@ -633,10 +650,10 @@ export const chat = action({
       }
 
       if (name === "get_employee") {
-        const employees = await ctx.runQuery(api.employees.list, {});
+        const employees = await ctx.runQuery(api.employees.list, { organizationId });
         const emp = (employees as any[]).find((e) => e._id === args.employeeId);
         if (!emp) return JSON.stringify({ error: "Employee not found" });
-        const jobs = await ctx.runQuery(api.jobs.list, { employeeId: args.employeeId as Id<"employees"> });
+        const jobs = await ctx.runQuery(api.jobs.list, { employeeId: args.employeeId as Id<"employees">, organizationId });
         return JSON.stringify({
           id: emp._id,
           name: emp.name,
@@ -657,7 +674,7 @@ export const chat = action({
       if (name === "list_jobs") {
         const status = typeof args.status === "string" ? args.status : undefined;
         const date = typeof args.date === "string" ? args.date : undefined;
-        const jobs = await ctx.runQuery(api.jobs.list, { status, date });
+        const jobs = await ctx.runQuery(api.jobs.list, { status, date, organizationId });
         return JSON.stringify(
           (jobs as any[]).slice(0, 20).map((j: any) => {
             const base = {
@@ -787,6 +804,7 @@ export const chat = action({
       if (name === "list_my_jobs") {
         const queryArgs: Record<string, unknown> = {};
         if (typeof args.status === "string") queryArgs.status = args.status;
+        if (organizationId) queryArgs.organizationId = organizationId;
 
         if (safeRole === "technician" && safeUserId) {
           queryArgs.employeeId = safeUserId as Id<"employees">;
@@ -1045,8 +1063,9 @@ export const invoiceChat = action({
   args: {
     message: v.string(),
     history: v.optional(v.array(v.object({ role: v.string(), content: v.string() }))),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { message, history }): Promise<string> => {
+  handler: async (ctx, { message, history, organizationId }): Promise<string> => {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY not configured in Convex environment variables");
 
@@ -1142,7 +1161,7 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
 
     async function execInvoiceTool(name: string, args: Record<string, unknown>): Promise<string> {
       if (name === "list_invoices") {
-        const invs = await ctx.runQuery(api.invoices.list, {});
+        const invs = await ctx.runQuery(api.invoices.list, { organizationId });
         const status = typeof args.status === "string" ? args.status : null;
         const filtered = status ? (invs as any[]).filter((i: any) => i.status === status) : (invs as any[]);
         return JSON.stringify(filtered.slice(0, 20).map((i: any) => ({
@@ -1151,8 +1170,8 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
         })));
       }
       if (name === "list_completed_jobs") {
-        const jobs = await ctx.runQuery(api.jobs.list, { status: "completed" });
-        const invs = await ctx.runQuery(api.invoices.list, {});
+        const jobs = await ctx.runQuery(api.jobs.list, { status: "completed", organizationId });
+        const invs = await ctx.runQuery(api.invoices.list, { organizationId });
         const invoicedJobIds = new Set((invs as any[]).filter((i: any) => i.jobId).map((i: any) => i.jobId));
         return JSON.stringify(
           (jobs as any[]).filter((j: any) => !invoicedJobIds.has(j._id)).slice(0, 15).map((j: any) => ({

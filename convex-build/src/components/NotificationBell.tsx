@@ -24,11 +24,22 @@ const TYPE_ICON: Record<string, React.ReactNode> = {
   alert:     <AlertCircle className="size-3.5 text-red-500" />,
 };
 
+const ROLE_VISIBLE_TYPES: Record<string, string[]> = {
+  manager:    ["job", "invoice", "employee", "schedule", "alert"],
+  admin:      ["job", "invoice", "employee", "schedule", "alert"],
+  supervisor: ["job", "schedule", "alert"],
+  technician: ["schedule", "alert"],
+  customer:   ["invoice"],
+};
+
 export function NotificationBell() {
   const { user } = useAuth();
   const orgId = user?.organizationId as Id<"organizations"> | undefined;
+  const role  = (user as any)?.role ?? "technician";
 
-  const feed = (useQuery(api.activityFeed.list, { organizationId: orgId, limit: 30 }) ?? []) as any[];
+  const rawFeed = (useQuery(api.activityFeed.list, { organizationId: orgId, limit: 50 }) ?? []) as any[];
+  const allowed = ROLE_VISIBLE_TYPES[role] ?? ["schedule", "alert"];
+  const feed = rawFeed.filter((item) => allowed.includes(item.type));
 
   const [open, setOpen] = useState(false);
   const [seenAt, setSeenAt] = useState<number>(() => {

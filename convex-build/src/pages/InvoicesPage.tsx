@@ -924,7 +924,7 @@ function AIBillingTab({
     setMessages(p => [...p, { role: "user", content: msg }]);
     setInput(""); setLoading(true);
     try {
-      const reply = await invoiceChat({ message: msg, history });
+      const reply = await invoiceChat({ message: msg, history, organizationId: orgId });
       setMessages(p => [...p, { role: "assistant", content: reply }]);
     } catch (e) {
       setMessages(p => [...p, { role: "assistant", content: `Error: ${String(e)}` }]);
