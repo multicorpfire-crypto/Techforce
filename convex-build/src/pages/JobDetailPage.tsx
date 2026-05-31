@@ -352,12 +352,11 @@ function HistoryJobCard({ j }: { j: any }) {
 }
 
 // ── History Tab ───────────────────────────────────────────────────────────────
-function HistoryTab({ currentJobId, customerId, customerName, locationId, locationName }: {
+function HistoryTab({ currentJobId, customerId, customerName, jobName }: {
   currentJobId: string;
   customerId: string;
   customerName: string;
-  locationId?: string;
-  locationName?: string;
+  jobName?: string;
 }) {
   const { user } = useAuth();
   const orgId = (user as any)?.organizationId;
@@ -366,8 +365,11 @@ function HistoryTab({ currentJobId, customerId, customerName, locationId, locati
     customerId ? { customerId: customerId as any, ...(orgId ? { organizationId: orgId } : {}) } : "skip",
   ) ?? []) as any[];
 
+  // If this job has a name, show only previous visits with the same job name.
+  // Otherwise fall back to all jobs for this customer.
   const pastJobs = historyJobs
     .filter(j => j._id !== currentJobId)
+    .filter(j => jobName ? j.jobName === jobName : true)
     .sort((a: any, b: any) => {
       const da = a.scheduledDate ?? ""; const db2 = b.scheduledDate ?? "";
       return da < db2 ? 1 : da > db2 ? -1 : 0;
@@ -381,42 +383,29 @@ function HistoryTab({ currentJobId, customerId, customerName, locationId, locati
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
         <History className="size-10 text-gray-200" />
-        <p className="text-sm">No previous jobs found for <span className="font-semibold text-gray-600 dark:text-gray-300">{customerName}</span></p>
+        <p className="text-sm text-center">
+          {jobName
+            ? <>No previous visits found for <span className="font-semibold text-gray-600 dark:text-gray-300">"{jobName}"</span></>
+            : <>No previous jobs found for <span className="font-semibold text-gray-600 dark:text-gray-300">{customerName}</span></>}
+        </p>
       </div>
     );
   }
-
-  const locFiltered = locationId
-    ? pastJobs.filter(j => j.locationId === locationId)
-    : pastJobs;
-  const otherJobs = locationId ? pastJobs.filter(j => j.locationId !== locationId) : [];
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
         <History className="size-4" />
         <span>
-          {pastJobs.length} previous job{pastJobs.length !== 1 ? "s" : ""} for{" "}
-          <strong className="text-gray-700 dark:text-gray-300">{customerName}</strong>
-          {locationName && locFiltered.length > 0 && (
-            <span className="text-gray-400"> · {locFiltered.length} at {locationName}</span>
-          )}
+          {pastJobs.length} previous visit{pastJobs.length !== 1 ? "s" : ""}{" "}
+          {jobName
+            ? <>for <strong className="text-gray-700 dark:text-gray-300">"{jobName}"</strong></>
+            : <>for <strong className="text-gray-700 dark:text-gray-300">{customerName}</strong></>}
         </span>
       </div>
-
-      {locFiltered.length > 0 && (
-        <div className="space-y-2">
-          {locationName && <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">This Location — {locationName}</p>}
-          {locFiltered.map(j => <HistoryJobCard key={j._id} j={j} />)}
-        </div>
-      )}
-
-      {otherJobs.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Other Locations</p>
-          {otherJobs.map(j => <HistoryJobCard key={j._id} j={j} />)}
-        </div>
-      )}
+      <div className="space-y-2">
+        {pastJobs.map(j => <HistoryJobCard key={j._id} j={j} />)}
+      </div>
     </div>
   );
 }
@@ -1117,8 +1106,10 @@ export function JobDetailPage() {
           <ArrowLeft className="size-4" />
         </button>
         <div className="flex-1 min-w-0">
-          <h1 className="font-bold text-base truncate">{job.customerName}</h1>
-          <p className="text-xs text-gray-400">{job.serviceType.replace(/_/g," ")} · {job.scheduledDate ?? "No date"}</p>
+          <h1 className="font-bold text-base truncate">
+            {job.jobName || job.serviceType.replace(/_/g," ").replace(/\b\w/g,(c:string)=>c.toUpperCase())}
+          </h1>
+          <p className="text-xs text-gray-400">{job.customerName} · {job.scheduledDate ?? "No date"}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {canEdit && (
@@ -1349,8 +1340,7 @@ export function JobDetailPage() {
                 currentJobId={id ?? "unknown"}
                 customerId={String(job.customerId)}
                 customerName={job.customerName ?? "Customer"}
-                locationId={job.locationId ? String(job.locationId) : undefined}
-                locationName={job.locationName}
+                jobName={job.jobName}
               />
             )}
 
@@ -1431,6 +1421,24 @@ export function JobDetailPage() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Customer card */}
+            <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 space-y-2">
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Customer</p>
+              <button
+                onClick={() => navigate(`/customers/${job.customerId}`)}
+                className="flex items-center gap-2.5 w-full text-left hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg px-2 py-1.5 -mx-2 group transition-colors"
+              >
+                <div className="size-8 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-400 flex items-center justify-center font-bold text-xs shrink-0 uppercase">
+                  {(job.customerName ?? "?")[0]}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-sm truncate group-hover:text-red-600 transition-colors">{job.customerName}</p>
+                  {job.address && <p className="text-xs text-gray-400 truncate">{job.address}</p>}
+                </div>
+                <ChevronRight className="size-3.5 text-gray-300 shrink-0" />
+              </button>
             </div>
 
             {/* Job summary */}

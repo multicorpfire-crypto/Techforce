@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -56,6 +56,27 @@ export function AddJobDialog({
   const createJob     = useMutation(api.jobs.create);
   const createOpenJob = useMutation(api.openJobs.create);
   const quickCreate   = useMutation(api.customers.quickCreate);
+
+  // Existing jobs for this customer → job name autocomplete
+  const customerJobs = (useQuery(
+    api.jobs.listByCustomer,
+    customerId ? { customerId: customerId as Id<"customers"> } : "skip",
+  ) ?? []) as any[];
+  const jobNameOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { label: string; address?: string }[] = [];
+    for (const j of customerJobs) {
+      if (!j.jobName) continue;
+      const key = j.jobName.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ label: j.jobName, address: j.locationName ?? j.address ?? undefined });
+      }
+    }
+    return out;
+  }, [customerJobs]);
+  const [showJobNameSuggestions, setShowJobNameSuggestions] = useState(false);
+  const jobNameRef = useRef<HTMLDivElement>(null);
 
   // Customer state
   const [customerId,    setCustomerId]    = useState("");
@@ -140,6 +161,7 @@ export function AddJobDialog({
 
   async function handleSave() {
     if (!customerName.trim()) { toast.error("Customer name is required"); return; }
+    if (mode === "job" && !jobName.trim()) { toast.error("Job name is required"); return; }
     if (!serviceType && mode === "job") { toast.error("Service type is required"); return; }
     if (mode === "open-job" && !customerName.trim()) { toast.error("Client name is required"); return; }
 
@@ -227,18 +249,43 @@ export function AddJobDialog({
             />
           </div>
 
-          {/* Job Name */}
+          {/* Job Name — required, with autocomplete from existing jobs for this customer */}
           {mode === "job" && (
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">
-                Job Name <span className="text-muted-foreground font-normal">(optional — used for search)</span>
-              </Label>
-              <Input
-                value={jobName}
-                onChange={e => setJobName(e.target.value)}
-                placeholder="e.g. Annual Hood Inspection – 3rd Floor Kitchen"
-                className="text-sm"
-              />
+            <div className="space-y-1.5" ref={jobNameRef}>
+              <Label className="text-xs font-semibold">Job Name *</Label>
+              <div className="relative">
+                <Input
+                  value={jobName}
+                  onChange={e => { setJobName(e.target.value); setShowJobNameSuggestions(true); }}
+                  onFocus={() => setShowJobNameSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowJobNameSuggestions(false), 150)}
+                  placeholder="e.g. Annual Hood Inspection – 3rd Floor Kitchen"
+                  className="text-sm"
+                />
+                {showJobNameSuggestions && jobNameOptions.filter(s =>
+                  !jobName.trim() || s.label.toLowerCase().includes(jobName.toLowerCase())
+                ).length > 0 && (
+                  <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-lg shadow-lg overflow-hidden max-h-48 overflow-y-auto">
+                    {jobNameOptions
+                      .filter(s => !jobName.trim() || s.label.toLowerCase().includes(jobName.toLowerCase()))
+                      .map((s, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          className="w-full text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                          onMouseDown={() => {
+                            setJobName(s.label);
+                            if (s.address) setAddress(s.address);
+                            setShowJobNameSuggestions(false);
+                          }}
+                        >
+                          <p className="text-sm font-medium">{s.label}</p>
+                          {s.address && <p className="text-xs text-gray-400 truncate">{s.address}</p>}
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -361,7 +408,7 @@ export function AddJobDialog({
             <Button variant="outline" className="flex-1" onClick={onClose} disabled={saving}>Cancel</Button>
             <Button
               className="flex-1 bg-red-600 hover:bg-red-700"
-              disabled={saving || (!customerName.trim()) || (mode === "job" && !serviceType)}
+              disabled={saving || (!customerName.trim()) || (mode === "job" && !serviceType) || (mode === "job" && !jobName.trim())}
               onClick={handleSave}
             >
               {saving ? "Saving…" : mode === "open-job" ? "Create Open Job" : "Add Job"}
