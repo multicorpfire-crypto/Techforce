@@ -58,6 +58,7 @@ export function OpenJobsPage() {
         priority: form.priority as any,
         customerId: form.customerId ? form.customerId as Id<"customers"> : undefined,
         notes: form.notes || undefined,
+        organizationId: orgId,
       });
       toast.success("Open job added");
       setShowForm(false);

@@ -78,6 +78,8 @@ function InvoiceEditorModal({
   prefill?: InvoicePrefill;
   open?: boolean;
 }) {
+  const { user: _invoiceUser } = useAuth();
+  const _orgId = _invoiceUser?.organizationId as any;
   const createInvoice = useMutation(api.invoices.create);
   const updateInvoice = useMutation(api.invoices.update);
   const isEdit = invoice !== null;
@@ -127,14 +129,15 @@ function InvoiceEditorModal({
         toast.success("Invoice updated");
       } else {
         await createInvoice({
-          customerId:  customerId as Id<"customers">,
-          jobId:       prefill?.jobId ? prefill.jobId as Id<"jobs"> : undefined,
-          lineItems:   validLines,
+          customerId:     customerId as Id<"customers">,
+          jobId:          prefill?.jobId ? prefill.jobId as Id<"jobs"> : undefined,
+          lineItems:      validLines,
           totalAmount,
-          techId:      techId    ? techId    as Id<"employees"> : undefined,
-          notes:       notes     || undefined,
+          techId:         techId    ? techId    as Id<"employees"> : undefined,
+          notes:          notes     || undefined,
           status,
-          poNumber:    poNumber  || undefined,
+          poNumber:       poNumber  || undefined,
+          organizationId: _orgId,
         });
         toast.success("Invoice created");
       }
@@ -771,7 +774,7 @@ function ScanInvoiceTab() {
     if (!editedItems.length) { toast.error("At least one line item required"); return; }
     setSaving(true);
     try {
-      await createInvoice({ customerId: editedCustomerId as Id<"customers">, lineItems: editedItems.map(li => ({ service: li.description, quantity: li.quantity, rate: li.unitPrice, total: li.total })), totalAmount: editedTotal, techId: editedTechId ? editedTechId as Id<"employees"> : undefined, notes: editedNotes || undefined });
+      await createInvoice({ customerId: editedCustomerId as Id<"customers">, lineItems: editedItems.map(li => ({ service: li.description, quantity: li.quantity, rate: li.unitPrice, total: li.total })), totalAmount: editedTotal, techId: editedTechId ? editedTechId as Id<"employees"> : undefined, notes: editedNotes || undefined, organizationId: orgId });
       toast.success("Invoice saved from scan!"); setParsed(null); setPreview(null);
       if (fileRef.current) fileRef.current.value = "";
     } catch (e) { toast.error(String(e)); } finally { setSaving(false); }

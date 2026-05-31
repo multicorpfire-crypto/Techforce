@@ -131,7 +131,11 @@ export function CustomersPage() {
     }
     setSaving(true);
     try {
-      const payload = { ...form, contactEmail: form.contactEmail || undefined };
+      const payload = {
+        ...form,
+        contactEmail: form.contactEmail || undefined,
+        organizationId: orgId,
+      };
       if (editing) {
         await updateCustomer({ id: editing._id, ...payload });
         toast.success("Customer updated");
@@ -390,17 +394,9 @@ export function CustomersPage() {
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1">Primary Address *</label>
                 <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="123 Main St, Columbia, MD 21044" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1">Email</label>
-                  <input value={form.contactEmail} onChange={e => setForm(f => ({ ...f, contactEmail: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="contact@example.com" />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1">Inspection Frequency</label>
-                  <select value={form.inspectionFrequency} onChange={e => setForm(f => ({ ...f, inspectionFrequency: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-                    {["annual", "semi-annual", "quarterly", "monthly"].map(f => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}
-                  </select>
-                </div>
+              <div>
+                <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1">Email</label>
+                <input value={form.contactEmail} onChange={e => setForm(f => ({ ...f, contactEmail: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="contact@example.com" />
               </div>
               <label className="flex items-center gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={form.isActive} onChange={e => setForm(f => ({ ...f, isActive: e.target.checked }))} className="rounded" />

@@ -336,7 +336,7 @@ function EstimateDetailDialog({
   const sub   = estimateSubtotal(est);
   const tax   = sub * (est.taxPct / 100);
   const total = sub + tax;
-  const cfg   = STATUS_CONFIG[est.status];
+  const cfg   = STATUS_CONFIG[est.status as EstimateStatus] ?? STATUS_CONFIG.draft;
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
@@ -803,7 +803,7 @@ export function EstimatesPage() {
             </thead>
             <tbody className="divide-y divide-border/50">
               {filtered.map(est => {
-                const cfg   = STATUS_CONFIG[est.status];
+                const cfg   = STATUS_CONFIG[est.status as EstimateStatus] ?? STATUS_CONFIG.draft;
                 const total = estimateTotal(est);
                 return (
                   <tr key={est.id} className="hover:bg-muted/20 transition-colors">
