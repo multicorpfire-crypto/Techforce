@@ -430,10 +430,11 @@ export function CustomerPortalPage() {
   const userName = user?.name ?? "Customer";
 
   // ── Real data from Convex ──
-  const allEmployees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  const apiJobs      = (useQuery(api.jobs.list)      ?? []) as ConvexJob[];
-  const apiInvoices  = (useQuery(api.invoices.list)  ?? []) as ConvexInvoice[];
+  const orgId = user?.organizationId as any;
+  const allEmployees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
+  const allCustomers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
+  const apiJobs      = (useQuery(api.jobs.list, { organizationId: orgId })      ?? []) as ConvexJob[];
+  const apiInvoices  = (useQuery(api.invoices.list, { organizationId: orgId })  ?? []) as ConvexInvoice[];
 
   // Resolve the current customer record.
   // Invite-linked accounts: user.id is the Convex _id — match directly.

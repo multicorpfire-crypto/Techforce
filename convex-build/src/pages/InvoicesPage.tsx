@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -332,7 +333,7 @@ function JobPreviewModal({
 }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl max-h-[90vh] flex flex-col"
+      <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-lg shadow-2xl max-h-[90vh] flex flex-col"
            onClick={e => e.stopPropagation()}>
 
         {/* Header */}
@@ -421,10 +422,12 @@ function JobPreviewModal({
 
 // ─── Tab 1: Invoice List ────────────────────────────────────────────────────
 function InvoiceListTab() {
-  const invoices  = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
-  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const jobs      = (useQuery(api.jobs.list, {})  ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const invoices  = (useQuery(api.invoices.list, { organizationId: orgId }) ?? []) as ConvexInvoice[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
+  const jobs      = (useQuery(api.jobs.list, { organizationId: orgId })  ?? []) as any[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
   const [editing,      setEditing]      = useState<ConvexInvoice | "new" | null>(null);
@@ -491,7 +494,7 @@ function InvoiceListTab() {
             <div className="grid gap-2">
               {uninvoiced.map((job: any) => (
                 <div key={job._id}
-                  className="flex items-center justify-between bg-white rounded-lg border border-amber-100 px-3 py-2 gap-2 flex-wrap cursor-pointer hover:bg-amber-50/60 transition-colors"
+                  className="flex items-center justify-between bg-white dark:bg-gray-800 rounded-lg border border-amber-100 dark:border-amber-900/40 px-3 py-2 gap-2 flex-wrap cursor-pointer hover:bg-amber-50/60 dark:hover:bg-amber-950/30 transition-colors"
                   onClick={() => setViewingJob(job)}>
                   <div className="text-sm min-w-0">
                     <span className="font-medium">{job.customerName ?? "Customer"}</span>
@@ -683,8 +686,10 @@ function InvoiceListTab() {
 
 // ─── Tab 2: AI Scanner ──────────────────────────────────────────────────────
 function ScanInvoiceTab() {
-  const customers         = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  const employees         = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const customers         = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
+  const employees         = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
   const scanInvoice       = useAction(api.ai.scanInvoice);
   const createInvoice     = useMutation(api.invoices.create);
   const saveDefaultItems  = useMutation(api.invoices.saveDefaultLineItems);
@@ -747,7 +752,7 @@ function ScanInvoiceTab() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div className="space-y-4">
-        <div className="bg-white border rounded-xl p-5">
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-5">
           <h2 className="font-semibold mb-3 flex items-center gap-2"><Scan className="size-4 text-red-600" /> Upload Invoice Image</h2>
           <div onClick={() => fileRef.current?.click()}
             className="border-2 border-dashed border-gray-200 rounded-xl p-8 flex flex-col items-center gap-3 cursor-pointer hover:border-red-300 hover:bg-red-50/30 transition-colors">
@@ -796,7 +801,7 @@ function ScanInvoiceTab() {
         )}
       </div>
 
-      <div className="bg-white border rounded-xl p-5 space-y-4">
+      <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-5 space-y-4">
         <h2 className="font-semibold flex items-center gap-2"><Edit3 className="size-4 text-red-600" /> Review & Edit</h2>
         {!parsed ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
@@ -885,7 +890,7 @@ function AIBillingTab() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-      <div className="lg:col-span-3 bg-white border rounded-xl flex flex-col" style={{ height: 600 }}>
+      <div className="lg:col-span-3 bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl flex flex-col" style={{ height: 600 }}>
         <div className="p-4 border-b flex items-center gap-2">
           <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center"><Bot className="size-4 text-red-600" /></div>
           <div><p className="font-semibold text-sm">AI Billing Assistant</p><p className="text-xs text-gray-400">Powered by GPT-4o</p></div>
@@ -921,7 +926,7 @@ function AIBillingTab() {
       </div>
 
       <div className="space-y-4">
-        <div className="bg-white border rounded-xl p-4">
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
           <h3 className="font-semibold text-sm mb-3">Quick Actions</h3>
           <div className="space-y-2">
             {QUICK.map(a => (

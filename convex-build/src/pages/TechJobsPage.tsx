@@ -449,9 +449,10 @@ export function TechJobsPage() {
   const isManagerOrSup = isManager || isSupervisor;
   const canEdit        = isManagerOrSup;
 
-  const employees = (useQuery(api.employees.list)  ?? []) as ConvexEmployee[];
-  const rawJobs   = (useQuery(api.jobs.list, {})   ?? []) as ConvexJob[];
-  const openJobs  = (useQuery(api.openJobs.list)   ?? []) as ConvexOpenJob[];
+  const orgId = user?.organizationId as any;
+  const employees = (useQuery(api.employees.list, { organizationId: orgId })  ?? []) as ConvexEmployee[];
+  const rawJobs   = (useQuery(api.jobs.list, { organizationId: orgId })        ?? []) as ConvexJob[];
+  const openJobs  = (useQuery(api.openJobs.list, { organizationId: orgId })    ?? []) as ConvexOpenJob[];
   const today     = new Date().toISOString().slice(0, 10);
 
   const updateJob          = useMutation(api.jobs.update);

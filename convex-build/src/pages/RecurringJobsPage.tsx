@@ -76,8 +76,9 @@ export function RecurringJobsPage() {
   const isManager = user?.role === "manager";
   const schedules  = (useQuery(api.recurringSchedules.list) ?? []) as ConvexRecurringSchedule[];
   const dueSoon    = (useQuery(api.recurringSchedules.dueSoon, { days: 30 }) ?? []) as any[];
-  const customers  = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  const employees  = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const orgId = user?.organizationId as any;
+  const customers  = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
+  const employees  = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
   const rawSvcTypes = (useQuery(api.serviceTypes.listActive) ?? []) as any[];
   const SERVICE_TYPES = rawSvcTypes.length > 0 ? rawSvcTypes.map((s: any) => s.label) : FALLBACK_SERVICE_TYPES;
 

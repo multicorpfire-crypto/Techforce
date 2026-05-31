@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/AuthContext";
 import {
   ArrowDown,
   ArrowUp,
@@ -134,7 +135,9 @@ function calcTechProfit(t: TechRow) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function ShopDayCalculatorPage() {
-  const apiEmps = (useQuery(api.employees.list) ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const apiEmps = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
 
   const [techs, setTechs]   = useState<TechRow[]>([]);
   const [showHowTo, setShowHowTo] = useState(false);

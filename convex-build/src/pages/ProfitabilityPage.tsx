@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery } from "convex/react";
+import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/convex/_generated/api";
 import {
   TrendingUp, AlertTriangle, DollarSign, Users, Wrench,
@@ -167,12 +168,14 @@ export function ProfitabilityPage() {
   }
 
   // ── Convex queries ────────────────────────────────────────────────────────
-  const roi       = (useQuery(api.dashboard.employeeROI)      ?? []) as any[];
-  const leaks     = (useQuery(api.dashboard.profitLeaks)      ?? []) as any[];
-  const byService = (useQuery(api.dashboard.revenueByService) ?? []) as any[];
-  const summary   = useQuery(api.dashboard.summary);
-  const employees       = (useQuery(api.employees.list)             ?? []) as any[];
-  const rawJobs         = (useQuery(api.jobs.list, {})              ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const roi       = (useQuery(api.dashboard.employeeROI, { organizationId: orgId })      ?? []) as any[];
+  const leaks     = (useQuery(api.dashboard.profitLeaks, { organizationId: orgId })      ?? []) as any[];
+  const byService = (useQuery(api.dashboard.revenueByService, { organizationId: orgId }) ?? []) as any[];
+  const summary   = useQuery(api.dashboard.summary, { organizationId: orgId });
+  const employees       = (useQuery(api.employees.list, { organizationId: orgId })             ?? []) as any[];
+  const rawJobs         = (useQuery(api.jobs.list, { organizationId: orgId })              ?? []) as any[];
   const allTimeEntries  = (useQuery(api.timeEntries.listAll)         ?? []) as any[];
   // Normalise every stored date to YYYY-MM-DD so grid filters work regardless
   // of whatever format was stored in Convex (MM/DD/YYYY, ISO, etc.)

@@ -596,10 +596,11 @@ function ConvertToJobDialog({
 export function EstimatesPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
+  const orgId = user?.organizationId as any;
 
-  const rawEstimates  = (useQuery(api.estimates.list, {}) ?? []) as any[];
-  const apiCustomers  = (useQuery(api.customers.list)  ?? []) as any[];
-  const apiEmployees  = (useQuery(api.employees.list)  ?? []) as any[];
+  const rawEstimates  = (useQuery(api.estimates.list, { organizationId: orgId }) ?? []) as any[];
+  const apiCustomers  = (useQuery(api.customers.list, { organizationId: orgId })  ?? []) as any[];
+  const apiEmployees  = (useQuery(api.employees.list, { organizationId: orgId })  ?? []) as any[];
 
   const createEstimate   = useMutation(api.estimates.create);
   const updateEstimate   = useMutation(api.estimates.update);
@@ -658,6 +659,7 @@ export function EstimatesPage() {
           notes:          data.notes || undefined,
           taxPct:         data.taxPct,
           validUntil:     data.validUntil || undefined,
+          organizationId: orgId,
         });
         toast.success("Estimate created");
       }

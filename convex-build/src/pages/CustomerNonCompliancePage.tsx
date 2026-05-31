@@ -33,8 +33,9 @@ export function CustomerNonCompliancePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [notices, setNotices] = useState<NCNotice[]>([]);
-  const rawJobs = (useQuery(api.jobs.list) ?? []) as ConvexJob[];
-  const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const orgId = user?.organizationId as any;
+  const rawJobs = (useQuery(api.jobs.list, { organizationId: orgId }) ?? []) as ConvexJob[];
+  const allCustomers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
   // Sort by creation time for deterministic ordering, then index by numeric auth ID
   const custId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;
   const sortedCustomers = [...allCustomers].sort((a, b) => a._creationTime - b._creationTime);

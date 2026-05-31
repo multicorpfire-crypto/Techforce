@@ -43,15 +43,15 @@ export function AddJobDialog({
   mode = "job",
   title,
 }: AddJobDialogProps) {
-  const customers       = (useQuery(api.customers.list)           ?? []) as any[];
-  const employees       = (useQuery(api.employees.list)           ?? []) as any[];
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
+  const orgId = user?.organizationId as any;
+  const customers       = (useQuery(api.customers.list, { organizationId: orgId })           ?? []) as any[];
+  const employees       = (useQuery(api.employees.list, { organizationId: orgId })           ?? []) as any[];
   const rawServiceTypes = (useQuery(api.serviceTypes.listActive)  ?? []) as any[];
   const serviceTypes    = rawServiceTypes.length > 0
     ? rawServiceTypes.map((s: any) => s.label)
     : FALLBACK_SERVICE_TYPES;
-
-  const { user } = useAuth();
-  const isManager = user?.role === "manager";
 
   const createJob     = useMutation(api.jobs.create);
   const createOpenJob = useMutation(api.openJobs.create);

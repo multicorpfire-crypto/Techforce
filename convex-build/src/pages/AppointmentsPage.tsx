@@ -9,7 +9,8 @@ const TYPES = ["meeting","inspection","training","site_visit","other"];
 
 export function AppointmentsPage() {
   const { user } = useAuth();
-  const appointments = (useQuery(api.appointments.list) ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const appointments = (useQuery(api.appointments.list, { organizationId: orgId }) ?? []) as any[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", description: "", date: "", startTime: "09:00", endTime: "", type: "meeting", participants: "", location: "", notes: "" });
 
@@ -19,7 +20,7 @@ export function AppointmentsPage() {
   async function handleCreate() {
     if (!form.title || !form.date || !form.startTime) { toast.error("Title, date, and start time required"); return; }
     try {
-      await create({ ...form, endTime: form.endTime || undefined, description: form.description || undefined, participants: form.participants || undefined, location: form.location || undefined, notes: form.notes || undefined, createdBy: user?.name ?? "Unknown", calendarOwner: user?.name ?? "manager" });
+      await create({ ...form, endTime: form.endTime || undefined, description: form.description || undefined, participants: form.participants || undefined, location: form.location || undefined, notes: form.notes || undefined, createdBy: user?.name ?? "Unknown", calendarOwner: user?.name ?? "manager", organizationId: orgId });
       toast.success("Appointment added");
       setShowForm(false);
       setForm({ title: "", description: "", date: "", startTime: "09:00", endTime: "", type: "meeting", participants: "", location: "", notes: "" });

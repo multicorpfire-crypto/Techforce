@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Banknote, Users, Download, RefreshCw, ChevronDown, ChevronRight,
   Briefcase, TrendingUp, DollarSign, Calendar, FileText, AlertCircle,
@@ -549,9 +550,11 @@ function computeActualDayHours(entries: any[]): { regular: number; overtime: num
 }
 
 export function PayrollPage() {
-  const employees       = (useQuery(api.employees.list)         ?? []) as any[];
-  const jobs            = (useQuery(api.jobs.list)              ?? []) as any[];
-  const invoices        = (useQuery(api.invoices.list)          ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const employees       = (useQuery(api.employees.list, { organizationId: orgId })         ?? []) as any[];
+  const jobs            = (useQuery(api.jobs.list, { organizationId: orgId })              ?? []) as any[];
+  const invoices        = (useQuery(api.invoices.list, { organizationId: orgId })          ?? []) as any[];
   const allClockEntries = (useQuery(api.timeEntries.listAll)    ?? []) as any[];
   const [period,    setPeriod]    = useState("this_month");
   const [empFilter, setEmpFilter] = useState("all");

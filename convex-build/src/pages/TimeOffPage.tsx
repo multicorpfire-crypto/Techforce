@@ -17,8 +17,9 @@ const statusColor: Record<string,string> = {
 
 export function TimeOffPage() {
   const { user } = useAuth();
-  const requests = (useQuery(api.timeoff.list) ?? []) as ConvexTimeOff[];
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const orgId = user?.organizationId as any;
+  const requests = (useQuery(api.timeoff.list, { organizationId: orgId }) ?? []) as ConvexTimeOff[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ employeeId: "", requestedDate: "", endDate: "", type: "vacation", reason: "", notes: "" });
 
@@ -30,7 +31,7 @@ export function TimeOffPage() {
   async function handleSubmit() {
     if (!form.employeeId || !form.requestedDate) { toast.error("Employee and date required"); return; }
     try {
-      await create({ employeeId: form.employeeId as Id<"employees">, requestedDate: form.requestedDate, endDate: form.endDate || undefined, type: form.type, reason: form.reason || undefined, notes: form.notes || undefined });
+      await create({ employeeId: form.employeeId as Id<"employees">, requestedDate: form.requestedDate, endDate: form.endDate || undefined, type: form.type, reason: form.reason || undefined, notes: form.notes || undefined, organizationId: orgId });
       toast.success("Request submitted");
       setShowForm(false);
       setForm({ employeeId: "", requestedDate: "", endDate: "", type: "vacation", reason: "", notes: "" });

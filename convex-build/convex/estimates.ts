@@ -2,8 +2,16 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
 export const list = query({
-  args: { status: v.optional(v.string()) },
-  handler: async (ctx, { status }) => {
+  args: {
+    status: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  },
+  handler: async (ctx, { status, organizationId }) => {
+    if (organizationId) {
+      let all = await ctx.db.query("estimates").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
+      if (status) all = all.filter((e: any) => e.status === status);
+      return all.sort((a: any, b: any) => b._creationTime - a._creationTime);
+    }
     const all = status
       ? await ctx.db.query("estimates").withIndex("by_status", q => q.eq("status", status)).collect()
       : await ctx.db.query("estimates").order("desc").collect();
@@ -33,12 +41,10 @@ export const create = mutation({
     notes: v.optional(v.string()),
     taxPct: v.number(),
     validUntil: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
-    return ctx.db.insert("estimates", {
-      ...args,
-      status: "draft",
-    });
+    return ctx.db.insert("estimates", { ...args, status: "draft" });
   },
 });
 

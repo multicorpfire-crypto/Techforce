@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -11,9 +12,11 @@ const CERTS = ["suppression","sprinkler","extinguisher","helper","admin","any"];
 const PRIORITIES = ["low","medium","high","urgent"];
 
 export function OpenJobsPage() {
-  const openJobs   = (useQuery(api.openJobs.list)    ?? []) as any[];
-  const employees  = (useQuery(api.employees.list)   ?? []) as any[];
-  const customers  = (useQuery(api.customers.list)   ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const openJobs   = (useQuery(api.openJobs.list, { organizationId: orgId })    ?? []) as any[];
+  const employees  = (useQuery(api.employees.list, { organizationId: orgId })   ?? []) as any[];
+  const customers  = (useQuery(api.customers.list, { organizationId: orgId })   ?? []) as any[];
   const rawSvcTypes = (useQuery(api.serviceTypes.listActive) ?? []) as any[];
   const dynamicServiceTypes = rawSvcTypes.map((s: any) => s.label);
   const [showForm, setShowForm] = useState(false);

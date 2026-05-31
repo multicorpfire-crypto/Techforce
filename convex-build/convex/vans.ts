@@ -2,10 +2,14 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const vans = await ctx.db.query("vans").collect();
-    const employees = await ctx.db.query("employees").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const vans = organizationId
+      ? await ctx.db.query("vans").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("vans").collect();
+    const employees = organizationId
+      ? await ctx.db.query("employees").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("employees").collect();
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
     return vans.map((van: any) => ({
       ...van,
@@ -21,11 +25,12 @@ export const get = query({
   },
 });
 
-// Simulated GPS locations — drifts position for vans with trackers
 export const locations = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const vans = await ctx.db.query("vans").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const vans = organizationId
+      ? await ctx.db.query("vans").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("vans").collect();
     const updated: any[] = [];
     for (const van of vans) {
       if (!van.gpsTrackerId) { updated.push(van); continue; }
@@ -50,6 +55,7 @@ export const create = mutation({
     color: v.optional(v.string()),
     assignedEmployeeId: v.optional(v.id("employees")),
     notes: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("vans", {
@@ -64,6 +70,7 @@ export const create = mutation({
       heading: 0,
       status: "active",
       notes: args.notes,
+      organizationId: args.organizationId,
     });
   },
 });

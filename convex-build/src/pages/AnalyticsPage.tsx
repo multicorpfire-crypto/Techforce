@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import type { ConvexJob, ConvexEmployee, ConvexInvoice } from "@/lib/convex-types";
 import {
   BarChart3, DollarSign, TrendingUp, TrendingDown, Activity,
@@ -56,10 +57,12 @@ const DAILY_TOOLS = 15;
 const BURDEN_RATE = 0.30;
 
 export function AnalyticsPage() {
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
   const [period, setPeriod] = useState<"ytd" | "q1" | "q2" | "q3" | "q4">("ytd");
-  const invoices     = (useQuery(api.invoices.list)   ?? []) as ConvexInvoice[];
-  const apiEmployees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const jobs         = (useQuery(api.jobs.list)       ?? []) as ConvexJob[];
+  const invoices     = (useQuery(api.invoices.list, { organizationId: orgId })   ?? []) as ConvexInvoice[];
+  const apiEmployees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
+  const jobs         = (useQuery(api.jobs.list, { organizationId: orgId })       ?? []) as ConvexJob[];
 
   // ── Monthly data computed from real invoices ──
   const allMonthlyData = useMemo(() => {

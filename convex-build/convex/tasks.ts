@@ -2,9 +2,15 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: { status: v.optional(v.string()), assignedTo: v.optional(v.string()) },
-  handler: async (ctx, { status, assignedTo }) => {
-    let tasks = await ctx.db.query("tasks").collect();
+  args: {
+    status: v.optional(v.string()),
+    assignedTo: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  },
+  handler: async (ctx, { status, assignedTo, organizationId }) => {
+    let tasks = organizationId
+      ? await ctx.db.query("tasks").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("tasks").collect();
     if (status) tasks = tasks.filter((t: any) => t.status === status);
     if (assignedTo) tasks = tasks.filter((t: any) => t.assignedTo === assignedTo);
     return tasks;
@@ -22,6 +28,7 @@ export const create = mutation({
     status: v.optional(v.string()),
     dueDate: v.optional(v.string()),
     jobId: v.optional(v.id("jobs")),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("tasks", {
@@ -34,6 +41,7 @@ export const create = mutation({
       status: args.status ?? "open",
       dueDate: args.dueDate,
       jobId: args.jobId,
+      organizationId: args.organizationId,
     });
   },
 });

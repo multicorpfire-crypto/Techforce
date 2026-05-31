@@ -2,11 +2,18 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: { employeeId: v.optional(v.id("employees")) },
-  handler: async (ctx, { employeeId }) => {
-    let requests = await ctx.db.query("timeOffRequests").collect();
+  args: {
+    employeeId: v.optional(v.id("employees")),
+    organizationId: v.optional(v.id("organizations")),
+  },
+  handler: async (ctx, { employeeId, organizationId }) => {
+    let requests = organizationId
+      ? await ctx.db.query("timeOffRequests").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("timeOffRequests").collect();
     if (employeeId) requests = requests.filter((r: any) => r.employeeId === employeeId);
-    const employees = await ctx.db.query("employees").collect();
+    const employees = organizationId
+      ? await ctx.db.query("employees").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("employees").collect();
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
     return requests.map((r: any) => ({
       ...r,
@@ -24,46 +31,48 @@ export const create = mutation({
     type: v.optional(v.string()),
     reason: v.optional(v.string()),
     notes: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     const employee = await ctx.db.get(args.employeeId);
     if (!employee) throw new Error("Employee not found");
 
-    // Auto-deny rules
+    const base = {
+      employeeId: args.employeeId,
+      requestedDate: args.requestedDate,
+      endDate: args.endDate,
+      type: args.type ?? "shop-day",
+      reason: args.reason,
+      notes: args.notes,
+      organizationId: args.organizationId,
+    };
+
     if (employee.utilizationPct < 85) {
       return await ctx.db.insert("timeOffRequests", {
-        ...args,
-        type: args.type ?? "shop-day",
+        ...base,
         status: "denied",
         denialReason: "Utilization below 85% threshold",
       });
     }
     if (employee.shopDaysUsedYtd >= employee.allowedShopDays) {
       return await ctx.db.insert("timeOffRequests", {
-        ...args,
-        type: args.type ?? "shop-day",
+        ...base,
         status: "denied",
         denialReason: "Annual shop day allowance exhausted",
       });
     }
 
-    // Check for job conflicts
     const jobs = await ctx.db.query("jobs").withIndex("by_employee", (q: any) => q.eq("employeeId", args.employeeId)).collect();
     const conflict = jobs.some((j: any) => j.scheduledDate === args.requestedDate && j.status === "pending");
     if (conflict) {
       return await ctx.db.insert("timeOffRequests", {
-        ...args,
-        type: args.type ?? "shop-day",
+        ...base,
         status: "denied",
         denialReason: "Scheduled job conflicts with requested date",
       });
     }
 
-    return await ctx.db.insert("timeOffRequests", {
-      ...args,
-      type: args.type ?? "shop-day",
-      status: "pending",
-    });
+    return await ctx.db.insert("timeOffRequests", { ...base, status: "pending" });
   },
 });
 
@@ -80,7 +89,6 @@ export const review = mutation({
     if (!req) throw new Error("Request not found");
     if (action === "approve") {
       await ctx.db.patch(id, { status: "approved", reviewedBy, reviewNote });
-      // Increment shopDaysUsedYtd
       const emp = await ctx.db.get(req.employeeId);
       if (emp) await ctx.db.patch(req.employeeId, { shopDaysUsedYtd: emp.shopDaysUsedYtd + 1 });
     } else {

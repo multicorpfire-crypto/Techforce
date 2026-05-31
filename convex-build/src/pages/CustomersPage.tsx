@@ -91,7 +91,8 @@ export function CustomersPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
 
-  const customers = (useQuery(api.customers.list) ?? []) as Customer[];
+  const orgId = user?.organizationId as any;
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as Customer[];
   const createCustomer = useMutation(api.customers.create);
   const updateCustomer = useMutation(api.customers.update);
   const deleteCustomer = useMutation(api.customers.remove);
@@ -174,17 +175,17 @@ export function CustomersPage() {
 
       {/* Summary */}
       <div className="grid gap-3 grid-cols-3">
-        <div className="bg-white rounded-xl border p-4 text-center">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
           <Building2 className="size-4 text-red-600 mx-auto mb-1" />
           <div className="text-xl font-extrabold">{customers.length}</div>
           <div className="text-xs text-gray-500">Total Clients</div>
         </div>
-        <div className="bg-white rounded-xl border p-4 text-center">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
           <DollarSign className="size-4 text-emerald-600 mx-auto mb-1" />
           <div className="text-xl font-extrabold text-emerald-700">{activeCount}</div>
           <div className="text-xs text-gray-500">Active</div>
         </div>
-        <div className="bg-white rounded-xl border p-4 text-center">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
           <AlertCircle className="size-4 text-amber-600 mx-auto mb-1" />
           <div className="text-xl font-extrabold text-amber-600">{customers.length - activeCount}</div>
           <div className="text-xs text-gray-500">Inactive</div>
@@ -203,7 +204,7 @@ export function CustomersPage() {
       </div>
 
       {/* Desktop Table */}
-      <div className="hidden lg:block bg-white rounded-xl border overflow-hidden">
+      <div className="hidden lg:block bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
         <div className="px-5 py-3.5 border-b">
           <span className="text-sm font-semibold text-gray-700">Customer Directory</span>
         </div>
@@ -286,7 +287,7 @@ export function CustomersPage() {
       {/* Mobile Cards */}
       <div className="lg:hidden space-y-3">
         {customers.length === 0 && (
-          <div className="bg-white rounded-xl border">
+          <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700">
             <EmptyState
               icon={Building2}
               title="No customers yet"
@@ -341,7 +342,7 @@ export function CustomersPage() {
       {/* Add/Edit Form Modal */}
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto shadow-2xl">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-bold text-lg">{editing ? "Edit Customer" : "Add New Customer"}</h2>
               <button onClick={() => setShowForm(false)} className="p-1 rounded hover:bg-gray-100"><X className="size-5 text-gray-500" /></button>
@@ -403,7 +404,7 @@ export function CustomersPage() {
       {/* Delete Confirmation */}
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
             <h2 className="font-bold text-lg mb-2 flex items-center gap-2 text-red-700">
               <Trash2 className="size-5" /> Remove Customer
             </h2>

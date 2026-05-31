@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   ChevronLeft, ChevronRight, Plus, CalendarDays, List, X,
   Clock, User, DollarSign, Briefcase, GripVertical, Zap,
@@ -78,9 +79,11 @@ export function CalendarPage() {
   const [addJobDate,  setAddJobDate]  = useState("");
   const [addJobOpen,  setAddJobOpen]  = useState(false);
 
-  const jobs      = (useQuery(api.jobs.list, {})   ?? []) as ConvexJob[];
-  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const jobs      = (useQuery(api.jobs.list, { organizationId: orgId })      ?? []) as ConvexJob[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
   const updateJob = useMutation(api.jobs.update);
   const [loading,     setLoading]     = useState(true);
   const [dragJobId,   setDragJobId]   = useState<string | null>(null);

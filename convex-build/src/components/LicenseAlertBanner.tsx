@@ -17,7 +17,8 @@ import { useMemo } from "react";
 export function LicenseAlertBanner() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const employees = (useQuery(api.employees.list) ?? []) as Doc<"employees">[];
+  const orgId = user?.organizationId as any;
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as Doc<"employees">[];
 
   const empMap = useMemo(() => {
     const map: Record<string, string> = {};

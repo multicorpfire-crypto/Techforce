@@ -185,7 +185,9 @@ export default defineSchema({
     denialReason: v.optional(v.string()),
     reviewedBy: v.optional(v.string()),
     reviewNote: v.optional(v.string()),
-  }).index("by_employee", ["employeeId"]),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_employee", ["employeeId"])
+    .index("by_org", ["organizationId"]),
 
   vans: defineTable({
     name: v.string(),
@@ -206,7 +208,8 @@ export default defineSchema({
     lastLocationUpdate: v.optional(v.number()),
     status: v.string(),
     notes: v.optional(v.string()),
-  }),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
 
   appointments: defineTable({
     title: v.string(),
@@ -220,7 +223,9 @@ export default defineSchema({
     notes: v.optional(v.string()),
     createdBy: v.optional(v.string()),
     calendarOwner: v.string(),
-  }).index("by_date", ["date"]),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_date", ["date"])
+    .index("by_org", ["organizationId"]),
 
   tasks: defineTable({
     title: v.string(),
@@ -232,7 +237,8 @@ export default defineSchema({
     status: v.string(),
     dueDate: v.optional(v.string()),
     jobId: v.optional(v.id("jobs")),
-  }),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
 
   serviceRequests: defineTable({
     customerId: v.id("customers"),
@@ -325,9 +331,11 @@ export default defineSchema({
     sentDate: v.optional(v.string()),
     acceptedDate: v.optional(v.string()),
     convertedJobId: v.optional(v.id("jobs")),
+    organizationId: v.optional(v.id("organizations")),
   })
     .index("by_customer", ["customerId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_org", ["organizationId"]),
 
   // ── ORGANIZATIONS (multi-company) ────────────────────────────────────────────
   organizations: defineTable({

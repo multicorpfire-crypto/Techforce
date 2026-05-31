@@ -58,6 +58,7 @@ export function DashboardPage() {
   });
 
   const { user } = useAuth();
+  const orgId = user?.organizationId as any;
   const { installPrompt, isInstalled, isIos, handleInstall } = usePwaInstall();
 
   function handleInstallClick() {
@@ -68,15 +69,15 @@ export function DashboardPage() {
     }
   }
 
-  const summary        = useQuery(api.dashboard.summary);
-  const employees      = (useQuery(api.employees.list)         ?? []) as ConvexEmployee[];
-  const jobs           = (useQuery(api.jobs.list, {})          ?? []) as ConvexJob[];
-  const invoices       = (useQuery(api.invoices.list, {})      ?? []) as ConvexInvoice[];
-  const leaks          = (useQuery(api.dashboard.profitLeaks)  ?? []) as { title: string; description: string; impact?: number }[];
-  const customers      = (useQuery(api.customers.list)         ?? []) as ConvexCustomer[];
-  const monthlyRev     = (useQuery(api.dashboard.monthlyRevenue) ?? []) as { month: string; label: string; revenue: number; jobCount: number; completedCount: number }[];
-  const teamWorkload   = (useQuery(api.dashboard.teamWorkload)   ?? []) as { employeeId: string; name: string; role: string; totalJobs: number; thisMonthJobs: number; completedJobs: number; revenue: number }[];
-  const topCustomers   = (useQuery(api.dashboard.topCustomers)   ?? []) as { customerId: string; name: string; revenue: number; jobCount: number; completedCount: number }[];
+  const summary        = useQuery(api.dashboard.summary, { organizationId: orgId });
+  const employees      = (useQuery(api.employees.list, { organizationId: orgId })         ?? []) as ConvexEmployee[];
+  const jobs           = (useQuery(api.jobs.list, { organizationId: orgId })              ?? []) as ConvexJob[];
+  const invoices       = (useQuery(api.invoices.list, { organizationId: orgId })          ?? []) as ConvexInvoice[];
+  const leaks          = (useQuery(api.dashboard.profitLeaks, { organizationId: orgId })  ?? []) as { title: string; description: string; impact?: number }[];
+  const customers      = (useQuery(api.customers.list, { organizationId: orgId })         ?? []) as ConvexCustomer[];
+  const monthlyRev     = (useQuery(api.dashboard.monthlyRevenue, { organizationId: orgId }) ?? []) as { month: string; label: string; revenue: number; jobCount: number; completedCount: number }[];
+  const teamWorkload   = (useQuery(api.dashboard.teamWorkload, { organizationId: orgId })   ?? []) as { employeeId: string; name: string; role: string; totalJobs: number; thisMonthJobs: number; completedJobs: number; revenue: number }[];
+  const topCustomers   = (useQuery(api.dashboard.topCustomers, { organizationId: orgId })   ?? []) as { customerId: string; name: string; revenue: number; jobCount: number; completedCount: number }[];
   const createJob = useMutation(api.jobs.create);
 
   // ── Clock-in (manager) ────────────────────────────────────────────────
@@ -386,7 +387,7 @@ export function DashboardPage() {
               "flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border transition-colors font-medium",
               a.label === "New Job"
                 ? "bg-red-600 text-white border-red-600 hover:bg-red-700"
-                : "bg-white text-gray-700 hover:bg-gray-50"
+                : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
             )}
           >
             <a.icon className="size-3.5" /> {a.label}
@@ -401,7 +402,7 @@ export function DashboardPage() {
             key={stat.title}
             whileHover={{ y: -2, boxShadow: "0 8px 28px rgba(0,0,0,0.09)" }}
             transition={{ type: "spring", stiffness: 400, damping: 28 }}
-            className="bg-white rounded-xl border p-4 sm:p-5 cursor-pointer transition-colors"
+            className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 sm:p-5 cursor-pointer transition-colors"
             onClick={() => navigate(stat.link)}
           >
             <div className="flex items-start justify-between mb-3">
@@ -443,7 +444,7 @@ export function DashboardPage() {
                     onClick={() => !step.done && navigate(step.link)}
                     className={cn(
                       "flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-sm transition-colors",
-                      step.done ? "text-emerald-700" : "bg-white hover:bg-blue-50 text-gray-800 border border-gray-200"
+                      step.done ? "text-emerald-700" : "bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700"
                     )}
                   >
                     <span className={cn(
@@ -750,8 +751,8 @@ export function DashboardPage() {
 
       {/* ── Team Workload ───────────────────────────────────────────────────── */}
       {teamWorkload.length > 0 && (
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <div className="px-5 py-4 border-b flex items-center justify-between">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
+          <div className="px-5 py-4 border-b dark:border-gray-700 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users className="size-4 text-red-600" />
               <h2 className="font-semibold text-sm">Team Workload This Month</h2>

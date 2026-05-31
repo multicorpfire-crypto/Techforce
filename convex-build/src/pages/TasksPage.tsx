@@ -13,7 +13,8 @@ const statusColor: Record<string,string> = { open:"bg-blue-100 text-blue-700", i
 
 export function TasksPage() {
   const { user } = useAuth();
-  const tasks = (useQuery(api.tasks.list) ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const tasks = (useQuery(api.tasks.list, { organizationId: orgId }) ?? []) as any[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", description: "", priority: "medium", assignedTo: "", dueDate: "" });
 
@@ -24,7 +25,7 @@ export function TasksPage() {
   async function handleCreate() {
     if (!form.title) { toast.error("Title required"); return; }
     try {
-      await create({ title: form.title, description: form.description || undefined, priority: form.priority as any, assignedTo: form.assignedTo || undefined, dueDate: form.dueDate || undefined, createdBy: user?.name ?? "Unknown", createdByRole: user?.role ?? "manager" });
+      await create({ title: form.title, description: form.description || undefined, priority: form.priority as any, assignedTo: form.assignedTo || undefined, dueDate: form.dueDate || undefined, createdBy: user?.name ?? "Unknown", createdByRole: user?.role ?? "manager", organizationId: orgId });
       toast.success("Task created");
       setShowForm(false);
       setForm({ title: "", description: "", priority: "medium", assignedTo: "", dueDate: "" });

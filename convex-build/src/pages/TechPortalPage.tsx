@@ -426,12 +426,13 @@ function NavigableJobCalendar({
 export function TechPortalPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const orgId = user?.organizationId as any;
 
-  const employees = (useQuery(api.employees.list)  ?? []) as ConvexEmployee[];
-  const jobs      = (useQuery(api.jobs.list, {})   ?? []) as ConvexJob[];
-  const openJobs  = (useQuery(api.openJobs.list)   ?? []) as ConvexOpenJob[];
-  const timeoffs  = (useQuery(api.timeoff.list)    ?? []) as ConvexTimeOff[];
-  const customers   = (useQuery(api.customers.list) ?? []) as any[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId })  ?? []) as ConvexEmployee[];
+  const jobs      = (useQuery(api.jobs.list, { organizationId: orgId })        ?? []) as ConvexJob[];
+  const openJobs  = (useQuery(api.openJobs.list, { organizationId: orgId })    ?? []) as ConvexOpenJob[];
+  const timeoffs  = (useQuery(api.timeoff.list, { organizationId: orgId })     ?? []) as ConvexTimeOff[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId })   ?? []) as any[];
   const today     = new Date().toISOString().slice(0, 10);
   const todayOff  = timeoffs.filter(t => t.status === "approved" && t.startDate <= today && t.endDate >= today);
 
@@ -453,7 +454,6 @@ export function TechPortalPage() {
     return employees.find(e => techRoles.includes(e.role)) ?? employees[0];
   }, [employees, user?.id, user?.name]);
 
-  const orgId      = user?.organizationId as import("@/convex/_generated/dataModel").Id<"organizations"> | undefined;
   const allReturns = (useQuery(api.jobs.listReturns, { organizationId: orgId }) ?? []) as any[];
   const myReturns  = useMemo(
     () => allReturns.filter((j: any) => String(j.employeeId) === String(currentTech?._id)),

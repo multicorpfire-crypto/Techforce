@@ -327,7 +327,7 @@ function DocsTab({ jobId, jobInvoice, job, userRole }: { jobId: string; jobInvoi
       <div className="space-y-5">
         {/* Invoice section */}
         {jobInvoice && (
-          <div className="bg-white rounded-xl border p-4 space-y-3">
+          <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 space-y-3">
             <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
               <Receipt className="size-3" /> Linked Invoice
             </p>
@@ -369,7 +369,7 @@ function DocsTab({ jobId, jobInvoice, job, userRole }: { jobId: string; jobInvoi
         )}
 
         {/* Uploaded documents */}
-        <div className="bg-white rounded-xl border p-4 space-y-3">
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
               <Paperclip className="size-3" /> Job Documents ({docs.length})
@@ -558,7 +558,7 @@ function AssignedToPanel({
   }
 
   return (
-    <div className="bg-white rounded-xl border p-4 space-y-3">
+    <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
           <Users className="size-3" /> Assigned Team
@@ -705,7 +705,7 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-bold text-lg flex items-center gap-2"><Edit2 className="size-4 text-red-600" /> Edit Job</h2>
           <button onClick={onClose}><X className="size-5 text-gray-400 hover:text-gray-700" /></button>
@@ -808,7 +808,8 @@ export function JobDetailPage() {
     customerContactEmail?: string;
   }) | null | undefined;
 
-  const employees = (useQuery(api.employees.list) ?? []) as Array<{ _id: string; name: string; isActive: boolean }>;
+  const orgId = user?.organizationId as any;
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as Array<{ _id: string; name: string; isActive: boolean }>;
 
   const updateJob     = useMutation(api.jobs.update);
   const createInvoice = useMutation(api.invoices.create);

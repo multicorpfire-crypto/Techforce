@@ -2,9 +2,15 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: { calendarOwner: v.optional(v.string()), date: v.optional(v.string()) },
-  handler: async (ctx, { calendarOwner, date }) => {
-    let appts = await ctx.db.query("appointments").collect();
+  args: {
+    calendarOwner: v.optional(v.string()),
+    date: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  },
+  handler: async (ctx, { calendarOwner, date, organizationId }) => {
+    let appts = organizationId
+      ? await ctx.db.query("appointments").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
+      : await ctx.db.query("appointments").collect();
     if (calendarOwner) appts = appts.filter((a: any) => a.calendarOwner === calendarOwner);
     if (date) appts = appts.filter((a: any) => a.date === date);
     return appts;
@@ -24,6 +30,7 @@ export const create = mutation({
     notes: v.optional(v.string()),
     createdBy: v.optional(v.string()),
     calendarOwner: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("appointments", {
@@ -38,6 +45,7 @@ export const create = mutation({
       notes: args.notes,
       createdBy: args.createdBy,
       calendarOwner: args.calendarOwner ?? "manager",
+      organizationId: args.organizationId,
     });
   },
 });

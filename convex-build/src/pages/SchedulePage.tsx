@@ -44,8 +44,9 @@ export function SchedulePage() {
   const days    = getWeekDays(weekStart);
   const today   = new Date().toISOString().slice(0, 10);
 
-  const allJobs   = (useQuery(api.jobs.list, {}) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const orgId     = user?.organizationId as any;
+  const allJobs   = (useQuery(api.jobs.list, { organizationId: orgId }) ?? []) as any[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const updateJob = useMutation(api.jobs.update);
 
   const weekJobsMap: Record<string, any[]> = Object.fromEntries(days.map(d => [d, []]));

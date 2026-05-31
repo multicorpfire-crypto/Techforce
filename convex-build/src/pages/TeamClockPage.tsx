@@ -56,7 +56,8 @@ function roleLabel(role: string) {
 export function TeamClockPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
-  const employees   = (useQuery(api.employees.list)     ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const employees   = (useQuery(api.employees.list, { organizationId: orgId })     ?? []) as any[];
   const todayEntries = (useQuery(api.timeEntries.listToday) ?? []) as any[];
   const allEntries  = (useQuery(api.timeEntries.listAll)   ?? []) as any[];
 

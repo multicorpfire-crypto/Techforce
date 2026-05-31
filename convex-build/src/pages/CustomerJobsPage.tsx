@@ -77,8 +77,9 @@ export function CustomerJobsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const showRevenue = user?.role === "customer" || user?.role === "manager";
-  const allJobs = (useQuery(api.jobs.list) ?? []) as ConvexJob[];
-  const allCustomers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const orgId = user?.organizationId as any;
+  const allJobs = (useQuery(api.jobs.list, { organizationId: orgId }) ?? []) as ConvexJob[];
+  const allCustomers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
   // Sort by creation time for deterministic ordering, then index by numeric auth ID
   // (demo app — no real auth; customer role maps to a sequential picker ID)
   const customerId = parseInt((user?.id ?? "").replace(/\D/g, "")) || 1;

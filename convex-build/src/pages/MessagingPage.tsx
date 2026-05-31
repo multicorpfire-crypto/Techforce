@@ -345,8 +345,9 @@ export function MessagingPage() {
   const aiInputRef = useRef<HTMLTextAreaElement>(null);
 
   // ── Data queries ──
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const orgId = user?.organizationId as any;
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
   const threads = (useQuery(api.directMessages.listThreads, { myName }) ?? []) as any[];
   const threadMessages = (useQuery(
     api.directMessages.getThread,

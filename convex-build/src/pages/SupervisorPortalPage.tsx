@@ -78,11 +78,14 @@ const GPS_FALLBACK = "39.2156° N, 76.8585° W";
 // ─── Component ────────────────────────────────────────────────────────────
 
 export function SupervisorPortalPage() {
-  const employees  = (useQuery(api.employees.list)  ?? []) as ConvexEmployee[];
-  const jobs       = (useQuery(api.jobs.list)        ?? []) as ConvexJob[];
-  const timeoffs   = (useQuery(api.timeoff.list)     ?? []) as ConvexTimeOff[];
-  const vans       = (useQuery(api.vans.list)         ?? []) as any[];
-  const customers  = (useQuery(api.customers.list)   ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+
+  const employees  = (useQuery(api.employees.list, { organizationId: orgId })  ?? []) as ConvexEmployee[];
+  const jobs       = (useQuery(api.jobs.list, { organizationId: orgId })        ?? []) as ConvexJob[];
+  const timeoffs   = (useQuery(api.timeoff.list, { organizationId: orgId })     ?? []) as ConvexTimeOff[];
+  const vans       = (useQuery(api.vans.list, { organizationId: orgId })         ?? []) as any[];
+  const customers  = (useQuery(api.customers.list, { organizationId: orgId })   ?? []) as any[];
   const today     = new Date().toISOString().slice(0, 10);
   const todayOff  = timeoffs.filter(t => t.status === "approved" && (t.requestedDate ?? "") <= today && (t.endDate ?? today) >= today);
 
@@ -180,7 +183,6 @@ export function SupervisorPortalPage() {
   }
 
   // Supervisor's own clock in/out
-  const { user } = useAuth();
   const supervisorEmpId = user?.id ?? "2";
   const supervisorEmpName = user?.name ?? "Supervisor";
   const [supClockedIn, setSupClockedIn] = useState(() => {

@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "convex/react";
+import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/convex/_generated/api";
 import {
   TrendingUp, TrendingDown, Users, Briefcase, DollarSign, Target,
@@ -76,11 +77,13 @@ export default function AdvancedAnalyticsPage() {
   });
   const [timeRange, setTimeRange] = useState<"week" | "month" | "quarter">("month");
 
-  const summary = useQuery(api.dashboard.summary);
-  const employees = (useQuery(api.employees.list) ?? []) as ConvexEmployee[];
-  const jobs      = (useQuery(api.jobs.list, {})   ?? []) as ConvexJob[];
-  const invoices  = (useQuery(api.invoices.list, {}) ?? []) as ConvexInvoice[];
-  const customers = (useQuery(api.customers.list) ?? []) as ConvexCustomer[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const summary = useQuery(api.dashboard.summary, { organizationId: orgId });
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as ConvexEmployee[];
+  const jobs      = (useQuery(api.jobs.list, { organizationId: orgId })      ?? []) as ConvexJob[];
+  const invoices  = (useQuery(api.invoices.list, { organizationId: orgId })  ?? []) as ConvexInvoice[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as ConvexCustomer[];
 
   // Convert Convex docs to the minimal analytics-compatible shapes.
   // Adapters remap _id → id so cross-entity joins inside the helpers work correctly.

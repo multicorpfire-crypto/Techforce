@@ -63,7 +63,8 @@ export function CustomerRequestsPage() {
   const [tab, setTab]             = useState<"all" | ReqStatus>("all");
   const [reviewing, setReviewing] = useState<ServiceRequest | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const customers = (useQuery(api.customers.list) ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as any[];
   const [saving, setSaving]       = useState(false);
   const [reviewForm, setReviewForm] = useState({ status: "in-review" as ReqStatus, managerMessage: "" });
 

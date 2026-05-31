@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Receipt, DollarSign, Download, TrendingDown, TrendingUp,
   AlertCircle, FileText, Calendar, Building2,
@@ -42,8 +43,10 @@ function fmtCurrency(n: number) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function TaxPage() {
-  const invoices  = (useQuery(api.invoices.list)   ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const invoices  = (useQuery(api.invoices.list, { organizationId: orgId })   ?? []) as any[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const [year, setYear] = useState(new Date().getFullYear());
 
   // ── Revenue for selected year ──

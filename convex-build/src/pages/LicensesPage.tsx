@@ -423,7 +423,8 @@ export function LicensesPage() {
   const role   = user?.role ?? "manager";
   const userId = user?.id ?? "";
 
-  const allEmployees  = (useQuery(api.employees.list) ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const allEmployees  = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const apiEmployees  = allEmployees.filter((e: any) => e.isActive);
   const [, setTick]   = useState(0);
   function refresh() { setTick(t => t + 1); }

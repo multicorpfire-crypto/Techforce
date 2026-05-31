@@ -214,8 +214,9 @@ function CustomerInviteCard({ cust }: { cust: any }) {
 export function InvitesPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
-  const customers = (useQuery(api.customers.list) ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
+  const customers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as any[];
 
 
   return (

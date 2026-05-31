@@ -224,9 +224,10 @@ export function ReportsPage() {
   const existingReport = useQuery(api.reportSchedules.getByUser, { userId: schedUserId });
   const [showSchedule, setShowSchedule] = useState(false);
   const hasSchedule = !!existingReport;
-  const invoices    = (useQuery(api.invoices.list)   ?? []) as any[];
-  const employees   = (useQuery(api.employees.list) ?? []) as any[];
-  const rawJobs     = (useQuery(api.jobs.list)       ?? []) as any[];
+  const orgId = user?.organizationId as any;
+  const invoices    = (useQuery(api.invoices.list, { organizationId: orgId })   ?? []) as any[];
+  const employees   = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
+  const rawJobs     = (useQuery(api.jobs.list, { organizationId: orgId })       ?? []) as any[];
   const jobs        = rawJobs;
   const returnJobs  = rawJobs.filter((j: any) => j.status === "non_compliant");
   const reschedJobs = rawJobs.filter((j: any) => j.status === "reschedule_needed");

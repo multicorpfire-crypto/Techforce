@@ -60,7 +60,8 @@ export function ChatWidget() {
   const searchRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const allEmployees = (useQuery(api.employees.list) ?? []) as Doc<"employees">[];
+  const orgId = user?.organizationId as any;
+  const allEmployees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as Doc<"employees">[];
 
   const isManager = user?.role === "manager";
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
+import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Truck, Plus, X, MapPin } from "lucide-react";
@@ -19,8 +20,10 @@ function statusLabel(van: any) {
 }
 
 export function VansPage() {
-  const vans = (useQuery(api.vans.list) ?? []) as any[];
-  const employees = (useQuery(api.employees.list) ?? []) as any[];
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const vans = (useQuery(api.vans.list, { organizationId: orgId }) ?? []) as any[];
+  const employees = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: "", licensePlate: "", make: "Ford", model: "Transit", year: 2022, color: "White", assignedEmployeeId: "", notes: "" });
 
@@ -29,14 +32,14 @@ export function VansPage() {
   const pollLocations = useMutation(api.vans.locations);
 
   useEffect(() => {
-    const id = setInterval(() => pollLocations({}), 5000);
+    const id = setInterval(() => pollLocations({ organizationId: orgId }), 5000);
     return () => clearInterval(id);
-  }, [pollLocations]);
+  }, [pollLocations, orgId]);
 
   async function handleCreate() {
     if (!form.name || !form.licensePlate) { toast.error("Name and plate required"); return; }
     try {
-      await createVan({ name: form.name, licensePlate: form.licensePlate, make: form.make, model: form.model, year: form.year, color: form.color, assignedEmployeeId: form.assignedEmployeeId ? form.assignedEmployeeId as Id<"employees"> : undefined, notes: form.notes || undefined });
+      await createVan({ name: form.name, licensePlate: form.licensePlate, make: form.make, model: form.model, year: form.year, color: form.color, assignedEmployeeId: form.assignedEmployeeId ? form.assignedEmployeeId as Id<"employees"> : undefined, notes: form.notes || undefined, organizationId: orgId });
       toast.success("Van added");
       setShowForm(false);
     } catch (e) { toast.error(String(e)); }
