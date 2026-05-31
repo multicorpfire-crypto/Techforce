@@ -1,254 +1,247 @@
 import {
-  ArrowLeft,
-  Building2,
-  Calendar,
-  Camera,
-  ChevronDown,
-  ChevronUp,
-  DollarSign,
-  FileText,
-  Image as ImageIcon,
-  MapPin,
-  Paperclip,
-  Phone,
-  Plus,
-  Upload,
-  User,
+  ArrowLeft, Building2, Calendar, CheckCircle2, Clock,
+  DollarSign, FileText, Link as LinkIcon, MapPin, Phone,
+  Plus, RefreshCw, RotateCcw, User, AlertCircle, Wrench,
+  ChevronDown, ChevronUp, CalendarClock, Star,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useState, useMemo } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { useAuth } from "@/contexts/AuthContext";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  type Job,
-  type JobDocument,
-  allCustomerJobs,
-  customers,
-  serviceCategoryColors,
-} from "@/lib/mockData";
+import { AddJobDialog } from "@/components/AddJobDialog";
 
-// ─── Helpers ────────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function getStatusBadge(status: string) {
-  const map: Record<string, string> = {
-    completed: "bg-emerald-600",
-    "in-progress": "bg-blue-600",
-    pending: "bg-slate-500",
-    return: "bg-amber-600",
-    reschedule: "bg-red-600",
-    emergency: "bg-red-700",
-  };
+const STATUS_CONFIG: Record<string, {
+  label: string;
+  bg: string;
+  text: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = {
+  pending:     { label: "Pending",     bg: "bg-amber-100 dark:bg-amber-950/40",    text: "text-amber-700 dark:text-amber-400",    icon: Clock },
+  scheduled:   { label: "Scheduled",   bg: "bg-blue-100 dark:bg-blue-950/40",     text: "text-blue-700 dark:text-blue-400",     icon: Calendar },
+  in_progress: { label: "In Progress", bg: "bg-indigo-100 dark:bg-indigo-950/40", text: "text-indigo-700 dark:text-indigo-400", icon: RefreshCw },
+  completed:   { label: "Completed",   bg: "bg-emerald-100 dark:bg-emerald-950/40",text:"text-emerald-700 dark:text-emerald-400",icon: CheckCircle2 },
+  return:      { label: "Return",      bg: "bg-red-100 dark:bg-red-950/40",        text: "text-red-700 dark:text-red-400",        icon: RotateCcw },
+  reschedule:  { label: "Reschedule",  bg: "bg-purple-100 dark:bg-purple-950/40", text: "text-purple-700 dark:text-purple-400", icon: CalendarClock },
+  will_return: { label: "Will Return", bg: "bg-orange-100 dark:bg-orange-950/40", text: "text-orange-700 dark:text-orange-400", icon: RotateCcw },
+  emergency:   { label: "Emergency",   bg: "bg-red-200 dark:bg-red-950/60",        text: "text-red-800 dark:text-red-300",        icon: AlertCircle },
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const cfg = STATUS_CONFIG[status] ?? { label: status, bg: "bg-gray-100 dark:bg-gray-800", text: "text-gray-600 dark:text-gray-400", icon: Clock };
+  const Icon = cfg.icon;
   return (
-    <Badge className={`${map[status] || "bg-slate-500"} text-[10px] capitalize`}>
-      {status.replace("-", " ")}
-    </Badge>
+    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${cfg.bg} ${cfg.text}`}>
+      <Icon className="size-3" />{cfg.label}
+    </span>
   );
 }
 
-function getServiceBadge(category: string) {
-  const info = serviceCategoryColors[category] || serviceCategoryColors["mixed"];
-  return (
-    <Badge variant="secondary" className={`${info.bg} ${info.text} text-[10px]`}>
-      {info.label}
-    </Badge>
-  );
+function formatDateShort(d?: string) {
+  if (!d) return "—";
+  try {
+    return new Date(d + "T00:00:00").toLocaleDateString("en-US", {
+      month: "short", day: "numeric", year: "numeric",
+    });
+  } catch { return d; }
 }
 
-function getContractBadge(status: string) {
-  if (status === "active") return <Badge variant="default" className="bg-emerald-600 text-[10px]">Active</Badge>;
-  if (status === "expiring") return <Badge variant="default" className="bg-amber-600 text-[10px]">Expiring</Badge>;
-  return <Badge variant="secondary" className="text-[10px]">Pending</Badge>;
+function formatDateGroup(d: string) {
+  if (d === "Unscheduled") return { label: "Unscheduled", past: false, isToday: false };
+  try {
+    const date = new Date(d + "T00:00:00");
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((date.getTime() - today.getTime()) / 86400000);
+    let label = date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    if (diffDays === 0) label = `Today — ${label}`;
+    else if (diffDays === 1) label = `Tomorrow — ${label}`;
+    else if (diffDays < 0) label = `${label} (Past)`;
+    else if (diffDays <= 7) label = `This Week — ${label}`;
+    return { label, past: diffDays < 0, isToday: diffDays === 0 };
+  } catch {
+    return { label: d, past: false, isToday: false };
+  }
 }
 
-function formatDate(dateStr: string) {
-  const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-}
+// ─── Job Card ─────────────────────────────────────────────────────────────────
 
-function formatDateGroup(dateStr: string) {
-  const d = new Date(dateStr + "T00:00:00");
-  const today = new Date("2026-06-10T00:00:00");
-  const diffDays = Math.round((d.getTime() - today.getTime()) / (86400000));
-
-  let label = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-  if (diffDays === 0) label = `Today — ${label}`;
-  else if (diffDays === 1) label = `Tomorrow — ${label}`;
-  else if (diffDays < 0) label = `${label} (Past)`;
-  else if (diffDays <= 7) label = `This Week — ${label}`;
-
-  const isPast = diffDays < 0;
-  const isToday = diffDays === 0;
-  const isSoon = diffDays > 0 && diffDays <= 3;
-  return { label, isPast, isToday, isSoon };
-}
-
-function DocumentItem({ doc }: { doc: JobDocument }) {
-  const iconMap = {
-    photo: <Camera className="size-3.5 text-blue-600" />,
-    pdf: <FileText className="size-3.5 text-red-600" />,
-    document: <FileText className="size-3.5 text-emerald-600" />,
-  };
+function JobCard({ job, isManager }: { job: any; isManager: boolean }) {
+  const navigate = useNavigate();
+  const [expanded, setExpanded] = useState(false);
+  // Job-specific address — independent of the customer's main address
+  const jobAddress = job.locationName || job.customerAddress || "Address not specified";
 
   return (
-    <div className="flex items-center gap-2 py-1.5 px-2 bg-muted/40 rounded-lg text-xs">
-      {iconMap[doc.type]}
-      <span className="font-medium truncate flex-1">{doc.name}</span>
-      <span className="text-muted-foreground shrink-0">{doc.size}</span>
-    </div>
-  );
-}
-
-// ─── Job Card (used in grouped views) ───────────────────────────────────
-
-function JobCard({ job, onToggleDocs, isManager }: { job: Job; onToggleDocs: (id: string) => void; isManager: boolean }) {
-  const [showDocs, setShowDocs] = useState(false);
-  const hasDocuments = job.documents.length > 0;
-
-  return (
-    <div className="border rounded-xl p-4 hover:border-primary/30 transition-colors">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className="font-semibold text-sm">{job.type}</span>
-            {getServiceBadge(job.serviceCategory)}
-            {getStatusBadge(job.status)}
+    <div
+      className="border dark:border-gray-700 rounded-xl bg-white dark:bg-gray-900 hover:border-red-300 dark:hover:border-red-700 transition-colors cursor-pointer"
+      onClick={() => navigate(`/jobs/${job._id}`)}
+    >
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap mb-1">
+              <span className="font-semibold text-sm text-gray-900 dark:text-white">
+                {job.serviceType?.replace(/_/g, " ") ?? "Service"}
+              </span>
+              <StatusBadge status={job.status} />
+              {job.priority === "high" && (
+                <span className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase">
+                  High Priority
+                </span>
+              )}
+            </div>
+            {/* Job address — comes from the job record itself, not customer main address */}
+            <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              <MapPin className="size-3 shrink-0 text-gray-400" />
+              <span className="truncate">{jobAddress}</span>
+            </div>
+            <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-gray-500 dark:text-gray-400">
+              {job.employeeName && (
+                <span className="flex items-center gap-1">
+                  <User className="size-3" />{job.employeeName}
+                </span>
+              )}
+              {job.scheduledDate && (
+                <span className="flex items-center gap-1">
+                  <Calendar className="size-3" />
+                  {formatDateShort(job.scheduledDate)}
+                  {job.scheduledTime ? ` · ${job.scheduledTime}` : ""}
+                </span>
+              )}
+            </div>
+            {job.notes && (
+              <p className="text-xs text-amber-700 dark:text-amber-400 mt-2 bg-amber-50 dark:bg-amber-950/20 rounded px-2 py-1 border border-amber-100 dark:border-amber-900">
+                {job.notes}
+              </p>
+            )}
           </div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-1">
-            <MapPin className="size-3 shrink-0" />
-            <span className="truncate">{job.address}</span>
+          <div className="shrink-0 text-right">
+            {isManager && job.revenue != null && (
+              <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                ${Number(job.revenue).toLocaleString()}
+              </p>
+            )}
+            <button
+              onClick={e => { e.stopPropagation(); setExpanded(x => !x); }}
+              className="mt-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            >
+              {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+            </button>
           </div>
-          <div className="flex items-center gap-3 mt-2 flex-wrap">
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <User className="size-3" /> {job.techName}
-            </span>
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <Calendar className="size-3" /> {formatDate(job.scheduledDate)} · {job.scheduledTime}
-            </span>
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <Calendar className="size-3" /> Due: {formatDate(job.dueDate)}
-            </span>
-          </div>
-          {job.notes && (
-            <p className="text-xs text-amber-700 dark:text-amber-400 mt-2 bg-amber-50/50 dark:bg-amber-950/20 rounded px-2 py-1">
-              📝 {job.notes}
-            </p>
-          )}
-        </div>
-        <div className="text-right shrink-0">
-          {isManager && (
-            <div className="text-sm font-bold text-emerald-600">${job.revenue.toLocaleString()}</div>
-          )}
-          <div className="text-[10px] text-muted-foreground">{job.priority} priority</div>
         </div>
       </div>
 
-      {/* Documents Section */}
-      <div className="mt-3 pt-3 border-t">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => { setShowDocs(!showDocs); onToggleDocs(job.id); }}
-            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Paperclip className="size-3" />
-            {hasDocuments ? `${job.documents.length} document${job.documents.length > 1 ? "s" : ""}` : "No documents"}
-            {hasDocuments && (showDocs ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />)}
-          </button>
-          <Button variant="ghost" size="sm" className="h-6 text-[11px] gap-1 text-primary hover:text-primary">
-            <Upload className="size-3" /> Add File
-          </Button>
-        </div>
-        {showDocs && hasDocuments && (
-          <div className="mt-2 space-y-1.5">
-            {job.documents.map(doc => (
-              <DocumentItem key={doc.id} doc={doc} />
+      {expanded && (
+        <div
+          className="border-t dark:border-gray-700 px-4 py-3 bg-gray-50 dark:bg-gray-800/50 rounded-b-xl text-xs space-y-2"
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {[
+              ["Job ID",     job._id?.slice(-8)],
+              ["Quantity",   job.quantity],
+              ["Cert",       job.certificationRequired],
+              ["Recurring",  job.recurringFrequency ?? "One-time"],
+              ["Status",     job.status],
+            ].filter(([, v]) => v).map(([label, value]) => (
+              <div key={String(label)}>
+                <p className="text-gray-400 dark:text-gray-500 mb-0.5">{label}</p>
+                <p className="font-medium text-gray-700 dark:text-gray-300">{String(value)}</p>
+              </div>
             ))}
           </div>
-        )}
-      </div>
+          <button
+            onClick={() => navigate(`/jobs/${job._id}`)}
+            className="text-xs text-red-600 dark:text-red-400 hover:underline flex items-center gap-1"
+          >
+            <LinkIcon className="size-3" /> Open full job detail
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── Main Component ─────────────────────────────────────────────────────
+// ─── Main Component ───────────────────────────────────────────────────────────
 
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const isManager = user?.role === "manager";
-  const customer = customers.find(c => c.id === id);
-  const [selectedLocation, setSelectedLocation] = useState<string>("all");
-  const [groupBy, setGroupBy] = useState<"dueDate" | "serviceType">("dueDate");
-  const [_expandedDocs, setExpandedDocs] = useState<Set<string>>(new Set());
+  const isManager = ["manager", "admin"].includes(user?.role ?? "");
 
-  const customerJobs = useMemo(() => {
-    if (!customer) return [];
-    let jobs = allCustomerJobs.filter(j => j.customerId === customer.id);
-    // dedupe by job id
-    const seen = new Set<string>();
-    jobs = jobs.filter(j => {
-      if (seen.has(j.id)) return false;
-      seen.add(j.id);
-      return true;
-    });
-    if (selectedLocation !== "all") {
-      jobs = jobs.filter(j => j.locationId === selectedLocation);
-    }
-    return jobs;
-  }, [customer, selectedLocation]);
+  const customer  = useQuery(api.customers.get, id ? { id: id as Id<"customers"> } : "skip");
+  const locations = (useQuery(api.customers.listLocations, id ? { customerId: id as Id<"customers"> } : "skip") ?? []) as any[];
+  const jobs      = (useQuery(api.jobs.search, id ? { customerId: id as Id<"customers"> } : "skip") ?? []) as any[];
+
+  const [selectedLocation, setSelectedLocation] = useState<string>("all");
+  const [groupBy, setGroupBy] = useState<"date" | "serviceType">("date");
+  const [addJobOpen, setAddJobOpen] = useState(false);
+
+  const filteredJobs = useMemo(() => {
+    if (selectedLocation === "all") return jobs;
+    return jobs.filter((j: any) => j.locationId === selectedLocation);
+  }, [jobs, selectedLocation]);
 
   const groupedJobs = useMemo(() => {
-    if (groupBy === "dueDate") {
-      const groups = new Map<string, Job[]>();
-      customerJobs.forEach(j => {
-        const key = j.dueDate;
+    if (groupBy === "date") {
+      const groups = new Map<string, any[]>();
+      filteredJobs.forEach((j: any) => {
+        const key = j.scheduledDate ?? "Unscheduled";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(j);
+      });
+      return Array.from(groups.entries())
+        .sort(([a], [b]) => {
+          if (a === "Unscheduled") return 1;
+          if (b === "Unscheduled") return -1;
+          return b.localeCompare(a);
+        })
+        .map(([date, jobList]) => ({
+          key: date,
+          ...formatDateGroup(date),
+          jobs: jobList,
+        }));
+    } else {
+      const groups = new Map<string, any[]>();
+      filteredJobs.forEach((j: any) => {
+        const key = j.serviceType ?? "Other";
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(j);
       });
       return Array.from(groups.entries())
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, jobs]) => ({
-          key: date,
-          ...formatDateGroup(date),
-          jobs: jobs.sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime)),
+        .map(([type, jobList]) => ({
+          key: type,
+          label: type.replace(/_/g, " "),
+          past: false,
+          isToday: false,
+          jobs: jobList,
         }));
-    } else {
-      const categories = ["suppression", "extinguisher", "sprinkler", "exit-light", "mixed"];
-      return categories
-        .map(cat => {
-          const jobs = customerJobs.filter(j => j.serviceCategory === cat);
-          if (jobs.length === 0) return null;
-          const info = serviceCategoryColors[cat];
-          return {
-            key: cat,
-            label: `${info.label} Jobs`,
-            isPast: false,
-            isToday: false,
-            isSoon: false,
-            jobs: jobs.sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
-          };
-        })
-        .filter(Boolean) as { key: string; label: string; isPast: boolean; isToday: boolean; isSoon: boolean; jobs: Job[] }[];
     }
-  }, [customerJobs, groupBy]);
+  }, [filteredJobs, groupBy]);
 
-  // Stats
-  const totalRevenue = customerJobs.reduce((s, j) => s + j.revenue, 0);
-  const completedCount = customerJobs.filter(j => j.status === "completed").length;
-  const pendingCount = customerJobs.filter(j => j.status === "pending").length;
-  const totalDocs = customerJobs.reduce((s, j) => s + j.documents.length, 0);
+  // KPI totals
+  const totalRevenue   = jobs.reduce((s: number, j: any) => s + (Number(j.revenue) || 0), 0);
+  const completedCount = jobs.filter((j: any) => j.status === "completed").length;
+  const pendingCount   = jobs.filter((j: any) => ["pending", "scheduled"].includes(j.status)).length;
 
-  if (!customer) {
+  if (customer === undefined) {
+    return (
+      <div className="flex items-center justify-center h-64 text-gray-400 dark:text-gray-600 text-sm gap-2">
+        <div className="animate-spin size-4 border-2 border-gray-300 border-t-red-600 rounded-full" />
+        Loading customer…
+      </div>
+    );
+  }
+  if (customer === null) {
     return (
       <div className="text-center py-12">
-        <h2 className="text-lg font-bold">Customer not found</h2>
-        <Link to="/customers" className="text-primary underline text-sm mt-2 inline-block">
+        <Building2 className="size-10 text-gray-300 mx-auto mb-3" />
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white">Customer not found</h2>
+        <Link to="/customers" className="text-red-600 underline text-sm mt-2 inline-block">
           ← Back to Customers
         </Link>
       </div>
@@ -261,238 +254,223 @@ export function CustomerDetailPage() {
       <div>
         <Link
           to="/customers"
-          className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 mb-3 transition-colors"
+          className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 flex items-center gap-1 mb-3"
         >
           <ArrowLeft className="size-3" /> Back to Customers
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-              <Building2 className="size-6 text-primary shrink-0" />
+            <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2 text-gray-900 dark:text-white">
+              <Building2 className="size-6 text-red-600 shrink-0" />
               {customer.name}
             </h1>
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <Badge variant="secondary" className="text-[10px]">{customer.type}</Badge>
-              {getContractBadge(customer.contractStatus)}
-              <span className="text-xs text-muted-foreground">{customer.locations.length} location{customer.locations.length > 1 ? "s" : ""}</span>
+            <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-gray-500 dark:text-gray-400">
+              {customer.facilityType && (
+                <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 font-medium">
+                  {customer.facilityType}
+                </span>
+              )}
+              <span className={`px-2 py-0.5 rounded-full font-medium ${
+                customer.isActive !== false
+                  ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                  : "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400"
+              }`}>
+                {customer.isActive !== false ? "Active" : "Inactive"}
+              </span>
             </div>
-            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1"><User className="size-3" /> {customer.contact}</span>
-              <span className="flex items-center gap-1"><Phone className="size-3" /> {customer.phone}</span>
+            <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
+              {customer.contactName && (
+                <span className="flex items-center gap-1"><User className="size-3" />{customer.contactName}</span>
+              )}
+              {customer.contactPhone && (
+                <span className="flex items-center gap-1"><Phone className="size-3" />{customer.contactPhone}</span>
+              )}
+              {customer.address && (
+                <span className="flex items-center gap-1"><MapPin className="size-3" />{customer.address}</span>
+              )}
             </div>
           </div>
-          <Button size="sm" className="gap-1.5 self-start">
-            <Plus className="size-3.5" /> New Job
-          </Button>
+          {isManager && (
+            <button
+              onClick={() => setAddJobOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors self-start"
+            >
+              <Plus className="size-4" /> New Job
+            </button>
+          )}
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className={`grid gap-3 ${isManager ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2 lg:grid-cols-3"}`}>
         {isManager && (
-          <Card>
-            <CardContent className="p-4 text-center">
-              <DollarSign className="size-4 text-emerald-600 mx-auto mb-1" />
-              <div className="text-xl font-extrabold text-emerald-600">${totalRevenue.toLocaleString()}</div>
-              <div className="text-xs text-muted-foreground">Total Revenue</div>
-            </CardContent>
-          </Card>
+          <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
+            <DollarSign className="size-4 text-emerald-600 mx-auto mb-1" />
+            <div className="text-xl font-extrabold text-emerald-600">${totalRevenue.toLocaleString()}</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">Total Revenue</div>
+          </div>
         )}
-        <Card>
-          <CardContent className="p-4 text-center">
-            <Building2 className="size-4 text-primary mx-auto mb-1" />
-            <div className="text-xl font-extrabold">{customerJobs.length}</div>
-            <div className="text-xs text-muted-foreground">Total Jobs</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <Calendar className="size-4 text-blue-600 mx-auto mb-1" />
-            <div className="text-xl font-extrabold">{completedCount}<span className="text-muted-foreground font-normal text-sm"> / {pendingCount} pending</span></div>
-            <div className="text-xs text-muted-foreground">Completed</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <Paperclip className="size-4 text-amber-600 mx-auto mb-1" />
-            <div className="text-xl font-extrabold">{totalDocs}</div>
-            <div className="text-xs text-muted-foreground">Documents</div>
-          </CardContent>
-        </Card>
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
+          <Wrench className="size-4 text-red-600 mx-auto mb-1" />
+          <div className="text-xl font-extrabold text-gray-900 dark:text-white">{jobs.length}</div>
+          <div className="text-xs text-gray-500 dark:text-gray-400">Total Jobs</div>
+        </div>
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
+          <CheckCircle2 className="size-4 text-blue-600 mx-auto mb-1" />
+          <div className="text-xl font-extrabold text-gray-900 dark:text-white">
+            {completedCount}
+            <span className="text-gray-400 dark:text-gray-500 font-normal text-sm"> / {pendingCount} pending</span>
+          </div>
+          <div className="text-xs text-gray-500 dark:text-gray-400">Completed</div>
+        </div>
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 text-center">
+          <MapPin className="size-4 text-amber-600 mx-auto mb-1" />
+          <div className="text-xl font-extrabold text-gray-900 dark:text-white">{locations.length}</div>
+          <div className="text-xs text-gray-500 dark:text-gray-400">Locations</div>
+        </div>
       </div>
 
-      {/* Locations */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <MapPin className="size-4 text-primary" />
-            Locations
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+      {/* Service Locations — customer's registered locations (separate from job addresses) */}
+      {locations.length > 0 && (
+        <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
+          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5 mb-3">
+            <MapPin className="size-4 text-red-500" /> Service Locations
+            <span className="text-xs text-gray-400 dark:text-gray-500 font-normal ml-1">— filter jobs by location</span>
+          </h2>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setSelectedLocation("all")}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
                 selectedLocation === "all"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "hover:bg-muted/50 border-muted"
+                  ? "bg-red-600 text-white border-red-600"
+                  : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
               }`}
             >
-              All Locations ({customerJobs.length})
+              All ({jobs.length})
             </button>
-            {customer.locations.map(loc => {
-              const locJobCount = allCustomerJobs.filter(j => j.customerId === customer.id && j.locationId === loc.id).length;
+            {locations.map((loc: any) => {
+              const count = jobs.filter((j: any) => j.locationId === loc._id).length;
               return (
                 <button
-                  key={loc.id}
-                  onClick={() => setSelectedLocation(loc.id)}
+                  key={loc._id}
+                  onClick={() => setSelectedLocation(loc._id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                    selectedLocation === loc.id
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "hover:bg-muted/50 border-muted"
+                    selectedLocation === loc._id
+                      ? "bg-red-600 text-white border-red-600"
+                      : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5">
-                    {loc.isPrimary && <span className="text-[9px]">★</span>}
-                    {loc.name} ({locJobCount})
-                  </div>
+                  <span className="flex items-center gap-1">
+                    {loc.isPrimary && <Star className="size-2.5 fill-current" />}
+                    {loc.name} ({count})
+                  </span>
                 </button>
               );
             })}
           </div>
-          {selectedLocation !== "all" && (
-            <div className="mt-3 text-xs text-muted-foreground flex items-center gap-1.5">
-              <MapPin className="size-3" />
-              {customer.locations.find(l => l.id === selectedLocation)?.address}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Group By Toggle */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold">Jobs ({customerJobs.length})</h2>
-        <div className="flex gap-1 bg-muted/50 rounded-lg p-0.5">
-          <button
-            onClick={() => setGroupBy("dueDate")}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-              groupBy === "dueDate" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            By Due Date
-          </button>
-          <button
-            onClick={() => setGroupBy("serviceType")}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-              groupBy === "serviceType" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            By Service Type
-          </button>
-        </div>
-      </div>
-
-      {/* Grouped Jobs */}
-      {groupedJobs.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-muted-foreground">
-            No jobs found for this location.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          {groupedJobs.map(group => (
-            <div key={group.key}>
-              <div className="flex items-center gap-2 mb-3">
-                <div className={`h-6 w-1 rounded-full ${
-                  group.isToday ? "bg-primary" : group.isSoon ? "bg-amber-500" : group.isPast ? "bg-muted-foreground/40" : "bg-muted-foreground/20"
-                }`} />
-                <h3 className={`text-sm font-bold ${group.isPast ? "text-muted-foreground" : ""}`}>
-                  {group.label}
-                </h3>
-                <Badge variant="secondary" className="text-[10px]">{group.jobs.length} job{group.jobs.length > 1 ? "s" : ""}</Badge>
-                {isManager && (
-                  <span className="text-xs text-emerald-600 font-semibold ml-auto">
-                    ${group.jobs.reduce((s, j) => s + j.revenue, 0).toLocaleString()}
-                  </span>
-                )}
+          {selectedLocation !== "all" && (() => {
+            const loc = locations.find((l: any) => l._id === selectedLocation);
+            return loc ? (
+              <div className="mt-3 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-3 flex-wrap">
+                {loc.address && <span className="flex items-center gap-1"><MapPin className="size-3 text-gray-400" />{loc.address}</span>}
+                {loc.contactName && <span className="flex items-center gap-1"><User className="size-3" />{loc.contactName}</span>}
+                {loc.contactPhone && <span className="flex items-center gap-1"><Phone className="size-3" />{loc.contactPhone}</span>}
               </div>
-              <div className="space-y-3 ml-3">
-                {group.jobs.map(job => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    isManager={isManager}
-                    onToggleDocs={(id) => {
-                      setExpandedDocs(prev => {
-                        const next = new Set(prev);
-                        if (next.has(id)) next.delete(id);
-                        else next.add(id);
-                        return next;
-                      });
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
+            ) : null;
+          })()}
         </div>
       )}
 
-      {/* Pricing Table */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <DollarSign className="size-4 text-emerald-600" />
-            Service Pricing
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-muted/50 rounded-lg p-3 text-center">
-              <div className="text-[10px] text-muted-foreground mb-1">Extinguisher</div>
-              <div className="text-sm font-bold">{customer.extinguisher}</div>
-            </div>
-            <div className="bg-muted/50 rounded-lg p-3 text-center">
-              <div className="text-[10px] text-muted-foreground mb-1">Suppression</div>
-              <div className="text-sm font-bold">{customer.suppression}</div>
-            </div>
-            <div className="bg-muted/50 rounded-lg p-3 text-center">
-              <div className="text-[10px] text-muted-foreground mb-1">Sprinkler</div>
-              <div className="text-sm font-bold">{customer.sprinkler}</div>
-            </div>
-            <div className="bg-muted/50 rounded-lg p-3 text-center">
-              <div className="text-[10px] text-muted-foreground mb-1">Exit Light</div>
-              <div className="text-sm font-bold">{customer.exitLight}</div>
-            </div>
+      {/* Jobs */}
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+            Jobs ({filteredJobs.length}{selectedLocation !== "all" ? " at this location" : ""})
+          </h2>
+          <div className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
+            {(["date", "serviceType"] as const).map(g => (
+              <button
+                key={g}
+                onClick={() => setGroupBy(g)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
+                  groupBy === g
+                    ? "bg-white dark:bg-gray-900 shadow-sm text-gray-900 dark:text-white"
+                    : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                }`}
+              >
+                {g === "date" ? "By Date" : "By Service"}
+              </button>
+            ))}
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Upload Section */}
-      <Card className="border-dashed border-2 border-primary/20 bg-primary/5">
-        <CardContent className="p-6 text-center">
-          <div className="flex items-center justify-center gap-3 mb-3">
-            <div className="p-2 rounded-lg bg-primary/10">
-              <ImageIcon className="size-5 text-primary" />
-            </div>
-            <div className="p-2 rounded-lg bg-primary/10">
-              <FileText className="size-5 text-primary" />
-            </div>
-            <div className="p-2 rounded-lg bg-primary/10">
-              <Camera className="size-5 text-primary" />
-            </div>
+        {filteredJobs.length === 0 ? (
+          <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-10 text-center text-gray-400 dark:text-gray-600">
+            <Wrench className="size-10 mx-auto mb-2 opacity-30" />
+            <p className="font-medium text-sm text-gray-500 dark:text-gray-400">No jobs found</p>
+            {selectedLocation !== "all" && (
+              <button
+                onClick={() => setSelectedLocation("all")}
+                className="text-xs text-red-600 dark:text-red-400 hover:underline mt-1"
+              >
+                Show all locations
+              </button>
+            )}
+            {isManager && (
+              <button
+                onClick={() => setAddJobOpen(true)}
+                className="mt-3 text-xs text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 mx-auto"
+              >
+                <Plus className="size-3" /> Schedule first job
+              </button>
+            )}
           </div>
-          <p className="text-sm font-semibold mb-1">Upload Documents & Photos</p>
-          <p className="text-xs text-muted-foreground mb-3">
-            Drag and drop files here, or click to browse. Supports photos, PDFs, and documents.
-          </p>
-          <Button size="sm" className="gap-1.5">
-            <Upload className="size-3.5" /> Browse Files
-          </Button>
-        </CardContent>
-      </Card>
+        ) : (
+          <div className="space-y-6">
+            {groupedJobs.map(group => (
+              <div key={group.key}>
+                <div className="flex items-center gap-2 mb-3">
+                  <div className={`h-5 w-1 rounded-full ${group.past ? "bg-gray-300 dark:bg-gray-600" : group.isToday ? "bg-emerald-500" : "bg-red-500"}`} />
+                  <h3 className={`text-sm font-bold ${group.past ? "text-gray-400 dark:text-gray-600" : "text-gray-900 dark:text-white"}`}>
+                    {group.label}
+                  </h3>
+                  <span className="text-xs text-gray-400 dark:text-gray-600 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
+                    {group.jobs.length}
+                  </span>
+                  {isManager && (
+                    <span className="ml-auto text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      ${group.jobs.reduce((s: number, j: any) => s + (Number(j.revenue) || 0), 0).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-3 ml-3">
+                  {group.jobs.map((job: any) => (
+                    <JobCard key={job._id} job={job} isManager={isManager} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Customer Notes */}
+      {(customer as any).notes && (
+        <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-xl p-4">
+          <h2 className="text-xs font-semibold text-amber-800 dark:text-amber-300 mb-1 flex items-center gap-1">
+            <FileText className="size-3.5" /> Notes
+          </h2>
+          <p className="text-sm text-amber-700 dark:text-amber-400">{(customer as any).notes}</p>
+        </div>
+      )}
+
+      {/* Add Job Dialog — pre-filled with this customer; address is blank so user picks from saved locations */}
+      <AddJobDialog
+        open={addJobOpen}
+        onClose={() => setAddJobOpen(false)}
+        initialCustomerId={id}
+        onSaved={() => {}}
+      />
     </div>
   );
 }

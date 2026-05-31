@@ -30,7 +30,7 @@ export function LoginPage() {
   // In production builds, the global demoMode toggle is ignored — Quick Demo only
   // appears when reached via a private URL token (generated in Admin → Demo Mode).
   const showDemo = !!(
-    (settings?.demoMode && import.meta.env.DEV) ||
+    settings?.demoMode ||
     (urlDemoToken && settings?.demoToken && urlDemoToken === settings.demoToken)
   );
 

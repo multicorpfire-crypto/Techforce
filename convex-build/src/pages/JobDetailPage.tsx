@@ -1,3 +1,12 @@
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+// Fix Leaflet default marker icons (webpack/vite asset path issue)
+delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "/leaflet/marker-icon-2x.png",
+  iconUrl:       "/leaflet/marker-icon.png",
+  shadowUrl:     "/leaflet/marker-shadow.png",
+});
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";

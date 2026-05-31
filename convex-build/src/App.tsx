@@ -101,6 +101,13 @@ function NotTech({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Guard: blocks superadmin from org-specific customer/employee data pages
+function NotSuperAdmin({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === "superadmin") return <Navigate to="/admin" replace />;
+  return <>{children}</>;
+}
+
 // Role-specific portal redirect from /dashboard
 function DashboardRoute() {
   const { user } = useAuth();
@@ -156,8 +163,8 @@ function App() {
 
               {/* Management */}
               <Route path="/employees"     element={<NotTech><EmployeesPage /></NotTech>} />
-              <Route path="/customers"     element={<NotTech><CustomersPage /></NotTech>} />
-              <Route path="/customers/:id" element={<NotTech><CustomerDetailPage /></NotTech>} />
+              <Route path="/customers"     element={<NotTech><NotSuperAdmin><CustomersPage /></NotSuperAdmin></NotTech>} />
+              <Route path="/customers/:id" element={<NotTech><NotSuperAdmin><CustomerDetailPage /></NotSuperAdmin></NotTech>} />
               <Route path="/catalogs"      element={<NotTech><CatalogPage /></NotTech>} />
               <Route path="/gps-tracking"  element={<NotTech><GPSTrackingPage /></NotTech>} />
               <Route path="/equipment"     element={<NotTech><EquipmentPage /></NotTech>} />

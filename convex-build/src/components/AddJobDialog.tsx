@@ -91,7 +91,7 @@ export function AddJobDialog({
     setCustomerId(prefill?._id ?? "");
     setCustomerName(prefill?.name ?? "");
     setIsNewCustomer(false);
-    setAddress(prefill?.address ?? "");
+    setAddress(""); // Don't auto-fill address; customer locations appear as suggestions
     setLocationId(undefined);
     setServiceType("");
     setEmployeeId("");
@@ -111,13 +111,8 @@ export function AddJobDialog({
       setCustomerId(customer._id);
       setCustomerName(customer.name);
       setIsNewCustomer(false);
-      // Auto-fill address from primary location or customer address
-      const primaryLoc = (locations as any[]).find((l: any) => l.isPrimary) ?? (locations as any[])[0];
-      setAddress(primaryLoc?.address ?? customer.address ?? "");
-      setLocationId(primaryLoc?._id);
-      // Auto-fill zip from address
-      const zip = (primaryLoc?.address ?? customer.address ?? "").match(/\b\d{5}(?:-\d{4})?\b/)?.[0] ?? "";
-      setZipCode(zip);
+      setAddress(""); // Clear — saved locations appear as dropdown suggestions when user focuses address field
+      setLocationId(undefined);
     } else {
       setCustomerId("");
       setCustomerName(rawName);
@@ -128,16 +123,13 @@ export function AddJobDialog({
     }
   }
 
-  // When locations load for the selected customer, auto-fill address
+  // When locations load for selected customer — do NOT auto-fill; show as dropdown suggestions instead
   useEffect(() => {
-    if (customerId && locations.length > 0 && !address) {
-      const primaryLoc = locations.find((l: any) => l.isPrimary) ?? locations[0];
-      if (primaryLoc) {
-        setAddress(primaryLoc.address);
-        setLocationId(primaryLoc._id);
-      }
+    if (!customerId) {
+      setAddress("");
+      setLocationId(undefined);
     }
-  }, [locations.length, customerId]);
+  }, [customerId]);
 
   function handleAddressChange(addr: string, locId?: string) {
     setAddress(addr);

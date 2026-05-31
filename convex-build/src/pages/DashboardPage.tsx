@@ -334,7 +334,7 @@ export function DashboardPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setEmergencyOpen(false)} className="px-4 py-2 text-sm border rounded-lg hover:bg-gray-50 transition-colors">Cancel</button>
+              <button onClick={() => setEmergencyOpen(false)} className="px-4 py-2 text-sm border dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors dark:text-gray-200">Cancel</button>
               <button
                 disabled={!emergencyForm.customerId || emergencySaving}
                 onClick={handleEmergencyDispatch}
@@ -677,13 +677,13 @@ export function DashboardPage() {
                 key={emp._id}
                 className={cn(
                   "rounded-xl border p-4 cursor-pointer hover:shadow-sm transition-all",
-                  isDanger ? "border-red-300 bg-red-50/50" : isWarning ? "border-amber-200 bg-amber-50/30" : "hover:border-red-600/30"
+                  isDanger ? "border-red-300 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20" : isWarning ? "border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/15" : "hover:border-red-600/30 dark:border-gray-700"
                 )}
                 onClick={() => navigate("/employees")}
               >
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    <div className="size-8 rounded-full bg-red-100 flex items-center justify-center text-[10px] font-bold text-red-700">
+                    <div className="size-8 rounded-full bg-red-100 dark:bg-red-950 flex items-center justify-center text-[10px] font-bold text-red-700 dark:text-red-400">
                       {initials(emp.name)}
                     </div>
                     <div>
@@ -817,19 +817,19 @@ export function DashboardPage() {
             <p className="text-center text-sm text-gray-400 py-8">No jobs yet — load demo data</p>
           )}
           {[...jobs].sort((a, b) => (b._creationTime ?? 0) - (a._creationTime ?? 0)).slice(0, 6).map(job => (
-            <div key={job._id} className="px-5 py-3 flex items-center justify-between hover:bg-gray-50 transition-colors cursor-pointer" onClick={() => navigate("/jobs")}>
+            <div key={job._id} className="px-5 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer" onClick={() => navigate("/jobs")}>
               <div>
-                <p className="text-sm font-medium text-gray-900">{job.customerName ?? "Unknown"}</p>
-                <p className="text-xs text-gray-500">{job.serviceType?.replace(/_/g, " ")} · {job.scheduledDate ?? "TBD"}</p>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">{job.customerName ?? "Unknown"}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{job.serviceType?.replace(/_/g, " ")} · {job.scheduledDate ?? "TBD"}</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-sm font-semibold text-gray-900">{formatCurrency(job.revenue ?? 0)}</span>
+                <span className="text-sm font-semibold text-gray-900 dark:text-white">{formatCurrency(job.revenue ?? 0)}</span>
                 <span className={cn(
                   "text-xs px-2 py-0.5 rounded-full font-medium",
-                  job.status === "completed" ? "bg-emerald-100 text-emerald-700" :
-                  job.status === "in_progress" ? "bg-blue-100 text-blue-700" :
-                  job.status === "return" || job.status === "will_return" ? "bg-amber-100 text-amber-700" :
-                  "bg-gray-100 text-gray-600"
+                  job.status === "completed" ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400" :
+                  job.status === "in_progress" ? "bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400" :
+                  job.status === "return" || job.status === "will_return" ? "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400" :
+                  "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
                 )}>
                   {job.status?.replace(/_/g, " ")}
                 </span>
