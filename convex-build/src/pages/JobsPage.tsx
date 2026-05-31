@@ -359,7 +359,7 @@ export function JobsPage() {
                 )}
                 <th className="px-4 py-3 text-left">
                   <button className="flex items-center gap-1 hover:text-gray-800 dark:text-gray-200 dark:hover:text-gray-100" onClick={() => toggleSort("customerName")}>
-                    Customer <SortIcon field="customerName" />
+                    Job <SortIcon field="customerName" />
                   </button>
                 </th>
                 <th className="px-4 py-3 text-left">Location</th>
@@ -408,8 +408,11 @@ export function JobsPage() {
                       />
                     </td>
                   )}
-                  <td className="px-4 py-3 font-semibold cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
-                    {job.customerName}
+                  <td className="px-4 py-3 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
+                    <span className="font-semibold block leading-tight">
+                      {job.jobName || job.serviceType.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())}
+                    </span>
+                    <span className="text-xs text-gray-400 dark:text-gray-500">{job.customerName}</span>
                   </td>
                   <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     {job.locationName
