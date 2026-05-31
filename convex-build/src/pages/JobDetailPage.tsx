@@ -1018,6 +1018,7 @@ export function JobDetailPage() {
   const jobInvoice    = allInvoices.find((inv: any) => inv.jobId === id);
 
   const [tab, setTab]             = useState<Tab>("info");
+  const [mapKey, setMapKey]       = useState(0);
   const [saving, setSaving]       = useState(false);
   const [notesEdit, setNotesEdit] = useState("");
   const [editingNotes, setEditingNotes] = useState(false);
@@ -1142,7 +1143,7 @@ export function JobDetailPage() {
           {/* Tab bar */}
           <div className="flex border-b bg-white dark:bg-gray-900 dark:border-gray-700">
             {TABS.map(({ id: tabId, label, icon: Icon }) => (
-              <button key={tabId} onClick={() => setTab(tabId)}
+              <button key={tabId} onClick={() => { setTab(tabId); if (tabId === "map") setMapKey(k => k + 1); }}
                 className={`flex items-center gap-1.5 px-4 md:px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px
                   ${tab === tabId ? "text-red-600 border-red-600" : "text-gray-500 border-transparent hover:text-gray-800 hover:bg-gray-50"}`}>
                 <Icon className="size-3.5" />{label}
@@ -1322,7 +1323,7 @@ export function JobDetailPage() {
                   </a>
                 </div>
                 {job.customerAddress
-                  ? <MapTab address={job.customerAddress} />
+                  ? <MapTab key={mapKey} address={job.customerAddress} />
                   : <div className="flex flex-col items-center justify-center gap-2 py-16 text-gray-400 text-sm"><MapPin className="size-8 text-gray-300" />No address on record</div>
                 }
               </div>

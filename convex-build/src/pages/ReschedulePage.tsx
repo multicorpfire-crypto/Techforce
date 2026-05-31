@@ -73,7 +73,7 @@ export function ReschedulePage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <CalendarClock className="size-6 text-purple-600" /> Reschedule Queue
           </h1>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             Jobs awaiting rescheduling — follow-up flagged jobs require manager sign-off first
           </p>
         </div>
@@ -81,16 +81,16 @@ export function ReschedulePage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs text-gray-500">Total</p>
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Total</p>
           <p className="text-2xl font-bold text-purple-600">{visible.length}</p>
         </div>
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs text-gray-500">Blocked (follow-up)</p>
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Blocked (follow-up)</p>
           <p className="text-2xl font-bold text-red-600">{blocked.length}</p>
         </div>
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs text-gray-500">Ready to Schedule</p>
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl p-4">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Ready to Schedule</p>
           <p className="text-2xl font-bold text-green-600">{free.length}</p>
         </div>
       </div>
@@ -100,9 +100,9 @@ export function ReschedulePage() {
         <div>
           <div className="flex items-center gap-2 mb-3">
             <Lock className="size-4 text-red-600" />
-            <h2 className="font-semibold text-red-700">Blocked — Requires Follow-up Confirmation</h2>
+            <h2 className="font-semibold text-red-700 dark:text-red-400">Blocked — Requires Follow-up Confirmation</h2>
           </div>
-          <div className="bg-red-50 border border-red-200 rounded-xl p-3 mb-3 text-sm text-red-800 flex items-center gap-2">
+          <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3 mb-3 text-sm text-red-800 dark:text-red-300 flex items-center gap-2">
             <AlertTriangle className="size-4 shrink-0" />
             These jobs have required follow-up notes. A <strong className="mx-1">manager</strong> must review and confirm before the job can be scheduled again.
           </div>
@@ -135,7 +135,7 @@ export function ReschedulePage() {
         <div>
           <div className="flex items-center gap-2 mb-3">
             <Unlock className="size-4 text-green-600" />
-            <h2 className="font-semibold text-green-700">Ready to Reschedule</h2>
+            <h2 className="font-semibold text-green-700 dark:text-green-400">Ready to Reschedule</h2>
           </div>
           <div className="space-y-3">
             {free.map((job: any) => (
@@ -162,8 +162,8 @@ export function ReschedulePage() {
       )}
 
       {visible.length === 0 && (
-        <div className="bg-white border rounded-xl py-20 flex flex-col items-center gap-3 text-gray-400">
-          <CheckCircle2 className="size-12 text-gray-200" />
+        <div className="bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl py-20 flex flex-col items-center gap-3 text-gray-400 dark:text-gray-500">
+          <CheckCircle2 className="size-12 text-gray-200 dark:text-gray-700" />
           <p className="font-medium">Reschedule queue is empty!</p>
         </div>
       )}
@@ -185,40 +185,42 @@ function RescheduleCard({
   onChangeStatus: (s: string) => void; onClick: () => void;
 }) {
   return (
-    <div className={`bg-white border rounded-xl overflow-hidden ${blocked ? "border-red-200" : "border-purple-100"}`}>
+    <div className={`bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl overflow-hidden ${blocked ? "border-red-200 dark:border-red-800" : "border-purple-100 dark:border-purple-900"}`}>
       <div className="flex flex-col sm:flex-row">
         {/* Main */}
-        <div className="flex-1 p-4 cursor-pointer hover:bg-gray-50" onClick={onClick}>
+        <div className="flex-1 p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors" onClick={onClick}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-purple-100 text-purple-700">Reschedule</span>
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400">Reschedule</span>
                 {job.requiresFollowUp && (
                   <span className={`text-xs px-2 py-0.5 rounded-full font-semibold flex items-center gap-1
-                    ${job.followUpConfirmed ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                    ${job.followUpConfirmed
+                      ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400"
+                      : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400"}`}>
                     <AlertTriangle className="size-3" />
                     {job.followUpConfirmed ? "Follow-up confirmed" : "Follow-up required"}
                   </span>
                 )}
               </div>
               <h3 className="font-semibold text-base mt-1.5">{job.customerName}</h3>
-              <p className="text-sm text-gray-500 capitalize">{job.serviceType?.replace(/_/g, " ")}</p>
-              <div className="flex flex-wrap gap-3 mt-2 text-xs text-gray-400">
+              <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{job.serviceType?.replace(/_/g, " ")}</p>
+              <div className="flex flex-wrap gap-3 mt-2 text-xs text-gray-400 dark:text-gray-500">
                 {job.customerAddress && <span className="flex items-center gap-1"><MapPin className="size-3" />{job.customerAddress}</span>}
                 {job.scheduledDate   && <span className="flex items-center gap-1"><Calendar className="size-3" />{job.scheduledDate}</span>}
                 {job.employeeName    && <span className="flex items-center gap-1"><User className="size-3" />{job.employeeName}</span>}
               </div>
               {job.notes && !editingNote && (
-                <p className="text-xs text-gray-500 mt-2 bg-gray-50 rounded-lg px-2 py-1.5 italic">"{job.notes}"</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 bg-gray-50 dark:bg-gray-800 rounded-lg px-2 py-1.5 italic">"{job.notes}"</p>
               )}
             </div>
-            <ChevronRight className="size-4 text-gray-300 shrink-0 mt-1" />
+            <ChevronRight className="size-4 text-gray-300 dark:text-gray-600 shrink-0 mt-1" />
           </div>
         </div>
 
         {/* Actions */}
         {canEdit && (
-          <div className="border-t sm:border-t-0 sm:border-l p-3 flex sm:flex-col gap-2 bg-gray-50 sm:min-w-40">
+          <div className="border-t dark:border-gray-700 sm:border-t-0 sm:border-l dark:sm:border-gray-700 p-3 flex sm:flex-col gap-2 bg-gray-50 dark:bg-gray-800 sm:min-w-40">
             {blocked && isManager && (
               <button
                 onClick={onConfirmFollowup}
@@ -239,13 +241,13 @@ function RescheduleCard({
             )}
             <button
               onClick={e => { e.stopPropagation(); onEditNote(); }}
-              className="flex items-center gap-1.5 text-xs border px-3 py-2 rounded-lg hover:bg-gray-100 w-full justify-center text-gray-600">
+              className="flex items-center gap-1.5 text-xs border dark:border-gray-600 px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 w-full justify-center text-gray-600 dark:text-gray-300">
               <MessageSquare className="size-3.5" /> Add Note
             </button>
             <select
               onChange={e => { if (e.target.value) onChangeStatus(e.target.value); e.target.value = ""; }}
               defaultValue=""
-              className="text-xs border rounded-lg px-2 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-purple-400 bg-white">
+              className="text-xs border dark:border-gray-600 rounded-lg px-2 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-purple-400 bg-white dark:bg-gray-700 dark:text-gray-200">
               <option value="">Move to…</option>
               <option value="pending">Pending</option>
               <option value="in_progress">In Progress</option>
@@ -257,8 +259,8 @@ function RescheduleCard({
 
       {/* Note editor */}
       {editingNote && (
-        <div className="border-t p-3 bg-amber-50 space-y-2">
-          <p className="text-xs font-semibold text-amber-700 flex items-center gap-1">
+        <div className="border-t dark:border-gray-700 p-3 bg-amber-50 dark:bg-amber-900/20 space-y-2">
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
             <MessageSquare className="size-3" /> Follow-up note (required before manager can confirm)
           </p>
           <textarea
@@ -266,14 +268,14 @@ function RescheduleCard({
             onChange={e => onNoteChange(e.target.value)}
             rows={3}
             placeholder="Describe what happened and what follow-up is needed…"
-            className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none"
+            className="w-full border dark:border-gray-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none bg-white dark:bg-gray-800"
           />
           <div className="flex gap-2">
             <button onClick={onSaveNote} disabled={saving}
               className="bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-amber-700 disabled:opacity-50">
               {saving ? "Saving…" : "Save Note"}
             </button>
-            <button onClick={onCancelNote} className="border px-3 py-1.5 rounded-lg text-xs hover:bg-gray-100">Cancel</button>
+            <button onClick={onCancelNote} className="border dark:border-gray-600 px-3 py-1.5 rounded-lg text-xs hover:bg-gray-100 dark:hover:bg-gray-700">Cancel</button>
           </div>
         </div>
       )}
