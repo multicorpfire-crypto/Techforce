@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { api } from "./_generated/api";
 
 async function enrichJob(ctx: any, job: any) {
   const customer = await ctx.db.get(job.customerId);
@@ -155,7 +156,7 @@ export const create = mutation({
       const match = pricing.find((p: any) => p.serviceType === args.serviceType);
       if (match) revenue = match.customerRate;
     }
-    return await ctx.db.insert("jobs", {
+    const newId = await ctx.db.insert("jobs", {
       customerId: args.customerId,
       employeeId: args.employeeId,
       locationId: args.locationId,
@@ -173,6 +174,23 @@ export const create = mutation({
       followUpConfirmed: false,
       certificationRequired: args.certificationRequired ?? "any",
     });
+
+    // Fire outbound webhook asynchronously
+    await ctx.scheduler.runAfter(0, api.webhooksNode.dispatch, {
+      event:   "job.created",
+      payload: JSON.stringify({
+        id:          String(newId),
+        customerId:  String(args.customerId),
+        serviceType: args.serviceType,
+        status:      args.status ?? "pending",
+        priority:    args.priority ?? "medium",
+        revenue,
+        scheduledDate: args.scheduledDate ?? null,
+        employeeId:  args.employeeId ? String(args.employeeId) : null,
+      }),
+    });
+
+    return newId;
   },
 });
 
@@ -207,25 +225,50 @@ export const update = mutation({
       if (val !== undefined) patch[k] = val;
     }
 
+    const wasCompleted = job.status === "completed";
+    const isNowCompleted = fields.status === "completed" && !wasCompleted;
+
     // Auto-create invoice when completing
-    if (fields.status === "completed" && job.status !== "completed") {
+    if (isNowCompleted) {
       const customer = await ctx.db.get(job.customerId);
-      const effectiveRevenue = fields.revenue ?? job.revenue;
+      const effectiveRevenue = fields.revenue ?? job.revenue ?? 0;
       if (customer && effectiveRevenue > 0) {
-        const num = `MC-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
+        const now = new Date();
+        const num = `MC-${now.getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
         await ctx.db.insert("invoices", {
           invoiceNumber: num,
-          customerId: job.customerId,
-          jobId: id,
-          techId: fields.employeeId ?? job.employeeId,
-          lineItems: [{ service: job.serviceType, quantity: 1, rate: effectiveRevenue, total: effectiveRevenue }],
-          totalAmount: effectiveRevenue,
-          status: "draft",
+          customerId:    job.customerId,
+          jobId:         id,
+          techId:        fields.employeeId ?? job.employeeId,
+          lineItems:     [{ service: job.serviceType, quantity: job.quantity ?? 1, rate: effectiveRevenue, total: effectiveRevenue }],
+          totalAmount:   effectiveRevenue,
+          status:        "draft",
+          generatedAt:   now.toISOString(),
+          scheduledDate: job.scheduledDate,
         });
       }
     }
 
     await ctx.db.patch(id, patch);
+
+    // Fire outbound webhook asynchronously
+    const prevStatus = job.status;
+    const newStatus  = fields.status ?? prevStatus;
+    const event = isNowCompleted ? "job.completed"
+      : fields.status && fields.status !== prevStatus ? "job.status_changed"
+      : "job.updated";
+    await ctx.scheduler.runAfter(0, api.webhooksNode.dispatch, {
+      event,
+      payload: JSON.stringify({
+        id:             String(id),
+        status:         newStatus,
+        previousStatus: prevStatus,
+        customerId:     String(job.customerId),
+        employeeId:     fields.employeeId ? String(fields.employeeId) : (job.employeeId ? String(job.employeeId) : null),
+        revenue:        fields.revenue ?? job.revenue ?? 0,
+      }),
+    });
+
     return await enrichJob(ctx, await ctx.db.get(id));
   },
 });

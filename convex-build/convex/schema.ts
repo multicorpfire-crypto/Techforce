@@ -125,9 +125,12 @@ export default defineSchema({
     customerAddress: v.optional(v.string()),
     poNumber: v.optional(v.string()),
     scheduledDate: v.optional(v.string()),
+    generatedAt: v.optional(v.string()),
+    paidAt: v.optional(v.string()),
   })
     .index("by_customer", ["customerId"])
-    .index("by_job", ["jobId"]),
+    .index("by_job", ["jobId"])
+    .index("by_status", ["status"]),
 
   invoiceTemplate: defineTable({
     companyName: v.string(),

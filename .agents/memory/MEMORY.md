@@ -1,3 +1,5 @@
-- [Convex API naming](convex-api-naming.md) — `list`+`remove`+`update` (not listByOrg/deleteOrg/updatePlan); filter by passing optional args
-- [Password hash salt](password-hash.md) — all password hashes must use the tfpro_2024_multicorp_ salt; plain sha256 breaks login
-- [API key / webhook required args](required-args.md) — deleteKey and remove(org) both require a `deletedBy` string arg
+- [Invoice generatedAt/paidAt](invoice-schema.md) — schema fields added; needed by TaxPage + P&L; always stamp on create/update.
+- [importAll auto-invoice](import-auto-invoice.md) — completed imported jobs need auto-invoice with generatedAt or KPIs show $0.
+- [Convex invoices.list status arg](convex-invoices-list.md) — list query must declare status/jobId args or REST API status filter throws validation error.
+- [Convex deploy + Vercel deploy](deploy-commands.md) — canonical deploy commands for both layers.
+- [HTTP REST CRUD structure](http-rest-api.md) — pathPrefix pattern for :id routes; timeoff module is lowercase; timeoff.create uses requestedDate not startDate.

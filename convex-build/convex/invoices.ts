@@ -2,19 +2,28 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: { customerId: v.optional(v.id("customers")) },
-  handler: async (ctx, { customerId }) => {
+  args: {
+    customerId: v.optional(v.id("customers")),
+    status:     v.optional(v.string()),
+    jobId:      v.optional(v.id("jobs")),
+  },
+  handler: async (ctx, { customerId, status, jobId }) => {
     let invoices = await ctx.db.query("invoices").collect();
     if (customerId) invoices = invoices.filter((i: any) => i.customerId === customerId);
+    if (status)     invoices = invoices.filter((i: any) => i.status === status);
+    if (jobId)      invoices = invoices.filter((i: any) => i.jobId === jobId);
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
-    return invoices.map((i: any) => ({
-      ...i,
-      customerName: custMap[i.customerId]?.name ?? "Unknown",
-      techName: i.techId ? (empMap[i.techId]?.name ?? null) : null,
-    }));
+    return invoices
+      .sort((a: any, b: any) => (b._creationTime ?? 0) - (a._creationTime ?? 0))
+      .map((i: any) => ({
+        ...i,
+        customerName: custMap[i.customerId]?.name ?? "Unknown",
+        customerAddress: custMap[i.customerId]?.address ?? "",
+        techName: i.techId ? (empMap[i.techId]?.name ?? null) : null,
+      }));
   },
 });
 
@@ -49,7 +58,8 @@ export const create = mutation({
     scheduledDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const num = `MC-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
+    const now = new Date();
+    const num = `MC-${now.getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
     return await ctx.db.insert("invoices", {
       invoiceNumber: num,
       customerId: args.customerId,
@@ -62,6 +72,7 @@ export const create = mutation({
       customerAddress: args.customerAddress,
       poNumber: args.poNumber,
       scheduledDate: args.scheduledDate,
+      generatedAt: now.toISOString(),
     });
   },
 });
@@ -88,6 +99,8 @@ export const update = mutation({
     for (const [k, val] of Object.entries(fields)) {
       if (val !== undefined) patch[k] = val;
     }
+    // Stamp paidAt when marking paid
+    if (fields.status === "paid") patch.paidAt = new Date().toISOString();
     await ctx.db.patch(id, patch);
     return await ctx.db.get(id);
   },

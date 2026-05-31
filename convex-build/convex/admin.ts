@@ -358,6 +358,33 @@ export const importAll = mutation({
           followUpConfirmed: truthy(pick(j, "followUpConfirmed", "followUpDone")),
         });
         if (oldJobId) jobIdMap.set(oldJobId, newJobId);
+
+        // Auto-create invoice for imported completed jobs so P&L, Tax, and
+        // Revenue KPI pages all reflect the correct numbers immediately.
+        const jobStatus = String(pick(j, "status", "state", "jobStatus") ?? "pending");
+        const jobRevenue = Number(pick(j, "revenue", "amount", "total", "totalAmount", "price", "value", "sales") ?? 0);
+        const isCompletedImport =
+          ["completed", "complete", "done", "closed", "finished", "invoiced", "paid"].includes(jobStatus.toLowerCase());
+        if (isCompletedImport && jobRevenue > 0) {
+          // Only create if no invoice already imported for this job
+          const scheduledDateStr = normDateStr(pick(j, "scheduledDate", "date", "scheduled", "serviceDate", "appointmentDate", "startDate"));
+          const now = new Date();
+          const invNum = `MC-IMP-${now.getFullYear()}-${String(Math.floor(Math.random() * 90000) + 10000)}`;
+          const invId = await ctx.db.insert("invoices", {
+            invoiceNumber: invNum,
+            customerId: newCustId as Id<"customers">,
+            jobId: newJobId,
+            techId: newEmpId as Id<"employees"> | undefined,
+            lineItems: [{ service: String(pick(j, "serviceType", "service", "type") ?? "Service"), quantity: Number(pick(j, "quantity", "qty") ?? 1), rate: jobRevenue, total: jobRevenue }],
+            totalAmount: jobRevenue,
+            status: jobStatus === "paid" ? "paid" : "draft",
+            generatedAt: scheduledDateStr
+              ? new Date(scheduledDateStr).toISOString()
+              : now.toISOString(),
+            scheduledDate: scheduledDateStr,
+          });
+          jobIdMap.set(`inv:${String(newJobId)}`, invId as any);
+        }
       }
       counts.jobs = data.jobs.length;
     }
@@ -392,14 +419,24 @@ export const importAll = mutation({
         const oldJobId = pick(inv, "jobId", "workOrderId", "job") ? String(pick(inv, "jobId", "workOrderId", "job")) : null;
         const newJobId = oldJobId ? (jobIdMap.get(oldJobId) ?? undefined) : undefined;
         const lineItemsRaw = pick(inv, "lineItems", "items", "lines");
-        await ctx.db.insert("invoices", {
+        const generatedAtRaw = pick(inv, "generatedAt", "createdAt", "invoiceDate", "date");
+        const generatedAt = generatedAtRaw
+          ? (typeof generatedAtRaw === "string" && generatedAtRaw.includes("T")
+              ? generatedAtRaw
+              : (() => { const d = normDateStr(generatedAtRaw); return d ? new Date(d).toISOString() : new Date().toISOString(); })())
+          : new Date().toISOString();
+
+        // Skip creating a duplicate if this job already got an auto-invoice during job import
+        const hasAutoInvoice = newJobId ? jobIdMap.has(`inv:${String(newJobId)}`) : false;
+        if (!hasAutoInvoice) await ctx.db.insert("invoices", {
           invoiceNumber: String(pick(inv, "invoiceNumber", "invoiceNo", "number", "invoice", "invoiceId") ?? `INV-IMP-${Date.now()}`),
-          customerId: newCustId as Id<"customers">,
-          jobId: newJobId as Id<"jobs"> | undefined,
-          techId: newTechId as Id<"employees"> | undefined,
-          lineItems: Array.isArray(lineItemsRaw) ? lineItemsRaw : [],
+          customerId:  newCustId as Id<"customers">,
+          jobId:       newJobId as Id<"jobs"> | undefined,
+          techId:      newTechId as Id<"employees"> | undefined,
+          lineItems:   Array.isArray(lineItemsRaw) ? lineItemsRaw : [],
           totalAmount: Number(pick(inv, "totalAmount", "total", "amount", "amountDue", "grandTotal", "balance") ?? 0),
-          status: String(pick(inv, "status", "state", "paymentStatus") ?? "draft"),
+          status:      String(pick(inv, "status", "state", "paymentStatus") ?? "draft"),
+          generatedAt,
         });
       }
       counts.invoices = data.invoices.length;
