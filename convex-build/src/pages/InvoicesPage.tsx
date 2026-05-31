@@ -7,7 +7,7 @@ import type { ConvexInvoice, ConvexCustomer, ConvexEmployee } from "@/lib/convex
 import {
   FileText, Plus, X, ChevronDown, ChevronUp, Bot, Scan,
   Send, CheckCircle2, RefreshCw, DollarSign, Edit3, Loader2,
-  ImageIcon, AlertCircle, Briefcase, Download, Bookmark, Star,
+  ImageIcon, AlertCircle, Briefcase, Download, Bookmark, Star, Search,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, statusColor } from "@/lib/utils";
@@ -435,10 +435,23 @@ function InvoiceListTab() {
   const [invoicingJob, setInvoicingJob] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<"all"|"draft"|"sent"|"paid">("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkSaving, setBulkSaving] = useState(false);
 
-  const filtered = filter === "all" ? invoices : invoices.filter(i => i.status === filter);
+  const filtered = (filter === "all" ? invoices : invoices.filter(i => i.status === filter))
+    .filter(inv => {
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.trim().toLowerCase();
+      return (
+        (inv.invoiceNumber ?? "").toLowerCase().includes(q) ||
+        (inv.customerName ?? "").toLowerCase().includes(q) ||
+        ((inv as any).techName ?? "").toLowerCase().includes(q) ||
+        String(inv.totalAmount).includes(q) ||
+        ((inv as any).locationName ?? "").toLowerCase().includes(q) ||
+        (inv.status ?? "").toLowerCase().includes(q)
+      );
+    });
 
   const toggleSelect = (id: string) => setSelectedIds(prev => {
     const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next;
@@ -527,6 +540,21 @@ function InvoiceListTab() {
               {f}
             </button>
           ))}
+        </div>
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-gray-400 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search invoices…"
+            className="pl-8 pr-3 py-1.5 text-sm border rounded-lg w-52 focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 dark:placeholder-gray-500"
+          />
+          {searchQuery && (
+            <button onClick={() => setSearchQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+              <X className="size-3.5" />
+            </button>
+          )}
         </div>
         <div className="ml-auto">
           <button onClick={() => setEditing("new")}

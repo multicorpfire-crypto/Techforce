@@ -308,6 +308,7 @@ export const importAll = mutation({
     const custIdMap = new Map<string, Id<"customers">>();   // key → convex id
     const jobIdMap  = new Map<string, Id<"jobs">>();        // sf:JOB-XXXXX → convex id
     const invIdMap  = new Map<string, Id<"invoices">>();    // sf:INV-XXXXX → convex id
+    const locMap    = new Map<string, { id: Id<"customerLocations">; name: string }>();  // `custId:normAddr` → loc
 
     // Pre-load existing employees (by _id, name, sfTechnicianId)
     {
@@ -332,6 +333,14 @@ export const importAll = mutation({
       const existing = await ctx.db.query("invoices").collect();
       for (const inv of existing) {
         if ((inv as any).sfInvoiceNumber) invIdMap.set(`sf:${(inv as any).sfInvoiceNumber}`, inv._id);
+      }
+    }
+    // Pre-load existing customerLocations for address matching
+    {
+      const existing = await ctx.db.query("customerLocations").collect();
+      for (const loc of existing) {
+        const norm = loc.address.toLowerCase().replace(/\s+/g, " ").trim();
+        if (norm) locMap.set(`${loc.customerId}:${norm}`, { id: loc._id, name: loc.name });
       }
     }
 
@@ -454,10 +463,12 @@ export const importAll = mutation({
           (custName ? custIdMap.get(`name:${String(custName).trim().toLowerCase()}`) : undefined);
         if (!newCustId) continue;
 
-        await ctx.db.insert("customerLocations", {
+        const locInsertName = String(pick(l, "locationName", "name", "siteName", "location") ?? "Location");
+        const locInsertAddr = String(pick(l, "address", "address1", "streetAddress", "addr") ?? "");
+        const newLocId = await ctx.db.insert("customerLocations", {
           customerId:  newCustId as Id<"customers">,
-          name:        String(pick(l, "locationName", "name", "siteName", "location") ?? "Location"),
-          address:     String(pick(l, "address", "address1", "streetAddress", "addr") ?? ""),
+          name:        locInsertName,
+          address:     locInsertAddr,
           contactName: (() => { const v = pick(l, "contactName", "contact"); return v ? String(v) : undefined; })(),
           contactPhone:(() => { const v = pick(l, "contactPhone", "phone"); return v ? String(v) : undefined; })(),
           isPrimary:   truthy(pick(l, "isPrimary", "primary", "mainLocation")),
@@ -471,6 +482,9 @@ export const importAll = mutation({
           taxRate:     (() => { const v = pick(l, "taxRate", "tax"); return v !== undefined && v !== "" ? Number(v) : undefined; })(),
           notes:       (() => { const v = pick(l, "notes", "comments"); return v ? String(v) : undefined; })(),
         });
+        // Track in locMap so jobs can be linked to locations by address
+        const locAddrNorm = locInsertAddr.toLowerCase().replace(/\s+/g, " ").trim();
+        if (locAddrNorm) locMap.set(`${newCustId}:${locAddrNorm}`, { id: newLocId, name: locInsertName });
       }
       counts.customerLocations = data.customerLocations.length;
     }
@@ -518,6 +532,52 @@ export const importAll = mutation({
         const addrRaw  = String(pick(j, "address", "fullAddress") ?? "");
         const address  = addrRaw || [svcAddr1, svcCity, svcState, svcZip].filter(Boolean).join(", ");
 
+        // Resolve service location — match address → existing location, or create a new one
+        let linkedLocationId: Id<"customerLocations"> | undefined;
+        let linkedLocationName: string | undefined;
+        const csvLocName = (() => { const v = pick(j, "locationName", "siteName", "serviceLocation", "serviceLocationName"); return v ? String(v) : undefined; })();
+        const csvSfLocId = (() => { const v = pick(j, "sfLocationId", "locationId", "locId"); return v ? String(v) : undefined; })();
+        if (address) {
+          const addrNorm = address.toLowerCase().replace(/\s+/g, " ").trim();
+          const locHit = locMap.get(`${newCustId}:${addrNorm}`);
+          if (locHit) {
+            linkedLocationId = locHit.id;
+            linkedLocationName = locHit.name;
+          } else {
+            // Also try matching by sfLocationId
+            if (csvSfLocId) {
+              for (const [, v] of locMap.entries()) {
+                if ((v as any).sfLocationId === csvSfLocId) {
+                  linkedLocationId = v.id; linkedLocationName = v.name; break;
+                }
+              }
+            }
+            // Still not found — create a new location for this customer+address
+            if (!linkedLocationId) {
+              const newLocName = csvLocName ?? (custName ? `${String(custName).trim()} — ${svcCity || "Service Location"}` : "Service Location");
+              linkedLocationId = await ctx.db.insert("customerLocations", {
+                customerId: newCustId as Id<"customers">,
+                name:       newLocName,
+                address,
+                city:    svcCity  || undefined,
+                state:   svcState || undefined,
+                zipCode: svcZip   || undefined,
+                isPrimary: false,
+              });
+              locMap.set(`${newCustId}:${addrNorm}`, { id: linkedLocationId, name: newLocName });
+              linkedLocationName = newLocName;
+            }
+          }
+        } else if (csvLocName) {
+          // No address but we have a location name — try matching by name
+          const nameLower = csvLocName.toLowerCase();
+          for (const [k, v] of locMap.entries()) {
+            if (k.startsWith(`${newCustId}:`) && v.name.toLowerCase() === nameLower) {
+              linkedLocationId = v.id; linkedLocationName = v.name; break;
+            }
+          }
+        }
+
         const rawStatus = String(pick(j, "status", "state", "jobStatus") ?? "pending");
         const newJobId  = await ctx.db.insert("jobs", {
           customerId:   newCustId as Id<"customers">,
@@ -541,7 +601,9 @@ export const importAll = mutation({
           contactName:  (() => { const v = pick(j, "contactName", "contact"); return v ? String(v) : undefined; })(),
           contactPhone: (() => { const v = pick(j, "contactPhone", "phone"); return v ? String(v) : undefined; })(),
           contactEmail: (() => { const v = pick(j, "contactEmail", "email"); return v ? String(v) : undefined; })(),
-          address:   address || undefined,
+          address:      address || undefined,
+          locationId:   linkedLocationId,
+          locationName: linkedLocationName ?? csvLocName,
           territory: (() => { const v = pick(j, "territory", "region", "area"); return v ? String(v) : undefined; })(),
           source:    (() => { const v = pick(j, "source", "jobSource", "leadSource"); return v ? String(v) : undefined; })(),
           organizationId,

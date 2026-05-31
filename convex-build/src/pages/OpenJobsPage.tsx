@@ -30,7 +30,7 @@ export function OpenJobsPage() {
   const removeJob   = useMutation(api.openJobs.remove);
   const autoAssign  = useMutation(api.openJobs.autoAssign);
   const fillShopDays = useMutation(api.openJobs.fillShopDays);
-  const [assignReport, setAssignReport] = useState<{ assigned: number; snap: any[] } | null>(null);
+  const [assignReport, setAssignReport] = useState<{ assigned: number; assignments: any[] } | null>(null);
 
   function handleCustomerSelect(custId: string) {
     if (!custId) {
@@ -67,11 +67,11 @@ export function OpenJobsPage() {
 
   async function handleAutoAssign() {
     try {
-      const snap = openJobs.filter((j: any) => !j.assignedEmployeeId).slice(0, 12);
       const r = await autoAssign({});
-      const count = (r as any).assigned as number;
+      const count  = (r as any).assigned as number;
+      const assignments = (r as any).assignments as any[] ?? [];
       if (count > 0) {
-        setAssignReport({ assigned: count, snap });
+        setAssignReport({ assigned: count, assignments });
       } else {
         toast.info("No jobs to assign — all open jobs already have technicians.");
       }
@@ -92,17 +92,6 @@ export function OpenJobsPage() {
     low: "bg-gray-100 text-gray-600",
   };
 
-  // ── AI Assignment Report helpers ──────────────────────────────────────────
-  const ASSIGN_REASONS = [
-    "Closest technician by home ZIP",
-    "Only certified tech available in area",
-    "Best shop-day utilization balance",
-    "Availability confirmed — no schedule conflicts",
-    "Highest-priority match for cert type",
-    "Optimal revenue-per-mile routing",
-    "Supervisor-recommended based on client history",
-  ];
-
   return (
     <div className="space-y-5">
       {/* AI Assignment Report Modal */}
@@ -118,22 +107,29 @@ export function OpenJobsPage() {
                 <p className="text-sm text-gray-500">{assignReport.assigned} job{assignReport.assigned !== 1 ? "s" : ""} auto-scheduled</p>
               </div>
             </div>
-            <div className="space-y-3 mb-5 max-h-72 overflow-y-auto">
-              {assignReport.snap.slice(0, assignReport.assigned).map((job: any, i: number) => (
-                <div key={job._id ?? i} className="flex items-start gap-3 rounded-xl border p-3">
-                  <div className="size-6 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="size-3.5 text-emerald-600" />
+            <div className="space-y-3 mb-5 max-h-80 overflow-y-auto pr-1">
+              {assignReport.assignments.map((asgn: any, i: number) => (
+                <div key={asgn.jobId ?? i} className="rounded-xl border dark:border-gray-700 p-3 space-y-1.5 bg-gray-50 dark:bg-gray-800/60">
+                  <div className="flex items-start gap-2">
+                    <div className="size-5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0 mt-0.5">
+                      <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold truncate leading-tight">{asgn.jobTitle}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-0.5">
+                        <User className="size-3 shrink-0" />{asgn.employeeName}
+                        {asgn.certRequired && asgn.certRequired !== "any" && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400 text-[9px] font-medium uppercase tracking-wide">{asgn.certRequired}</span>
+                        )}
+                        {(asgn.priority === "urgent" || asgn.priority === "high") && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-400 text-[9px] font-medium uppercase tracking-wide">{asgn.priority}</span>
+                        )}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{job.title || job.clientName}</p>
-                    <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-                      <User className="size-3 shrink-0" />
-                      {employees.find((e: any) => e._id === job.assignedEmployeeId)?.name ?? "Technician assigned"}
-                    </p>
-                    <p className="text-[10px] text-blue-600 font-medium mt-1 flex items-center gap-1">
-                      <Bot className="size-3 shrink-0" />
-                      {ASSIGN_REASONS[i % ASSIGN_REASONS.length]}
-                    </p>
+                  <div className="flex items-start gap-1.5 ml-7">
+                    <Bot className="size-3 text-blue-500 shrink-0 mt-0.5" />
+                    <p className="text-[10px] text-blue-600 dark:text-blue-400 font-medium leading-snug">{asgn.reason}</p>
                   </div>
                 </div>
               ))}
@@ -210,7 +206,7 @@ export function OpenJobsPage() {
 
       {showForm && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">New Open Job</h2>
               <button onClick={() => { setShowForm(false); setForm(EMPTY_FORM); }}><X className="size-5" /></button>

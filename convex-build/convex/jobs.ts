@@ -383,3 +383,28 @@ export const search = query({
     }));
   },
 });
+
+export const listByCustomer = query({
+  args: {
+    customerId:     v.id("customers"),
+    organizationId: v.optional(v.id("organizations")),
+  },
+  handler: async (ctx, { customerId, organizationId }) => {
+    let jobs = await ctx.db
+      .query("jobs")
+      .withIndex("by_customer", (q) => q.eq("customerId", customerId))
+      .collect();
+    if (organizationId !== undefined) {
+      jobs = jobs.filter((j: any) => j.organizationId === organizationId || j.organizationId === undefined);
+    }
+    const empMap: Record<string, any> = {};
+    const empIds = [...new Set(jobs.map((j: any) => j.employeeId).filter(Boolean))];
+    await Promise.all(empIds.map(async (eid) => { const e = await ctx.db.get(eid as any); if (e) empMap[String(eid)] = e; }));
+    return jobs
+      .sort((a: any, b: any) => {
+        const da = a.scheduledDate ?? ""; const db2 = b.scheduledDate ?? "";
+        return da < db2 ? 1 : da > db2 ? -1 : 0;
+      })
+      .map((j: any) => ({ ...j, employeeName: j.employeeId ? (empMap[String(j.employeeId)]?.name ?? null) : null }));
+  },
+});

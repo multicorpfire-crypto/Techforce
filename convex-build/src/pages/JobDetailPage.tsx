@@ -19,7 +19,7 @@ import {
   Upload, CheckCircle2, Clock, AlertCircle,
   RotateCcw, CalendarClock, RefreshCw, Save, X,
   Edit2, User, DollarSign, Calendar, ChevronRight, ChevronLeft,
-  Phone, Mail, UserPlus, Users, Trash2, Receipt, Paperclip, Download, Eye,
+  Phone, Mail, UserPlus, Users, Trash2, Receipt, Paperclip, Download, Eye, History,
 } from "lucide-react";
 import { downloadInvoicePdf } from "@/lib/docDownload";
 import { formatCurrency, statusColor } from "@/lib/utils";
@@ -60,7 +60,7 @@ const SERVICE_TYPES = [
   "fire_alarm_test","standpipe_test","kitchen_suppression","other",
 ];
 
-type Tab = "info" | "map" | "photo" | "docs" | "notes";
+type Tab = "info" | "map" | "photo" | "docs" | "notes" | "history";
 
 // ── Lazy map ──────────────────────────────────────────────────────────────────
 const LeafletMapContainer = lazy(() => import("react-leaflet").then(m => ({ default: m.MapContainer })));
@@ -267,6 +267,157 @@ function PhotoTab({ jobId, userRole }: { jobId: string; userRole: string }) {
         </div>
       )}
     </>
+  );
+}
+
+// ── History Job Card (defined outside HistoryTab to avoid remount-on-rerender) ─
+const HISTORY_STATUS_DOT: Record<string, string> = {
+  completed:   "bg-green-500",
+  in_progress: "bg-blue-500",
+  pending:     "bg-amber-400",
+  return:      "bg-red-500",
+  reschedule:  "bg-purple-500",
+  cancelled:   "bg-gray-400",
+};
+function HistoryJobCard({ j }: { j: any }) {
+  const navigate = useNavigate();
+  const [showFiles, setShowFiles] = useState(false);
+  const photos = (useQuery(api.jobDocuments.listPhotos,    showFiles ? { jobId: j._id as any } : "skip") ?? []) as any[];
+  const docs   = (useQuery(api.jobDocuments.listDocuments, showFiles ? { jobId: j._id as any } : "skip") ?? []) as any[];
+  return (
+    <div className="rounded-xl border bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
+      <div
+        className="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+        onClick={() => navigate(`/jobs/${j._id}`)}
+      >
+        <div className={`mt-1.5 size-2.5 rounded-full shrink-0 ${HISTORY_STATUS_DOT[j.status] ?? "bg-gray-300"}`} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-medium text-sm capitalize">{(j.serviceType ?? "").replace(/_/g, " ")}</span>
+            {j.locationName && (
+              <span className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-0.5">
+                <MapPin className="size-3" />{j.locationName}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
+            {j.scheduledDate && <span className="flex items-center gap-0.5"><Calendar className="size-3" />{j.scheduledDate}</span>}
+            {j.employeeName  && <span className="flex items-center gap-0.5"><User className="size-3" />{j.employeeName}</span>}
+            {j.revenue > 0   && <span className="flex items-center gap-0.5"><DollarSign className="size-3" />{j.revenue.toLocaleString()}</span>}
+            <span className="px-1.5 py-0.5 rounded-full capitalize bg-gray-100 dark:bg-gray-700 text-[10px] font-medium">{j.status?.replace(/_/g, " ")}</span>
+          </div>
+          {j.notes && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 line-clamp-2">{j.notes}</p>}
+        </div>
+        <button
+          onClick={e => { e.stopPropagation(); setShowFiles(p => !p); }}
+          className={`shrink-0 text-xs px-2 py-1 rounded-lg border transition-colors flex items-center gap-1 ${showFiles ? "bg-red-50 border-red-200 text-red-600 dark:bg-red-950 dark:border-red-800" : "hover:bg-gray-100 text-gray-500 border-gray-200 dark:border-gray-600 dark:hover:bg-gray-700"}`}
+        >
+          <Camera className="size-3" /> Files
+        </button>
+      </div>
+      {showFiles && (
+        <div className="border-t bg-gray-50 dark:bg-gray-800/60 px-4 py-3 space-y-3">
+          {photos.length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-gray-500 mb-2">{photos.length} Photo{photos.length !== 1 ? "s" : ""}</p>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                {photos.map((p: any, i: number) => (
+                  <a key={i} href={p.dataUrl} target="_blank" rel="noreferrer" className="block">
+                    <img src={p.dataUrl} alt={p.name ?? "photo"} className="w-full h-16 object-cover rounded-lg border hover:opacity-90 transition-opacity" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+          {docs.length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-gray-500 mb-2">{docs.length} Document{docs.length !== 1 ? "s" : ""}</p>
+              <div className="space-y-1">
+                {docs.map((d: any) => (
+                  <a key={d._id} href={d.dataUrl} target="_blank" rel="noreferrer" download={d.name}
+                    className="flex items-center gap-2 text-xs text-blue-600 hover:text-blue-800 hover:underline">
+                    <Paperclip className="size-3 shrink-0" />{d.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+          {photos.length === 0 && docs.length === 0 && (
+            <p className="text-xs text-gray-400 text-center py-2">No files attached to this job</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── History Tab ───────────────────────────────────────────────────────────────
+function HistoryTab({ currentJobId, customerId, customerName, locationId, locationName }: {
+  currentJobId: string;
+  customerId: string;
+  customerName: string;
+  locationId?: string;
+  locationName?: string;
+}) {
+  const { user } = useAuth();
+  const orgId = (user as any)?.organizationId;
+  const historyJobs = (useQuery(
+    api.jobs.listByCustomer,
+    customerId ? { customerId: customerId as any, ...(orgId ? { organizationId: orgId } : {}) } : "skip",
+  ) ?? []) as any[];
+
+  const pastJobs = historyJobs
+    .filter(j => j._id !== currentJobId)
+    .sort((a: any, b: any) => {
+      const da = a.scheduledDate ?? ""; const db2 = b.scheduledDate ?? "";
+      return da < db2 ? 1 : da > db2 ? -1 : 0;
+    });
+
+  if (historyJobs === undefined) {
+    return <div className="flex items-center justify-center py-16"><div className="animate-spin size-6 border-2 border-red-600 border-t-transparent rounded-full" /></div>;
+  }
+
+  if (pastJobs.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
+        <History className="size-10 text-gray-200" />
+        <p className="text-sm">No previous jobs found for <span className="font-semibold text-gray-600 dark:text-gray-300">{customerName}</span></p>
+      </div>
+    );
+  }
+
+  const locFiltered = locationId
+    ? pastJobs.filter(j => j.locationId === locationId)
+    : pastJobs;
+  const otherJobs = locationId ? pastJobs.filter(j => j.locationId !== locationId) : [];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+        <History className="size-4" />
+        <span>
+          {pastJobs.length} previous job{pastJobs.length !== 1 ? "s" : ""} for{" "}
+          <strong className="text-gray-700 dark:text-gray-300">{customerName}</strong>
+          {locationName && locFiltered.length > 0 && (
+            <span className="text-gray-400"> · {locFiltered.length} at {locationName}</span>
+          )}
+        </span>
+      </div>
+
+      {locFiltered.length > 0 && (
+        <div className="space-y-2">
+          {locationName && <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">This Location — {locationName}</p>}
+          {locFiltered.map(j => <HistoryJobCard key={j._id} j={j} />)}
+        </div>
+      )}
+
+      {otherJobs.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Other Locations</p>
+          {otherJobs.map(j => <HistoryJobCard key={j._id} j={j} />)}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -898,17 +1049,18 @@ export function JobDetailPage() {
   }
 
   const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id:"info",  label:"Details", icon:Info },
-    { id:"map",   label:"Map",     icon:MapPin },
-    { id:"photo", label:"Photos",  icon:Camera },
-    { id:"docs",  label:"Docs",    icon:Paperclip },
-    { id:"notes", label:"Notes",   icon:FileText },
+    { id:"info",    label:"Details", icon:Info },
+    { id:"map",     label:"Map",     icon:MapPin },
+    { id:"photo",   label:"Photos",  icon:Camera },
+    { id:"docs",    label:"Docs",    icon:Paperclip },
+    { id:"notes",   label:"Notes",   icon:FileText },
+    { id:"history", label:"History", icon:History },
   ];
 
   return (
     <div className="space-y-0 pb-10 -m-4 md:-m-6 lg:-m-8">
       {/* ── Top bar ─────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-3 px-4 md:px-6 py-3 bg-white border-b sticky top-14 z-20">
+      <div className="flex items-center gap-3 px-4 md:px-6 py-3 bg-white dark:bg-gray-900 border-b dark:border-gray-700 sticky top-14 z-20">
         <button onClick={() => navigate(fromPath ?? "/jobs")} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
           <ArrowLeft className="size-4" />
         </button>
@@ -945,7 +1097,7 @@ export function JobDetailPage() {
           <div className={`${heroBg} h-1.5 w-full`} />
 
           {/* Tab bar */}
-          <div className="flex border-b bg-white">
+          <div className="flex border-b bg-white dark:bg-gray-900 dark:border-gray-700">
             {TABS.map(({ id: tabId, label, icon: Icon }) => (
               <button key={tabId} onClick={() => setTab(tabId)}
                 className={`flex items-center gap-1.5 px-4 md:px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px
@@ -975,14 +1127,14 @@ export function JobDetailPage() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="bg-white rounded-lg border border-emerald-100 p-2.5 space-y-0.5">
+                      <div className="bg-white dark:bg-gray-800 rounded-lg border border-emerald-100 dark:border-emerald-900/30 p-2.5 space-y-0.5">
                         <p className="text-gray-400 uppercase tracking-wide font-semibold" style={{ fontSize: 9 }}>Performed by</p>
                         <p className="font-semibold text-gray-800 truncate">{job.employeeName ?? "—"}</p>
                         {(job.additionalTechnicianNames ?? []).length > 0 && (
                           <p className="text-gray-500 truncate">+ {(job.additionalTechnicianNames ?? []).join(", ")}</p>
                         )}
                       </div>
-                      <div className="bg-white rounded-lg border border-emerald-100 p-2.5 space-y-0.5">
+                      <div className="bg-white dark:bg-gray-800 rounded-lg border border-emerald-100 dark:border-emerald-900/30 p-2.5 space-y-0.5">
                         <p className="text-gray-400 uppercase tracking-wide font-semibold" style={{ fontSize: 9 }}>Location</p>
                         <p className="font-semibold text-gray-800 truncate">{job.customerName}</p>
                         <p className="text-gray-500 truncate text-[10px]">{job.customerAddress ?? "—"}</p>
@@ -990,7 +1142,7 @@ export function JobDetailPage() {
                     </div>
 
                     {job.notes && (
-                      <div className="bg-white rounded-lg border border-emerald-100 p-3 space-y-1">
+                      <div className="bg-white dark:bg-gray-800 rounded-lg border border-emerald-100 dark:border-emerald-900/30 p-3 space-y-1">
                         <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">Field Notes</p>
                         <p className="text-xs text-gray-700 whitespace-pre-wrap leading-relaxed">{job.notes}</p>
                       </div>
@@ -1017,12 +1169,12 @@ export function JobDetailPage() {
 
                 {/* Key metrics */}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  <div className="bg-white border rounded-xl p-3">
+                  <div className="bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-xl p-3">
                     <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1"><Calendar className="size-3" /> Date</p>
                     <p className="font-semibold text-sm mt-1">{job.scheduledDate ?? "—"}</p>
                     {job.scheduledTime && <p className="text-xs text-gray-400">{job.scheduledTime}</p>}
                   </div>
-                  <div className="bg-white border rounded-xl p-3">
+                  <div className="bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-xl p-3">
                     <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1"><AlertCircle className="size-3" /> Priority</p>
                     <p className={`font-semibold text-sm mt-1 capitalize ${
                       job.priority === "high" ? "text-red-600" : job.priority === "medium" ? "text-amber-600" : "text-gray-700"
@@ -1030,7 +1182,7 @@ export function JobDetailPage() {
                   </div>
                   {/* Revenue — manager only */}
                   {isManager && (
-                    <div className="bg-white border rounded-xl p-3">
+                    <div className="bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-xl p-3">
                       <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1"><DollarSign className="size-3" /> Revenue</p>
                       <p className="font-semibold text-sm mt-1">{formatCurrency(job.revenue ?? 0)}</p>
                     </div>
@@ -1039,7 +1191,7 @@ export function JobDetailPage() {
 
                 {/* Customer contact details — visible to all */}
                 {(job.customerContactName || job.customerContactPhone || job.customerContactEmail) && (
-                  <div className="bg-white rounded-xl border p-4">
+                  <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
                     <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Customer Contact</p>
                     <div className="space-y-1.5">
                       {job.customerContactName && (
@@ -1065,7 +1217,7 @@ export function JobDetailPage() {
                 )}
 
                 {/* Location */}
-                <div className="bg-white rounded-xl border p-4">
+                <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Location</p>
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -1080,7 +1232,7 @@ export function JobDetailPage() {
                 </div>
 
                 {/* Service */}
-                <div className="bg-white rounded-xl border p-4">
+                <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Service</p>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-red-100 text-red-700">{job.serviceType.replace(/_/g," ")}</span>
@@ -1104,7 +1256,7 @@ export function JobDetailPage() {
                 )}
 
                 {/* Customer link */}
-                <div className="bg-white rounded-xl border p-4">
+                <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Customer</p>
                   <p className="font-semibold text-sm mt-1">{job.customerName}</p>
                   <button onClick={() => navigate("/jobs", { state: { filterCustomer: job.customerId } })}
@@ -1138,6 +1290,17 @@ export function JobDetailPage() {
 
             {/* ── DOCS TAB ── */}
             {tab === "docs" && <DocsTab jobId={id ?? "unknown"} jobInvoice={jobInvoice} job={job} userRole={user?.role ?? "technician"} />}
+
+            {/* ── HISTORY TAB ── */}
+            {tab === "history" && (
+              <HistoryTab
+                currentJobId={id ?? "unknown"}
+                customerId={String(job.customerId)}
+                customerName={job.customerName ?? "Customer"}
+                locationId={job.locationId ? String(job.locationId) : undefined}
+                locationName={job.locationName}
+              />
+            )}
 
             {/* ── NOTES TAB ── */}
             {tab === "notes" && (
@@ -1175,11 +1338,11 @@ export function JobDetailPage() {
         </div>
 
         {/* ── Right sidebar ────────────────────────────────────────── */}
-        <div className="lg:w-72 shrink-0 border-t lg:border-t-0 lg:border-l bg-gray-50">
+        <div className="lg:w-72 shrink-0 border-t lg:border-t-0 lg:border-l dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50">
           <div className="p-4 space-y-4">
 
             {/* Status card */}
-            <div className="bg-white rounded-xl border p-4">
+            <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-3">Status</p>
               <div className={`flex items-center gap-2 px-3 py-2 rounded-lg ${statusCols.bg} ${statusCols.border} border`}>
                 <StatusIcon className={`size-4 ${statusCols.text}`} />
@@ -1293,7 +1456,7 @@ export function JobDetailPage() {
 
             {/* Quick actions */}
             {canEdit && (
-              <div className="bg-white rounded-xl border p-4">
+              <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4">
                 <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-3">Quick Actions</p>
                 <div className="space-y-2">
                   <button onClick={() => setEditOpen(true)}

@@ -87,21 +87,54 @@ export const autoAssign = mutation({
       ctx.db.query("employees").collect(),
     ]);
     let assigned = 0;
+    // Track remaining shop days per employee so we don't over-allocate in one pass
+    const shopDaysLeft: Record<string, number> = {};
+    for (const e of employees) {
+      shopDaysLeft[String(e._id)] = Math.max(0, (e.allowedShopDays ?? 0) - (e.shopDaysUsedYtd ?? 0));
+    }
+    const assignments: Array<{
+      jobId: string; jobTitle: string;
+      employeeId: string; employeeName: string;
+      certRequired: string; priority: string; reason: string;
+    }> = [];
     for (const oj of openJobs) {
       if (oj.assignedEmployeeId) continue;
+      const certRequired = (oj as any).certRequired ?? "any";
+      const priority     = (oj as any).priority ?? "medium";
       const eligible = employees.filter((e: any) => {
         if (!e.isActive) return false;
-        if (e.shopDaysUsedYtd >= e.allowedShopDays) return false;
-        if (oj.certRequired === "any") return true;
-        return e.certifications.includes(oj.certRequired);
+        if (shopDaysLeft[String(e._id)] <= 0) return false;
+        if (certRequired === "any") return true;
+        return (e.certifications ?? []).includes(certRequired);
       });
-      if (eligible.length > 0) {
-        const pick = eligible[Math.floor(Math.random() * eligible.length)];
-        await ctx.db.patch(oj._id, { assignedEmployeeId: pick._id });
-        assigned++;
-      }
+      if (eligible.length === 0) continue;
+      // Prefer the employee with the most remaining shop days (load balancing)
+      const sorted = [...eligible].sort((a, b) =>
+        (shopDaysLeft[String(b._id)] ?? 0) - (shopDaysLeft[String(a._id)] ?? 0),
+      );
+      const pick = sorted[0];
+      await ctx.db.patch(oj._id, { assignedEmployeeId: pick._id });
+      shopDaysLeft[String(pick._id)] = Math.max(0, (shopDaysLeft[String(pick._id)] ?? 1) - 1);
+      assigned++;
+      // Build human-readable reasoning from actual assignment factors
+      const reasons: string[] = [];
+      if (certRequired !== "any") reasons.push(`Certified for ${certRequired}`);
+      if (sorted.length === 1) reasons.push("Only qualified technician available");
+      else if (shopDaysLeft[String(pick._id)] >= sorted.at(-1)! ? (shopDaysLeft[String(sorted.at(-1)!._id)] ?? 0) : 0)
+        reasons.push(`Most available shop days (${(shopDaysLeft[String(pick._id)] ?? 0) + 1} remaining)`);
+      if (priority === "urgent" || priority === "high") reasons.push(`High-priority job fast-tracked`);
+      if (reasons.length === 0) reasons.push("Best availability match");
+      assignments.push({
+        jobId:        String(oj._id),
+        jobTitle:     (oj as any).title ?? (oj as any).clientName ?? "Job",
+        employeeId:   String(pick._id),
+        employeeName: (pick as any).name ?? "Technician",
+        certRequired,
+        priority,
+        reason:       reasons.join(" · "),
+      });
     }
-    return { assigned };
+    return { assigned, assignments };
   },
 });
 
