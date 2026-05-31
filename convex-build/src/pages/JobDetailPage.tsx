@@ -94,7 +94,11 @@ function LeafletMap({ coords, address, geocodeError }: { coords: [number,number]
     };
   }, [coords, address, geocodeError]);
 
-  return <div ref={containerRef} className="rounded-xl overflow-hidden border" style={{ height: 320, width: "100%" }} />;
+  return (
+    <div style={{ position: "relative", isolation: "isolate", zIndex: 0 }}>
+      <div ref={containerRef} className="rounded-xl overflow-hidden border" style={{ height: 320, width: "100%", position: "relative" }} />
+    </div>
+  );
 }
 
 function MapTab({ address }: { address: string }) {
