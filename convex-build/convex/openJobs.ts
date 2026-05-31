@@ -2,9 +2,12 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const openJobs = await ctx.db.query("openJobs").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const all = await ctx.db.query("openJobs").collect();
+    const openJobs = organizationId !== undefined
+      ? all.filter((j: any) => j.organizationId === organizationId)
+      : all.filter((j: any) => !j.organizationId);
     const employees = await ctx.db.query("employees").collect();
     const customers = await ctx.db.query("customers").collect();
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
@@ -27,18 +30,20 @@ export const create = mutation({
     certRequired: v.optional(v.string()),
     priority: v.optional(v.string()),
     customerId: v.optional(v.id("customers")),
-    notes: v.optional(v.string()),
+    notes:          v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("openJobs", {
-      title: args.title,
-      clientName: args.clientName,
+      title:         args.title,
+      clientName:    args.clientName,
       clientAddress: args.clientAddress,
-      zipCode: args.zipCode,
-      certRequired: args.certRequired ?? "any",
-      priority: args.priority ?? "medium",
-      customerId: args.customerId,
-      notes: args.notes,
+      zipCode:       args.zipCode,
+      certRequired:  args.certRequired ?? "any",
+      priority:      args.priority ?? "medium",
+      customerId:    args.customerId,
+      notes:         args.notes,
+      organizationId: args.organizationId,
     });
   },
 });

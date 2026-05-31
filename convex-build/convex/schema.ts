@@ -17,7 +17,8 @@ export default defineSchema({
     isActive: v.boolean(),
     hourlyRate: v.optional(v.number()),
     hoursPerDay: v.optional(v.number()),
-  }),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
 
   customers: defineTable({
     name: v.string(),
@@ -28,7 +29,8 @@ export default defineSchema({
     contactEmail: v.optional(v.string()),
     inspectionFrequency: v.string(),
     isActive: v.boolean(),
-  }),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
 
   customerLocations: defineTable({
     customerId: v.id("customers"),
@@ -69,11 +71,13 @@ export default defineSchema({
     additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
     returnReason: v.optional(v.string()),
     rescheduleReason: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   })
     .index("by_customer", ["customerId"])
     .index("by_employee", ["employeeId"])
     .index("by_status", ["status"])
-    .index("by_date", ["scheduledDate"]),
+    .index("by_date", ["scheduledDate"])
+    .index("by_org", ["organizationId"]),
 
   openJobs: defineTable({
     title: v.string(),
@@ -86,7 +90,8 @@ export default defineSchema({
     assignedEmployeeId: v.optional(v.id("employees")),
     coTechnicianIds: v.optional(v.array(v.id("employees"))),
     notes: v.optional(v.string()),
-  }),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
 
   recurringSchedules: defineTable({
     customerId: v.id("customers"),
@@ -127,10 +132,23 @@ export default defineSchema({
     scheduledDate: v.optional(v.string()),
     generatedAt: v.optional(v.string()),
     paidAt: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   })
     .index("by_customer", ["customerId"])
     .index("by_job", ["jobId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_org", ["organizationId"]),
+
+  activityFeed: defineTable({
+    type: v.string(),
+    description: v.string(),
+    entityId: v.optional(v.string()),
+    entityType: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+    createdAt: v.number(),
+  })
+    .index("by_org", ["organizationId"])
+    .index("by_org_time", ["organizationId", "createdAt"]),
 
   invoiceTemplate: defineTable({
     companyName: v.string(),

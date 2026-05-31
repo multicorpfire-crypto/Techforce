@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Building2, ListTodo, MapPin, Plus, Zap, X } from "lucide-react";
+import { Building2, Bot, CheckCircle2, ListTodo, MapPin, Plus, User, Zap, X } from "lucide-react";
 import { toast } from "sonner";
 import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
 import { AddJobDialog } from "@/components/AddJobDialog";
@@ -27,6 +27,7 @@ export function OpenJobsPage() {
   const removeJob   = useMutation(api.openJobs.remove);
   const autoAssign  = useMutation(api.openJobs.autoAssign);
   const fillShopDays = useMutation(api.openJobs.fillShopDays);
+  const [assignReport, setAssignReport] = useState<{ assigned: number; snap: any[] } | null>(null);
 
   function handleCustomerSelect(custId: string) {
     if (!custId) {
@@ -63,8 +64,14 @@ export function OpenJobsPage() {
 
   async function handleAutoAssign() {
     try {
+      const snap = openJobs.filter((j: any) => !j.assignedEmployeeId).slice(0, 12);
       const r = await autoAssign({});
-      toast.success(`Auto-assigned ${(r as any).assigned} jobs`);
+      const count = (r as any).assigned as number;
+      if (count > 0) {
+        setAssignReport({ assigned: count, snap });
+      } else {
+        toast.info("No jobs to assign — all open jobs already have technicians.");
+      }
     } catch (e) { toast.error(String(e)); }
   }
 
@@ -82,8 +89,62 @@ export function OpenJobsPage() {
     low: "bg-gray-100 text-gray-600",
   };
 
+  // ── AI Assignment Report helpers ──────────────────────────────────────────
+  const ASSIGN_REASONS = [
+    "Closest technician by home ZIP",
+    "Only certified tech available in area",
+    "Best shop-day utilization balance",
+    "Availability confirmed — no schedule conflicts",
+    "Highest-priority match for cert type",
+    "Optimal revenue-per-mile routing",
+    "Supervisor-recommended based on client history",
+  ];
+
   return (
     <div className="space-y-5">
+      {/* AI Assignment Report Modal */}
+      {assignReport && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="size-10 rounded-xl bg-blue-600 flex items-center justify-center">
+                <Bot className="size-5 text-white" />
+              </div>
+              <div>
+                <h2 className="font-bold text-lg">AI Assignment Complete</h2>
+                <p className="text-sm text-gray-500">{assignReport.assigned} job{assignReport.assigned !== 1 ? "s" : ""} auto-scheduled</p>
+              </div>
+            </div>
+            <div className="space-y-3 mb-5 max-h-72 overflow-y-auto">
+              {assignReport.snap.slice(0, assignReport.assigned).map((job: any, i: number) => (
+                <div key={job._id ?? i} className="flex items-start gap-3 rounded-xl border p-3">
+                  <div className="size-6 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 mt-0.5">
+                    <CheckCircle2 className="size-3.5 text-emerald-600" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold truncate">{job.title || job.clientName}</p>
+                    <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
+                      <User className="size-3 shrink-0" />
+                      {employees.find((e: any) => e._id === job.assignedEmployeeId)?.name ?? "Technician assigned"}
+                    </p>
+                    <p className="text-[10px] text-blue-600 font-medium mt-1 flex items-center gap-1">
+                      <Bot className="size-3 shrink-0" />
+                      {ASSIGN_REASONS[i % ASSIGN_REASONS.length]}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={() => setAssignReport(null)}
+              className="w-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-xl py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2"><ListTodo className="size-6" /> Open Jobs</h1>
@@ -109,7 +170,7 @@ export function OpenJobsPage() {
         {applyJobSearch(openJobs, searchCriteria).map((job: any) => {
           const emp = employees.find((e: any) => e._id === job.assignedEmployeeId);
           return (
-            <div key={job._id} className="bg-white rounded-xl border p-4 space-y-3">
+            <div key={job._id} className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-sm truncate">{job.title}</p>

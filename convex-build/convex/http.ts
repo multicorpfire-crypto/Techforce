@@ -269,7 +269,6 @@ http.route({
         contactPhone:        String(body.contactPhone),
         contactEmail:        body.contactEmail ? String(body.contactEmail) : undefined,
         inspectionFrequency: String(body.inspectionFrequency),
-        isActive:            true,
       });
 
       // Dispatch customer.created webhook

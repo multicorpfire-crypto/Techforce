@@ -4,6 +4,7 @@ import { AppTopNav } from "./AppTopNav";
 import { ChatWidget } from "./ChatWidget";
 import { AIAssistant } from "./AIAssistant";
 import { CommandPalette } from "./CommandPalette";
+import { NotificationBell } from "./NotificationBell";
 
 export function AppLayout() {
   const { user } = useAuth();

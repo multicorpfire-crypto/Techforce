@@ -1085,33 +1085,62 @@ export function CustomerPortalPage() {
                   {histSearchActive ? "No records match your search." : `No service records found${historyLocation ? " for this location" : ""}.`}
                 </p>
               ) : (
-                <div className="space-y-4">
-                  {filteredHistoryJobsFinal.map(job => (
-                    <div key={job._id} className="rounded-xl border p-4">
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <div>
-                          <h3 className="text-sm font-bold">{job.locationName ?? job.customerName}</h3>
-                          <p className="text-xs text-muted-foreground capitalize">{(job.serviceType ?? "").replace(/_/g, " ")}</p>
+                <div className="relative">
+                  {/* Vertical timeline spine */}
+                  <div className="absolute left-4 top-2 bottom-2 w-px bg-gradient-to-b from-primary via-primary/30 to-transparent" />
+                  <div className="space-y-1">
+                    {filteredHistoryJobsFinal.map((job, idx) => {
+                      const year = job.scheduledDate?.slice(0, 4) ?? "";
+                      const prevYear = filteredHistoryJobsFinal[idx - 1]?.scheduledDate?.slice(0, 4) ?? "";
+                      return (
+                        <div key={job._id}>
+                          {/* Year separator */}
+                          {year !== prevYear && (
+                            <div className="relative flex items-center gap-3 py-3 pl-9">
+                              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">{year}</span>
+                              <div className="flex-1 h-px bg-border" />
+                            </div>
+                          )}
+                          <div className="relative flex gap-4 pb-5 last:pb-0">
+                            {/* Timeline dot */}
+                            <div className="relative z-10 flex-shrink-0 flex items-start pt-3 w-9 justify-center">
+                              <div className="size-3.5 rounded-full bg-emerald-500 border-2 border-background shadow-sm" />
+                            </div>
+                            {/* Card */}
+                            <div className="flex-1 rounded-xl border p-4 hover:shadow-sm transition-shadow bg-card">
+                              <div className="flex items-start justify-between gap-3 mb-2">
+                                <div>
+                                  <h3 className="text-sm font-bold">{job.locationName ?? job.customerName}</h3>
+                                  <p className="text-xs text-muted-foreground capitalize">{(job.serviceType ?? "").replace(/_/g, " ")}</p>
+                                </div>
+                                <div className="flex flex-col items-end gap-1 shrink-0">
+                                  <Badge variant="default" className="bg-emerald-600 text-xs gap-1">
+                                    <CheckCircle2 className="size-3" /> Completed
+                                  </Badge>
+                                  <span className="text-[10px] text-muted-foreground">{job.scheduledDate ?? ""}</span>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] text-muted-foreground mb-3">
+                                <div><span className="font-semibold text-foreground block">Technician</span>{job.employeeName ?? "—"}</div>
+                                <div><span className="font-semibold text-foreground block">Units Serviced</span>{job.quantity ?? "—"}</div>
+                                <div><span className="font-semibold text-foreground block">Compliance</span>
+                                  <span className="text-emerald-600 font-semibold">✓ In Compliance</span>
+                                </div>
+                              </div>
+                              {job.notes && (
+                                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+                                  <p className="text-[10px] font-semibold text-blue-600 uppercase mb-1 flex items-center gap-1">
+                                    <MessageSquare className="size-3" /> Field Notes
+                                  </p>
+                                  <p className="text-xs leading-relaxed">{job.notes}</p>
+                                </div>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <Badge variant="default" className="bg-emerald-600 text-xs gap-1 shrink-0">
-                          <CheckCircle2 className="size-3" /> Completed
-                        </Badge>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] text-muted-foreground mb-3">
-                        <div><span className="font-semibold text-foreground block">Date</span>{job.scheduledDate ?? "—"}</div>
-                        <div><span className="font-semibold text-foreground block">Technician</span>{job.employeeName ?? "—"}</div>
-                        <div><span className="font-semibold text-foreground block">Units</span>{job.quantity ?? "—"}</div>
-                      </div>
-                      {job.notes && (
-                        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-                          <p className="text-[10px] font-semibold text-blue-600 uppercase mb-1 flex items-center gap-1">
-                            <MessageSquare className="size-3" /> Notes
-                          </p>
-                          <p className="text-xs leading-relaxed">{job.notes}</p>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </CardContent>

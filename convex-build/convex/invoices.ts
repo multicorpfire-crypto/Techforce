@@ -3,12 +3,18 @@ import { query, mutation } from "./_generated/server";
 
 export const list = query({
   args: {
-    customerId: v.optional(v.id("customers")),
-    status:     v.optional(v.string()),
-    jobId:      v.optional(v.id("jobs")),
+    customerId:     v.optional(v.id("customers")),
+    status:         v.optional(v.string()),
+    jobId:          v.optional(v.id("jobs")),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { customerId, status, jobId }) => {
+  handler: async (ctx, { customerId, status, jobId, organizationId }) => {
     let invoices = await ctx.db.query("invoices").collect();
+    if (organizationId !== undefined) {
+      invoices = invoices.filter((i: any) => i.organizationId === organizationId);
+    } else {
+      invoices = invoices.filter((i: any) => !i.organizationId);
+    }
     if (customerId) invoices = invoices.filter((i: any) => i.customerId === customerId);
     if (status)     invoices = invoices.filter((i: any) => i.status === status);
     if (jobId)      invoices = invoices.filter((i: any) => i.jobId === jobId);
@@ -55,24 +61,26 @@ export const create = mutation({
     notes: v.optional(v.string()),
     customerAddress: v.optional(v.string()),
     poNumber: v.optional(v.string()),
-    scheduledDate: v.optional(v.string()),
+    scheduledDate:  v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     const now = new Date();
     const num = `MC-${now.getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
     return await ctx.db.insert("invoices", {
-      invoiceNumber: num,
-      customerId: args.customerId,
-      jobId: args.jobId,
-      techId: args.techId,
-      lineItems: args.lineItems,
-      totalAmount: args.totalAmount,
-      status: args.status ?? "draft",
-      notes: args.notes,
+      invoiceNumber:   num,
+      customerId:      args.customerId,
+      jobId:           args.jobId,
+      techId:          args.techId,
+      lineItems:       args.lineItems,
+      totalAmount:     args.totalAmount,
+      status:          args.status ?? "draft",
+      notes:           args.notes,
       customerAddress: args.customerAddress,
-      poNumber: args.poNumber,
-      scheduledDate: args.scheduledDate,
-      generatedAt: now.toISOString(),
+      poNumber:        args.poNumber,
+      scheduledDate:   args.scheduledDate,
+      generatedAt:     now.toISOString(),
+      organizationId:  args.organizationId,
     });
   },
 });

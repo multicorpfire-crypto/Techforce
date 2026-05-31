@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as activityFeed from "../activityFeed.js";
 import type * as admin from "../admin.js";
 import type * as ai from "../ai.js";
 import type * as apiKeys from "../apiKeys.js";
@@ -50,6 +51,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  activityFeed: typeof activityFeed;
   admin: typeof admin;
   ai: typeof ai;
   apiKeys: typeof apiKeys;

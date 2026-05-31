@@ -1,4 +1,3 @@
-- [Convex deploy + Vercel publish](deploy-flow.md) — deploy from `convex-build/`: convex deploy → npm build → copy dist → vercel deploy --prebuilt
-- [Leaflet icons in production](leaflet-icons.md) — must copy from node_modules/leaflet/dist/images/ to convex-build/public/leaflet/ and set L.Icon.Default.mergeOptions to /leaflet/... paths
-- [http.ts TS errors](http-ts-errors.md) — pre-existing GenericActionCtx TS2345 errors in convex/http.ts; do not attempt to fix, they don't block build
-- [api/chat.ts security](chat-security.md) — workspace-root Vercel serverless fn; requires CHAT_SECRET env var as Bearer token + OPENAI_API_KEY; returns 503 if either missing
+- [Convex org isolation pattern](convex-org-isolation.md) — orgId optional on all list queries; omit→demo, provide→org-scoped; stamp on create
+- [Convex http.ts pre-existing errors](convex-http-errors.md) — TS2345 errors in http.ts are pre-existing; only fix new ones (TS2353 etc)
+- [Deploy commands](deploy-commands.md) — convex deploy --yes, then npm run build, then copy dist → .vercel/output/static, then vercel deploy --prod --prebuilt

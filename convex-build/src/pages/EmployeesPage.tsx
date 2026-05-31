@@ -239,7 +239,8 @@ function EmployeeModal({
 export function EmployeesPage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
-  const employees = (useQuery(api.employees.list) ?? []) as Emp[];
+  const orgId = user?.organizationId as Id<"employees"> | undefined;
+  const employees = (useQuery(api.employees.list, { organizationId: orgId as any }) ?? []) as Emp[];
   const createEmployee = useMutation(api.employees.create);
   const updateEmployee = useMutation(api.employees.update);
   const deleteEmployee = useMutation(api.employees.remove);
@@ -293,7 +294,7 @@ export function EmployeesPage() {
         : Math.round(form.hourlyRate * hrs * 260);
 
       const { payType: _payType, ...formFields } = form;
-      const payload = { ...formFields, salary, hourlyRate, hoursPerDay: hrs };
+      const payload = { ...formFields, salary, hourlyRate, hoursPerDay: hrs, organizationId: orgId as any };
 
       if (editing) {
         await updateEmployee({ id: editing._id, ...payload });

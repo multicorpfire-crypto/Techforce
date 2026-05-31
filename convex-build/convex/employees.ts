@@ -2,9 +2,13 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db.query("employees").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const all = await ctx.db.query("employees").collect();
+    if (organizationId !== undefined) {
+      return all.filter((e: any) => e.organizationId === organizationId);
+    }
+    return all.filter((e: any) => !e.organizationId);
   },
 });
 
@@ -31,6 +35,7 @@ export const create = mutation({
     isActive: v.optional(v.boolean()),
     hourlyRate: v.optional(v.number()),
     hoursPerDay: v.optional(v.number()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("employees", {
@@ -48,6 +53,7 @@ export const create = mutation({
       isActive: args.isActive ?? true,
       hourlyRate: args.hourlyRate,
       hoursPerDay: args.hoursPerDay ?? 8,
+      organizationId: args.organizationId,
     });
   },
 });

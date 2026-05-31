@@ -34,9 +34,10 @@ async function enrichJob(ctx: any, job: any) {
 
 export const list = query({
   args: {
-    status: v.optional(v.string()),
-    employeeId: v.optional(v.id("employees")),
-    date: v.optional(v.string()),
+    status:         v.optional(v.string()),
+    employeeId:     v.optional(v.id("employees")),
+    date:           v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     // Use indexes for single-field filters to avoid full table scans
@@ -57,6 +58,11 @@ export const list = query({
       jobs = await ctx.db.query("jobs").order("desc").take(500);
       if (args.status) jobs = jobs.filter((j: any) => j.status === args.status);
       if (args.date) jobs = jobs.filter((j: any) => j.scheduledDate === args.date);
+    }
+    if (args.organizationId !== undefined) {
+      jobs = jobs.filter((j: any) => j.organizationId === args.organizationId);
+    } else {
+      jobs = jobs.filter((j: any) => !(j as any).organizationId);
     }
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
@@ -147,6 +153,7 @@ export const create = mutation({
     quantity: v.optional(v.number()),
     notes: v.optional(v.string()),
     certificationRequired: v.optional(v.string()),
+    organizationId:        v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     // Try to get revenue from customer pricing if not provided
@@ -173,6 +180,7 @@ export const create = mutation({
       requiresFollowUp: false,
       followUpConfirmed: false,
       certificationRequired: args.certificationRequired ?? "any",
+      organizationId:        args.organizationId,
     });
 
     // Fire outbound webhook asynchronously

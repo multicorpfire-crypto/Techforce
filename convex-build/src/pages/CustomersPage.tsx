@@ -296,7 +296,7 @@ export function CustomersPage() {
           </div>
         )}
         {filtered.map(cust => (
-          <div key={cust._id} className="bg-white rounded-xl border overflow-hidden">
+          <div key={cust._id} className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
             <div className="p-4">
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div className="flex-1 min-w-0">

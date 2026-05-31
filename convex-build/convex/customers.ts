@@ -2,9 +2,13 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db.query("customers").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    const all = await ctx.db.query("customers").collect();
+    if (organizationId !== undefined) {
+      return all.filter((c: any) => c.organizationId === organizationId);
+    }
+    return all.filter((c: any) => !c.organizationId);
   },
 });
 
@@ -24,6 +28,7 @@ export const create = mutation({
     contactPhone: v.string(),
     contactEmail: v.optional(v.string()),
     inspectionFrequency: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     const id = await ctx.db.insert("customers", {
@@ -35,6 +40,7 @@ export const create = mutation({
       contactEmail: args.contactEmail,
       inspectionFrequency: args.inspectionFrequency ?? "annual",
       isActive: true,
+      organizationId: args.organizationId,
     });
     // Auto-create primary location
     await ctx.db.insert("customerLocations", {

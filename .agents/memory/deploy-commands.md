@@ -1,16 +1,18 @@
 ---
-name: Deploy commands
-description: Canonical commands to deploy Convex backend and Vercel frontend.
+name: Deploy commands for convex-build
+description: Exact sequence to build and deploy the Convex+Vite app to production
 ---
 
-## Convex backend
-```
-cd convex-build && npx convex deploy --yes
-```
-
-## Vercel frontend (prebuilt)
-```
-cd convex-build && npm run build && rm -rf .vercel/output/static && cp -r dist .vercel/output/static && npx vercel deploy --prod --prebuilt --token "$VERCEL_TOKEN" --scope gajeoos-projects
+## Commands (run from convex-build/)
+```bash
+npx convex deploy --yes                                          # push Convex functions
+npm run build                                                    # Vite build → dist/
+rm -rf .vercel/output/static && cp -r dist .vercel/output/static  # stage for Vercel
+npx vercel deploy --prod --prebuilt --token "$VERCEL_TOKEN" --scope gajeoos-projects
 ```
 
-**Why:** The Vercel project uses prebuilt deployment — must copy dist/ to .vercel/output/static before deploying.
+## Notes
+- CONVEX_DEPLOY_KEY env var must be set (it is, via Replit secrets)
+- Vercel scope: gajeoos-projects
+- Production URL: convex-build.vercel.app
+- Convex URL: quixotic-partridge-824.convex.cloud

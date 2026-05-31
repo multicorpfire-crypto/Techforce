@@ -197,9 +197,12 @@ export function JobsPage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const navigate = useNavigate();
 
-  const rawJobs    = (useQuery(api.jobs.list, statusFilter ? { status: statusFilter } : {}) ?? []) as any[];
-  const customers  = (useQuery(api.customers.list)  ?? []) as any[];
-  const employees  = (useQuery(api.employees.list)  ?? []) as any[];
+  const orgId = user?.organizationId as import("@/convex/_generated/dataModel").Id<"organizations"> | undefined;
+  const rawJobs    = (useQuery(api.jobs.list, { ...(statusFilter ? { status: statusFilter } : {}), organizationId: orgId }) ?? []) as any[];
+  const customers  = (useQuery(api.customers.list,  { organizationId: orgId }) ?? []) as any[];
+  const employees  = (useQuery(api.employees.list,  { organizationId: orgId }) ?? []) as any[];
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const updateJob = useMutation(api.jobs.update);
   const dynamicStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
   const allStatusKeys = dynamicStatuses.length > 0 ? dynamicStatuses.map(s => s.key) : STATUSES;
   function getStatusLabel(key: string) { return dynamicStatuses.find(s => s.key === key)?.label ?? STATUS_LABELS[key] ?? key.replace(/_/g, " "); }
@@ -237,8 +240,20 @@ export function JobsPage() {
     return sortDir === "asc" ? <ChevronUp className="size-3 text-gray-500" /> : <ChevronDown className="size-3 text-gray-500" />;
   }
 
+  // ── Bulk selection helpers ──────────────────────────────────────────────────
+  const allSelected = jobs.length > 0 && jobs.every((j: any) => selectedIds.has(j._id));
+  function toggleSelectAll() { setSelectedIds(allSelected ? new Set() : new Set(jobs.map((j: any) => j._id))); }
+  function toggleSelectOne(id: string) {
+    setSelectedIds(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
+  }
+  async function handleBatchStatus(status: string) {
+    const ids = Array.from(selectedIds);
+    await Promise.all(ids.map(id => updateJob({ id: id as any, status })));
+    toast.success(`Updated ${ids.length} job${ids.length !== 1 ? "s" : ""} → ${status.replace(/_/g, " ")}`);
+    setSelectedIds(new Set());
+  }
+
   function handleCustomerChange(custId: string) {
-    const cust = customers.find((c: any) => c._id === custId);
     setForm(f => ({ ...f, customerId: custId, locationId: "", locationName: "" }));
   }
 
@@ -327,13 +342,23 @@ export function JobsPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border dark:border-gray-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[700px]">
-            <thead className="bg-gray-50 text-xs text-gray-500 uppercase border-b">
+            <thead className="bg-gray-50 dark:bg-gray-800 text-xs text-gray-500 dark:text-gray-400 uppercase border-b dark:border-gray-700">
               <tr>
+                {canEdit && (
+                  <th className="pl-4 pr-2 py-3 w-8">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleSelectAll}
+                      className="rounded border-gray-300 dark:border-gray-600"
+                    />
+                  </th>
+                )}
                 <th className="px-4 py-3 text-left">
-                  <button className="flex items-center gap-1 hover:text-gray-800" onClick={() => toggleSort("customerName")}>
+                  <button className="flex items-center gap-1 hover:text-gray-800 dark:hover:text-gray-100" onClick={() => toggleSort("customerName")}>
                     Customer <SortIcon field="customerName" />
                   </button>
                 </th>
@@ -372,7 +397,17 @@ export function JobsPage() {
                 </tr>
               )}
               {jobs.map((job: any) => (
-                <tr key={job._id} className="hover:bg-gray-50 group">
+                <tr key={job._id} className={`hover:bg-gray-50 dark:hover:bg-gray-800 group transition-colors ${selectedIds.has(job._id) ? "bg-blue-50 dark:bg-blue-900/20" : ""}`}>
+                  {canEdit && (
+                    <td className="pl-4 pr-2 py-3 w-8" onClick={e => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(job._id)}
+                        onChange={() => toggleSelectOne(job._id)}
+                        className="rounded border-gray-300 dark:border-gray-600"
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3 font-semibold cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     {job.customerName}
                   </td>
@@ -436,6 +471,25 @@ export function JobsPage() {
           </table>
         </div>
       </div>
+
+      {/* Bulk action floating toolbar */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl shadow-black/40 animate-in slide-in-from-bottom-4 duration-200">
+          <span className="text-sm font-semibold mr-2 text-white/80">{selectedIds.size} selected</span>
+          <button onClick={() => handleBatchStatus("completed")} className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
+            ✓ Mark Complete
+          </button>
+          <button onClick={() => handleBatchStatus("in_progress")} className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
+            ↻ In Progress
+          </button>
+          <button onClick={() => handleBatchStatus("pending")} className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
+            ⏱ Pending
+          </button>
+          <button onClick={() => setSelectedIds(new Set())} className="ml-1 text-white/50 hover:text-white/90 text-xs px-2">
+            ✕ Clear
+          </button>
+        </div>
+      )}
 
       <AddJobDialog open={showForm} onClose={() => setShowForm(false)} onSaved={() => setShowForm(false)} />
 

@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { NotificationBell } from "@/components/NotificationBell";
 import { getSupervisorPermissions, PERM_HREF, type SupervisorPermKey } from "@/lib/supervisorPermissions";
 import { countUnread } from "@/lib/messaging";
 import { getExpiringLicenses } from "@/lib/licenses";
@@ -540,6 +541,7 @@ export function AppTopNav() {
 
         {/* Right side */}
         <div className="flex items-center gap-2 ml-auto">
+          <NotificationBell />
           <ThemeToggle className="hidden md:flex" />
           <UserMenu />
           {/* Mobile hamburger */}
