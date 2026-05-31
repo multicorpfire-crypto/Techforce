@@ -11,7 +11,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { useState, useEffect, useRef, Suspense, lazy } from "react";
+import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -62,25 +62,39 @@ const SERVICE_TYPES = [
 
 type Tab = "info" | "map" | "photo" | "docs" | "notes" | "history";
 
-// ── Lazy map ──────────────────────────────────────────────────────────────────
-const LeafletMapContainer = lazy(() => import("react-leaflet").then(m => ({ default: m.MapContainer })));
-const LeafletTileLayer    = lazy(() => import("react-leaflet").then(m => ({ default: m.TileLayer })));
-const LeafletMarker       = lazy(() => import("react-leaflet").then(m => ({ default: m.Marker })));
-const LeafletPopup        = lazy(() => import("react-leaflet").then(m => ({ default: m.Popup })));
-
+// ── Imperative Leaflet map — avoids "Map container already initialized" on remount ──
 function LeafletMap({ coords, address, geocodeError }: { coords: [number,number]; address: string; geocodeError: boolean }) {
-  return (
-    <div className="rounded-xl overflow-hidden border" style={{ height: 320 }}>
-      <Suspense fallback={<div className="flex items-center justify-center h-full text-gray-400 text-sm">Loading map…</div>}>
-        <LeafletMapContainer center={coords} zoom={15} style={{ height:"100%",width:"100%" }} scrollWheelZoom={false}>
-          <LeafletTileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          <LeafletMarker position={coords}>
-            <LeafletPopup><div className="text-xs">{geocodeError ? "Approximate location" : address}</div></LeafletPopup>
-          </LeafletMarker>
-        </LeafletMapContainer>
-      </Suspense>
-    </div>
-  );
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef       = useRef<L.Map | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    // Destroy any leftover Leaflet instance on this element before creating a new one
+    if ((el as any)._leaflet_id) {
+      try { mapRef.current?.remove(); } catch { /* ignore */ }
+      delete (el as any)._leaflet_id;
+    }
+
+    const map = L.map(el, { scrollWheelZoom: false, zoomControl: true });
+    mapRef.current = map;
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
+
+    const marker = L.marker(coords).addTo(map);
+    marker.bindPopup(`<div style="font-size:11px">${geocodeError ? "Approximate location" : address}</div>`).openPopup();
+    map.setView(coords, 15);
+
+    return () => {
+      try { map.remove(); } catch { /* ignore */ }
+      mapRef.current = null;
+    };
+  }, [coords, address, geocodeError]);
+
+  return <div ref={containerRef} className="rounded-xl overflow-hidden border" style={{ height: 320, width: "100%" }} />;
 }
 
 function MapTab({ address }: { address: string }) {
