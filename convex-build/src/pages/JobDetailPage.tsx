@@ -352,11 +352,12 @@ function HistoryJobCard({ j }: { j: any }) {
 }
 
 // ── History Tab ───────────────────────────────────────────────────────────────
-function HistoryTab({ currentJobId, customerId, customerName, jobName }: {
+function HistoryTab({ currentJobId, customerId, customerName, jobName, serviceType }: {
   currentJobId: string;
   customerId: string;
   customerName: string;
   jobName?: string;
+  serviceType?: string;
 }) {
   const { user } = useAuth();
   const orgId = (user as any)?.organizationId;
@@ -365,11 +366,15 @@ function HistoryTab({ currentJobId, customerId, customerName, jobName }: {
     customerId ? { customerId: customerId as any, ...(orgId ? { organizationId: orgId } : {}) } : "skip",
   ) ?? []) as any[];
 
-  // If this job has a name, show only previous visits with the same job name.
-  // Otherwise fall back to all jobs for this customer.
+  // Always filter to same job (by name when present, by service type as proxy otherwise).
+  // Never fall back to showing all customer jobs — history is job-specific, not customer-wide.
   const pastJobs = historyJobs
     .filter(j => j._id !== currentJobId)
-    .filter(j => jobName ? j.jobName === jobName : true)
+    .filter(j => {
+      if (jobName) return j.jobName === jobName;
+      // No job name set: use service type as a proxy for "same recurring job"
+      return serviceType ? j.serviceType === serviceType : false;
+    })
     .sort((a: any, b: any) => {
       const da = a.scheduledDate ?? ""; const db2 = b.scheduledDate ?? "";
       return da < db2 ? 1 : da > db2 ? -1 : 0;
@@ -379,14 +384,20 @@ function HistoryTab({ currentJobId, customerId, customerName, jobName }: {
     return <div className="flex items-center justify-center py-16"><div className="animate-spin size-6 border-2 border-red-600 border-t-transparent rounded-full" /></div>;
   }
 
+  const filterLabel = jobName
+    ? `"${jobName}"`
+    : serviceType
+      ? serviceType.replace(/_/g, " ")
+      : null;
+
   if (pastJobs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
         <History className="size-10 text-gray-200" />
         <p className="text-sm text-center">
-          {jobName
-            ? <>No previous visits found for <span className="font-semibold text-gray-600 dark:text-gray-300">"{jobName}"</span></>
-            : <>No previous jobs found for <span className="font-semibold text-gray-600 dark:text-gray-300">{customerName}</span></>}
+          {filterLabel
+            ? <>No previous visits found for <span className="font-semibold text-gray-600 dark:text-gray-300">{filterLabel}</span></>
+            : <>No job name set — history requires a job name to track visits</>}
         </p>
       </div>
     );
@@ -398,9 +409,7 @@ function HistoryTab({ currentJobId, customerId, customerName, jobName }: {
         <History className="size-4" />
         <span>
           {pastJobs.length} previous visit{pastJobs.length !== 1 ? "s" : ""}{" "}
-          {jobName
-            ? <>for <strong className="text-gray-700 dark:text-gray-300">"{jobName}"</strong></>
-            : <>for <strong className="text-gray-700 dark:text-gray-300">{customerName}</strong></>}
+          {filterLabel && <>for <strong className="text-gray-700 dark:text-gray-300">{filterLabel}</strong></>}
         </span>
       </div>
       <div className="space-y-2">
@@ -1342,6 +1351,7 @@ export function JobDetailPage() {
                 customerId={String(job.customerId)}
                 customerName={job.customerName ?? "Customer"}
                 jobName={job.jobName}
+                serviceType={job.serviceType}
               />
             )}
 

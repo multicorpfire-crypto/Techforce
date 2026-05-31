@@ -73,7 +73,7 @@ export function AddJobDialog({
       const key = j.jobName.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
-        out.push({ label: j.jobName, address: j.locationName ?? j.address ?? undefined });
+        out.push({ label: j.jobName, address: j.locationAddress ?? j.customerAddress ?? j.locationName ?? j.address ?? undefined });
       }
     }
     return out;
