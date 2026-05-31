@@ -10,13 +10,17 @@
 
 import type * as admin from "../admin.js";
 import type * as ai from "../ai.js";
+import type * as apiKeys from "../apiKeys.js";
+import type * as apiKeysNode from "../apiKeysNode.js";
 import type * as appointments from "../appointments.js";
+import type * as auditLog from "../auditLog.js";
 import type * as catalog from "../catalog.js";
 import type * as customers from "../customers.js";
 import type * as dashboard from "../dashboard.js";
 import type * as directMessages from "../directMessages.js";
 import type * as employees from "../employees.js";
 import type * as estimates from "../estimates.js";
+import type * as http from "../http.js";
 import type * as invoices from "../invoices.js";
 import type * as jobDocuments from "../jobDocuments.js";
 import type * as jobStatuses from "../jobStatuses.js";
@@ -29,7 +33,11 @@ import type * as serviceTypes from "../serviceTypes.js";
 import type * as tasks from "../tasks.js";
 import type * as timeEntries from "../timeEntries.js";
 import type * as timeoff from "../timeoff.js";
+import type * as users from "../users.js";
+import type * as usersNode from "../usersNode.js";
 import type * as vans from "../vans.js";
+import type * as webhooks from "../webhooks.js";
+import type * as webhooksNode from "../webhooksNode.js";
 
 import type {
   ApiFromModules,
@@ -40,13 +48,17 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   ai: typeof ai;
+  apiKeys: typeof apiKeys;
+  apiKeysNode: typeof apiKeysNode;
   appointments: typeof appointments;
+  auditLog: typeof auditLog;
   catalog: typeof catalog;
   customers: typeof customers;
   dashboard: typeof dashboard;
   directMessages: typeof directMessages;
   employees: typeof employees;
   estimates: typeof estimates;
+  http: typeof http;
   invoices: typeof invoices;
   jobDocuments: typeof jobDocuments;
   jobStatuses: typeof jobStatuses;
@@ -59,7 +71,11 @@ declare const fullApi: ApiFromModules<{
   tasks: typeof tasks;
   timeEntries: typeof timeEntries;
   timeoff: typeof timeoff;
+  users: typeof users;
+  usersNode: typeof usersNode;
   vans: typeof vans;
+  webhooks: typeof webhooks;
+  webhooksNode: typeof webhooksNode;
 }>;
 
 /**

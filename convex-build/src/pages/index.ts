@@ -1,3 +1,4 @@
+export { AdminPortalPage } from "./AdminPortalPage";
 export { CatalogPage } from "./CatalogPage";
 export { CustomerDetailPage } from "./CustomerDetailPage";
 export { CustomerPortalPage } from "./CustomerPortalPage";

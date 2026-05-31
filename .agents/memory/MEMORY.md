@@ -1,0 +1,1 @@
+- [Convex "use node" split pattern](convex-node-split.md) — "use node" files MUST contain ONLY actions; queries/mutations go in a separate file without the directive

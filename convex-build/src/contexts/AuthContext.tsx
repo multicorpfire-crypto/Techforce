@@ -1,18 +1,21 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-export type Role = "manager" | "admin" | "supervisor" | "technician" | "customer";
+export type Role = "superadmin" | "manager" | "admin" | "supervisor" | "technician" | "customer";
 
 export interface AuthUser {
-  role: Role;
-  name: string;
-  id: string;
+  role:   Role;
+  name:   string;
+  id:     string;
+  email?: string;
 }
 
 interface AuthContextType {
-  user: AuthUser | null;
-  login: (user: AuthUser) => void;
-  logout: () => void;
+  user:            AuthUser | null;
+  login:           (user: AuthUser) => void;
+  logout:          () => void;
   isAuthenticated: boolean;
+  isSuperAdmin:    boolean;
+  isManager:       boolean;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -39,8 +42,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }
 
+  const isSuperAdmin = user?.role === "superadmin";
+  const isManager    = user?.role === "manager" || user?.role === "admin" || user?.role === "superadmin";
+
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user, isSuperAdmin, isManager }}>
       {children}
     </AuthContext.Provider>
   );

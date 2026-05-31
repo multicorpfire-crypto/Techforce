@@ -304,4 +304,77 @@ export default defineSchema({
   })
     .index("by_customer", ["customerId"])
     .index("by_status", ["status"]),
+
+  // ── USER ACCOUNTS ─────────────────────────────────────────────────────────
+  users: defineTable({
+    name:             v.string(),
+    email:            v.string(),
+    passwordHash:     v.string(),
+    role:             v.string(), // superadmin | manager | supervisor | technician | customer
+    status:           v.string(), // active | pending | suspended
+    linkedEmployeeId: v.optional(v.id("employees")),
+    linkedCustomerId: v.optional(v.id("customers")),
+    lastLoginAt:      v.optional(v.number()),
+    createdAt:        v.number(),
+    approvedBy:       v.optional(v.string()),
+  })
+    .index("by_email",  ["email"])
+    .index("by_status", ["status"])
+    .index("by_role",   ["role"]),
+
+  // ── API KEYS ──────────────────────────────────────────────────────────────
+  apiKeys: defineTable({
+    name:        v.string(),
+    keyHash:     v.string(),
+    keyPrefix:   v.string(),
+    permissions: v.array(v.string()),
+    createdBy:   v.string(),
+    lastUsedAt:  v.optional(v.number()),
+    isActive:    v.boolean(),
+    expiresAt:   v.optional(v.number()),
+    callCount:   v.number(),
+  })
+    .index("by_prefix", ["keyPrefix"])
+    .index("by_hash",   ["keyHash"]),
+
+  // ── WEBHOOKS ──────────────────────────────────────────────────────────────
+  webhooks: defineTable({
+    name:            v.string(),
+    url:             v.string(),
+    events:          v.array(v.string()),
+    secret:          v.string(),
+    isActive:        v.boolean(),
+    createdBy:       v.string(),
+    lastTriggeredAt: v.optional(v.number()),
+    successCount:    v.number(),
+    failureCount:    v.number(),
+  }).index("by_active", ["isActive"]),
+
+  // ── WEBHOOK DELIVERY LOG ──────────────────────────────────────────────────
+  webhookEvents: defineTable({
+    webhookId:    v.id("webhooks"),
+    event:        v.string(),
+    payload:      v.string(),
+    status:       v.string(),
+    responseCode: v.optional(v.number()),
+    responseBody: v.optional(v.string()),
+    attemptedAt:  v.number(),
+    errorMessage: v.optional(v.string()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_event",   ["event"]),
+
+  // ── ADMIN AUDIT LOG ───────────────────────────────────────────────────────
+  auditLog: defineTable({
+    userId:     v.optional(v.string()),
+    userName:   v.string(),
+    action:     v.string(),
+    targetType: v.optional(v.string()),
+    targetId:   v.optional(v.string()),
+    details:    v.optional(v.string()),
+    severity:   v.string(),
+    timestamp:  v.number(),
+  })
+    .index("by_timestamp", ["timestamp"])
+    .index("by_user",      ["userId"]),
 });
