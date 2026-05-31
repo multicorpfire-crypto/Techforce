@@ -148,6 +148,7 @@ export default defineSchema({
     uploadedAt: v.number(),
     uploadedBy: v.optional(v.string()),
     fileSize: v.optional(v.number()),
+    docType: v.optional(v.string()), // "photo" | "document"
   }).index("by_job", ["jobId"]),
 
   timeOffRequests: defineTable({
@@ -305,39 +306,89 @@ export default defineSchema({
     .index("by_customer", ["customerId"])
     .index("by_status", ["status"]),
 
-  // ── USER ACCOUNTS ─────────────────────────────────────────────────────────
+  // ── ORGANIZATIONS (multi-company) ────────────────────────────────────────────
+  organizations: defineTable({
+    name: v.string(),
+    slug: v.optional(v.string()),
+    ownerUserId: v.optional(v.string()),
+    plan: v.string(),        // free | starter | pro | enterprise
+    status: v.string(),      // active | suspended | trial | cancelled
+    trialEndsAt: v.optional(v.number()),
+    billingEmail: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    address: v.optional(v.string()),
+    website: v.optional(v.string()),
+    industry: v.optional(v.string()),
+    maxUsers: v.optional(v.number()),
+    logoUrl: v.optional(v.string()),
+    createdAt: v.number(),
+    suspendedAt: v.optional(v.number()),
+    suspendReason: v.optional(v.string()),
+    monthlyRevenue: v.optional(v.number()),
+    notes: v.optional(v.string()),
+  })
+    .index("by_slug",   ["slug"])
+    .index("by_owner",  ["ownerUserId"])
+    .index("by_plan",   ["plan"])
+    .index("by_status", ["status"]),
+
+  // ── INVITATIONS ───────────────────────────────────────────────────────────────
+  invitations: defineTable({
+    organizationId: v.id("organizations"),
+    orgName: v.string(),
+    email: v.string(),
+    role: v.string(),
+    invitedBy: v.string(),
+    invitedByName: v.string(),
+    token: v.string(),
+    status: v.string(), // pending | accepted | expired | cancelled
+    expiresAt: v.number(),
+    acceptedAt: v.optional(v.number()),
+    acceptedUserId: v.optional(v.string()),
+  })
+    .index("by_token",  ["token"])
+    .index("by_org",    ["organizationId"])
+    .index("by_email",  ["email"])
+    .index("by_status", ["status"]),
+
+  // ── USER ACCOUNTS ─────────────────────────────────────────────────────────────
   users: defineTable({
     name:             v.string(),
     email:            v.string(),
     passwordHash:     v.string(),
     role:             v.string(), // superadmin | manager | supervisor | technician | customer
     status:           v.string(), // active | pending | suspended
+    organizationId:   v.optional(v.id("organizations")),
     linkedEmployeeId: v.optional(v.id("employees")),
     linkedCustomerId: v.optional(v.id("customers")),
     lastLoginAt:      v.optional(v.number()),
     createdAt:        v.number(),
     approvedBy:       v.optional(v.string()),
+    isOrgOwner:       v.optional(v.boolean()),
   })
     .index("by_email",  ["email"])
     .index("by_status", ["status"])
-    .index("by_role",   ["role"]),
+    .index("by_role",   ["role"])
+    .index("by_org",    ["organizationId"]),
 
-  // ── API KEYS ──────────────────────────────────────────────────────────────
+  // ── API KEYS ──────────────────────────────────────────────────────────────────
   apiKeys: defineTable({
-    name:        v.string(),
-    keyHash:     v.string(),
-    keyPrefix:   v.string(),
-    permissions: v.array(v.string()),
-    createdBy:   v.string(),
-    lastUsedAt:  v.optional(v.number()),
-    isActive:    v.boolean(),
-    expiresAt:   v.optional(v.number()),
-    callCount:   v.number(),
+    name:           v.string(),
+    keyHash:        v.string(),
+    keyPrefix:      v.string(),
+    permissions:    v.array(v.string()),
+    createdBy:      v.string(),
+    organizationId: v.optional(v.id("organizations")),
+    lastUsedAt:     v.optional(v.number()),
+    isActive:       v.boolean(),
+    expiresAt:      v.optional(v.number()),
+    callCount:      v.number(),
   })
     .index("by_prefix", ["keyPrefix"])
-    .index("by_hash",   ["keyHash"]),
+    .index("by_hash",   ["keyHash"])
+    .index("by_org",    ["organizationId"]),
 
-  // ── WEBHOOKS ──────────────────────────────────────────────────────────────
+  // ── WEBHOOKS ──────────────────────────────────────────────────────────────────
   webhooks: defineTable({
     name:            v.string(),
     url:             v.string(),
@@ -345,12 +396,15 @@ export default defineSchema({
     secret:          v.string(),
     isActive:        v.boolean(),
     createdBy:       v.string(),
+    organizationId:  v.optional(v.id("organizations")),
     lastTriggeredAt: v.optional(v.number()),
     successCount:    v.number(),
     failureCount:    v.number(),
-  }).index("by_active", ["isActive"]),
+  })
+    .index("by_active", ["isActive"])
+    .index("by_org",    ["organizationId"]),
 
-  // ── WEBHOOK DELIVERY LOG ──────────────────────────────────────────────────
+  // ── WEBHOOK DELIVERY LOG ──────────────────────────────────────────────────────
   webhookEvents: defineTable({
     webhookId:    v.id("webhooks"),
     event:        v.string(),
@@ -364,7 +418,7 @@ export default defineSchema({
     .index("by_webhook", ["webhookId"])
     .index("by_event",   ["event"]),
 
-  // ── ADMIN AUDIT LOG ───────────────────────────────────────────────────────
+  // ── ADMIN AUDIT LOG ───────────────────────────────────────────────────────────
   auditLog: defineTable({
     userId:     v.optional(v.string()),
     userName:   v.string(),

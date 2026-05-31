@@ -45,6 +45,45 @@ export const create = action({
   },
 });
 
+export const createForOrg = action({
+  args: {
+    name:           v.string(),
+    permissions:    v.array(v.string()),
+    createdBy:      v.string(),
+    organizationId: v.id("organizations"),
+    expiresAt:      v.optional(v.number()),
+  },
+  handler: async (ctx, args): Promise<{ rawKey: string; keyPrefix: string; id: string }> => {
+    const raw     = "tfp_live_" + randomBytes(24).toString("hex");
+    const prefix  = raw.slice(0, 16);
+    const keyHash = hashKey(raw);
+
+    const id = await ctx.runMutation(api.apiKeys._insert, {
+      name:           args.name,
+      keyHash,
+      keyPrefix:      prefix,
+      permissions:    args.permissions,
+      createdBy:      args.createdBy,
+      organizationId: args.organizationId,
+      isActive:       true,
+      callCount:      0,
+      expiresAt:      args.expiresAt,
+    });
+
+    await ctx.runMutation(api.auditLog.add, {
+      userName:   args.createdBy,
+      action:     "api_key.created",
+      targetType: "apiKey",
+      targetId:   String(id),
+      details:    `Org API key "${args.name}" created with permissions: ${args.permissions.join(", ")}`,
+      severity:   "info",
+      timestamp:  Date.now(),
+    });
+
+    return { rawKey: raw, keyPrefix: prefix, id: String(id) };
+  },
+});
+
 export const validate = action({
   args: { rawKey: v.string() },
   handler: async (ctx, { rawKey }): Promise<{

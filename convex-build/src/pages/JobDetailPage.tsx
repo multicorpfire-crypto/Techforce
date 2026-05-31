@@ -88,26 +88,65 @@ function MapTab({ address }: { address: string }) {
   return <LeafletMap coords={coords} address={address} geocodeError={error} />;
 }
 
+// ── Image compression helper ──────────────────────────────────────────────────
+async function compressImage(
+  file: File,
+  maxPx = 1280,
+  quality = 0.75,
+): Promise<{ dataUrl: string; size: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const ctx2d = canvas.getContext("2d")!;
+      ctx2d.drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      const size = Math.round(dataUrl.length * 0.75);
+      resolve({ dataUrl, size });
+    };
+    img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error("Failed to load image")); };
+    img.src = objectUrl;
+  });
+}
+
 // ── Photo Tab ─────────────────────────────────────────────────────────────────
-function PhotoTab({ jobId }: { jobId: string }) {
-  const key = `job_photos_${jobId}`;
-  const [photos, setPhotos] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { return []; } });
+function PhotoTab({ jobId, userRole }: { jobId: string; userRole: string }) {
+  const photos    = (useQuery(api.jobDocuments.listPhotos, jobId ? { jobId: jobId as Id<"jobs"> } : "skip") ?? []) as any[];
+  const addDoc    = useMutation(api.jobDocuments.add);
+  const removeDoc = useMutation(api.jobDocuments.remove);
+  const [uploading,   setUploading]   = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  function handleFiles(files: FileList | null) {
-    if (!files) return;
-    Array.from(files).forEach(file => {
-      const reader = new FileReader();
-      reader.onload = e => {
-        const url = e.target?.result as string;
-        setPhotos(prev => { const next = [...prev, url]; localStorage.setItem(key, JSON.stringify(next)); return next; });
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-  function removePhoto(idx: number) {
-    setPhotos(prev => { const next = prev.filter((_,i) => i !== idx); localStorage.setItem(key, JSON.stringify(next)); return next; });
+  const canAddPhotos = !["customer"].includes(userRole);
+
+  async function handleFiles(files: FileList | null) {
+    if (!files || !canAddPhotos) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith("image/")) { toast.error(`${file.name} is not an image.`); continue; }
+        const { dataUrl, size } = await compressImage(file);
+        if (size > 900_000) { toast.error(`${file.name} is too large even after compression. Try a smaller image.`); continue; }
+        await addDoc({
+          jobId:      jobId as Id<"jobs">,
+          name:       file.name.replace(/\.[^.]+$/, ".jpg"),
+          fileType:   "image/jpeg",
+          dataUrl,
+          fileSize:   size,
+          uploadedBy: userRole,
+          docType:    "photo",
+        });
+      }
+      toast.success("Photo(s) uploaded");
+    } catch (e) { toast.error(String(e)); }
+    finally { setUploading(false); }
   }
 
   useEffect(() => {
@@ -126,36 +165,57 @@ function PhotoTab({ jobId }: { jobId: string }) {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <p className="text-sm text-gray-500">{photos.length} photo{photos.length !== 1 ? "s" : ""} · click any to expand</p>
-          <button onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 text-sm bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium">
-            <Upload className="size-3.5" /> Add Photo
-          </button>
+          {canAddPhotos && (
+            <button onClick={() => fileRef.current?.click()} disabled={uploading}
+              className="flex items-center gap-1.5 text-sm bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium disabled:opacity-50">
+              <Upload className="size-3.5" /> {uploading ? "Uploading…" : "Add Photo"}
+            </button>
+          )}
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleFiles(e.target.files)} />
         </div>
-        {photos.length === 0 ? (
-          <div onClick={() => fileRef.current?.click()} className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-14 cursor-pointer hover:bg-gray-50">
-            <Camera className="size-10 text-gray-300" />
-            <p className="text-sm text-gray-400">Click to add photos</p>
+        {!canAddPhotos && (
+          <div className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 border border-amber-200">
+            View only — customers cannot upload photos to jobs.
           </div>
+        )}
+        {photos.length === 0 ? (
+          canAddPhotos ? (
+            <div onClick={() => !uploading && fileRef.current?.click()}
+              className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-14 cursor-pointer hover:bg-gray-50">
+              <Camera className="size-10 text-gray-300" />
+              <p className="text-sm text-gray-400">Click to add photos — images are auto-compressed</p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-200 rounded-xl py-14">
+              <Camera className="size-10 text-gray-300" />
+              <p className="text-sm text-gray-400">No photos on this job yet</p>
+            </div>
+          )
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {photos.map((src, i) => (
-              <div key={i} className="relative group rounded-lg overflow-hidden aspect-square bg-gray-100 cursor-pointer"
+            {photos.map((doc: any, i: number) => (
+              <div key={doc._id} className="relative group rounded-lg overflow-hidden aspect-square bg-gray-100 cursor-pointer"
                    onClick={() => setLightboxIdx(i)}>
-                <img src={src} alt={`Photo ${i+1}`} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                <img src={doc.dataUrl} alt={doc.name} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
                   <Eye className="size-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
                 </div>
-                <button
-                  onClick={e => { e.stopPropagation(); removePhoto(i); }}
-                  className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                  <X className="size-3" />
-                </button>
+                {canAddPhotos && (
+                  <button
+                    onClick={e => { e.stopPropagation(); removeDoc({ id: doc._id as Id<"jobDocuments"> }).then(() => toast.success("Photo removed")); }}
+                    className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                    <X className="size-3" />
+                  </button>
+                )}
               </div>
             ))}
-            <div onClick={() => fileRef.current?.click()} className="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-lg aspect-square cursor-pointer hover:bg-gray-50">
-              <Upload className="size-5 text-gray-300" />
-              <span className="text-xs text-gray-400">Add</span>
-            </div>
+            {canAddPhotos && (
+              <div onClick={() => !uploading && fileRef.current?.click()}
+                className="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-lg aspect-square cursor-pointer hover:bg-gray-50">
+                {uploading ? <div className="size-5 border-2 border-gray-300 border-t-red-600 rounded-full animate-spin" /> : <Upload className="size-5 text-gray-300" />}
+                <span className="text-xs text-gray-400">{uploading ? "…" : "Add"}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -166,7 +226,7 @@ function PhotoTab({ jobId }: { jobId: string }) {
           <div className="flex items-center justify-between px-4 py-3 shrink-0" onClick={e => e.stopPropagation()}>
             <span className="text-white/70 text-sm">Photo {lightboxIdx + 1} of {photos.length}</span>
             <div className="flex items-center gap-2">
-              <a href={photos[lightboxIdx]} download={`photo-${lightboxIdx + 1}.jpg`}
+              <a href={photos[lightboxIdx]?.dataUrl} download={photos[lightboxIdx]?.name ?? `photo-${lightboxIdx + 1}.jpg`}
                  className="flex items-center gap-1.5 text-white/70 hover:text-white text-xs border border-white/20 px-2.5 py-1 rounded-lg"
                  onClick={e => e.stopPropagation()}>
                 <Download className="size-3.5" /> Save
@@ -184,8 +244,8 @@ function PhotoTab({ jobId }: { jobId: string }) {
               </button>
             )}
             <img
-              src={photos[lightboxIdx]}
-              alt={`Photo ${lightboxIdx + 1}`}
+              src={photos[lightboxIdx]?.dataUrl}
+              alt={photos[lightboxIdx]?.name ?? "Photo"}
               className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
             />
             {lightboxIdx < photos.length - 1 && (
@@ -202,11 +262,12 @@ function PhotoTab({ jobId }: { jobId: string }) {
 }
 
 // ── Docs Tab ──────────────────────────────────────────────────────────────────
-function DocsTab({ jobId, jobInvoice, job }: { jobId: string; jobInvoice: any; job: any }) {
+function DocsTab({ jobId, jobInvoice, job, userRole }: { jobId: string; jobInvoice: any; job: any; userRole: string }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const docs      = (useQuery(api.jobDocuments.list, jobId ? { jobId: jobId as Id<"jobs"> } : "skip") ?? []) as any[];
+  const docs      = (useQuery(api.jobDocuments.listDocuments, jobId ? { jobId: jobId as Id<"jobs"> } : "skip") ?? []) as any[];
   const addDoc    = useMutation(api.jobDocuments.add);
   const removeDoc = useMutation(api.jobDocuments.remove);
+  const canUpload = ["manager", "admin", "superadmin", "supervisor"].includes(userRole);
   const [uploading,  setUploading]  = useState(false);
   const [viewingDoc, setViewingDoc] = useState<any>(null);
 
@@ -313,15 +374,21 @@ function DocsTab({ jobId, jobInvoice, job }: { jobId: string; jobInvoice: any; j
             <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
               <Paperclip className="size-3" /> Job Documents ({docs.length})
             </p>
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium disabled:opacity-50"
-            >
-              <Upload className="size-3.5" /> {uploading ? "Uploading…" : "Add File"}
-            </button>
-            <input ref={fileRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt" className="hidden"
-              onChange={e => handleFiles(e.target.files)} />
+            {canUpload ? (
+              <>
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading}
+                  className="flex items-center gap-1.5 text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium disabled:opacity-50"
+                >
+                  <Upload className="size-3.5" /> {uploading ? "Uploading…" : "Add File"}
+                </button>
+                <input ref={fileRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt" className="hidden"
+                  onChange={e => handleFiles(e.target.files)} />
+              </>
+            ) : (
+              <span className="text-[10px] text-gray-400 italic">Managers &amp; supervisors only</span>
+            )}
           </div>
 
           {docs.length === 0 ? (
@@ -1057,10 +1124,10 @@ export function JobDetailPage() {
             )}
 
             {/* ── PHOTO TAB ── */}
-            {tab === "photo" && <PhotoTab jobId={id ?? "unknown"} />}
+            {tab === "photo" && <PhotoTab jobId={id ?? "unknown"} userRole={user?.role ?? "technician"} />}
 
             {/* ── DOCS TAB ── */}
-            {tab === "docs" && <DocsTab jobId={id ?? "unknown"} jobInvoice={jobInvoice} job={job} />}
+            {tab === "docs" && <DocsTab jobId={id ?? "unknown"} jobInvoice={jobInvoice} job={job} userRole={user?.role ?? "technician"} />}
 
             {/* ── NOTES TAB ── */}
             {tab === "notes" && (

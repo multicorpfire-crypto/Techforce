@@ -62,6 +62,8 @@ import {
   ReschedulePage,
   JobStatusConfigPage,
   ServiceTypeConfigPage,
+  CompanyPortalPage,
+  JoinPage,
 } from "./pages";
 import { AIAssistant } from "./components/AIAssistant";
 import { useEffect } from "react";
@@ -113,8 +115,9 @@ function App() {
         <Toaster />
         <ServiceTypeSeedEffect />
         <Routes>
-          {/* Invite link — public, no auth needed */}
+          {/* Invite / Join links — public, no auth needed */}
           <Route path="/invite" element={<InvitePage />} />
+          <Route path="/join"   element={<JoinPage />} />
 
           {/* Public pages */}
           <Route element={<PublicLayout />}>
@@ -186,6 +189,7 @@ function App() {
               <Route path="/reschedules"        element={<NotTech><ReschedulePage /></NotTech>} />
               <Route path="/job-status-config"  element={<ManagerOnly><JobStatusConfigPage /></ManagerOnly>} />
               <Route path="/service-type-config" element={<ManagerOnly><ServiceTypeConfigPage /></ManagerOnly>} />
+              <Route path="/company"            element={<ManagerOnly><CompanyPortalPage /></ManagerOnly>} />
 
               {/* Role portals */}
               <Route path="/tech-portal"              element={<TechPortalPage />} />

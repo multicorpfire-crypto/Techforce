@@ -1,1 +1,3 @@
-- [Convex "use node" split pattern](convex-node-split.md) — "use node" files MUST contain ONLY actions; queries/mutations go in a separate file without the directive
+- [Convex API naming](convex-api-naming.md) — `list`+`remove`+`update` (not listByOrg/deleteOrg/updatePlan); filter by passing optional args
+- [Password hash salt](password-hash.md) — all password hashes must use the tfpro_2024_multicorp_ salt; plain sha256 breaks login
+- [API key / webhook required args](required-args.md) — deleteKey and remove(org) both require a `deletedBy` string arg

@@ -5,13 +5,15 @@ import { mutation, query } from "./_generated/server";
 
 export const _createUser = mutation({
   args: {
-    name:         v.string(),
-    email:        v.string(),
-    passwordHash: v.string(),
-    role:         v.string(),
-    status:       v.string(),
-    createdAt:    v.number(),
-    approvedBy:   v.optional(v.string()),
+    name:           v.string(),
+    email:          v.string(),
+    passwordHash:   v.string(),
+    role:           v.string(),
+    status:         v.string(),
+    organizationId: v.optional(v.id("organizations")),
+    createdAt:      v.number(),
+    approvedBy:     v.optional(v.string()),
+    isOrgOwner:     v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("users", args);
@@ -39,24 +41,28 @@ export const _getByEmail = query({
 
 export const list = query({
   args: {
-    status: v.optional(v.string()),
-    role:   v.optional(v.string()),
+    status:         v.optional(v.string()),
+    role:           v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { status, role }) => {
+  handler: async (ctx, { status, role, organizationId }) => {
     let users = await ctx.db.query("users").collect();
-    if (status) users = users.filter(u => u.status === status);
-    if (role)   users = users.filter(u => u.role === role);
+    if (status)         users = users.filter(u => u.status === status);
+    if (role)           users = users.filter(u => u.role === role);
+    if (organizationId) users = users.filter(u => u.organizationId === organizationId);
     return users
       .sort((a, b) => b.createdAt - a.createdAt)
       .map(u => ({
-        _id:         u._id,
-        name:        u.name,
-        email:       u.email,
-        role:        u.role,
-        status:      u.status,
-        createdAt:   u.createdAt,
-        lastLoginAt: u.lastLoginAt,
-        approvedBy:  u.approvedBy,
+        _id:            u._id,
+        name:           u.name,
+        email:          u.email,
+        role:           u.role,
+        status:         u.status,
+        organizationId: u.organizationId,
+        isOrgOwner:     u.isOrgOwner,
+        createdAt:      u.createdAt,
+        lastLoginAt:    u.lastLoginAt,
+        approvedBy:     u.approvedBy,
       }));
   },
 });
@@ -80,6 +86,7 @@ export const getStats = query({
       },
       activeRecently: all.filter(u => u.lastLoginAt && u.lastLoginAt > now - 30 * 24 * 60 * 60 * 1000).length,
       newThisWeek:    all.filter(u => u.createdAt > now - 7 * 24 * 60 * 60 * 1000).length,
+      withOrg:        all.filter(u => u.organizationId).length,
     };
   },
 });
@@ -165,5 +172,19 @@ export const updateRole = mutation({
       severity:   "warning",
       timestamp:  Date.now(),
     });
+  },
+});
+
+export const updateOrg = mutation({
+  args: {
+    id:             v.id("users"),
+    organizationId: v.optional(v.id("organizations")),
+    isOrgOwner:     v.optional(v.boolean()),
+  },
+  handler: async (ctx, { id, organizationId, isOrgOwner }) => {
+    const patch: Record<string, unknown> = {};
+    if (organizationId !== undefined) patch.organizationId = organizationId;
+    if (isOrgOwner     !== undefined) patch.isOrgOwner = isOrgOwner;
+    await ctx.db.patch(id, patch);
   },
 });

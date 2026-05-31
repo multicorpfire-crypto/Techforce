@@ -2,9 +2,14 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const hooks = await ctx.db.query("webhooks").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    let hooks = await ctx.db.query("webhooks").collect();
+    if (organizationId !== undefined) {
+      hooks = organizationId
+        ? hooks.filter(h => h.organizationId === organizationId)
+        : hooks.filter(h => !h.organizationId);
+    }
     return hooks.sort((a, b) => (b._creationTime ?? 0) - (a._creationTime ?? 0));
   },
 });
@@ -45,11 +50,12 @@ export const _get = query({
 
 export const create = mutation({
   args: {
-    name:      v.string(),
-    url:       v.string(),
-    events:    v.array(v.string()),
-    secret:    v.string(),
-    createdBy: v.string(),
+    name:           v.string(),
+    url:            v.string(),
+    events:         v.array(v.string()),
+    secret:         v.string(),
+    createdBy:      v.string(),
+    organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("webhooks", {

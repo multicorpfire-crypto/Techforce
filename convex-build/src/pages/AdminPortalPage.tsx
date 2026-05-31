@@ -10,17 +10,36 @@ import {
   Plus, Copy, Eye, EyeOff, ToggleLeft, ToggleRight,
   Send, Activity, TrendingUp, AlertTriangle, Info,
   UserCheck, UserX, Settings, ExternalLink, ChevronDown,
+  Building2, BarChart3, Globe, Lock, Unlock, Edit2,
 } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 
-type Tab = "overview" | "users" | "apikeys" | "webhooks" | "audit" | "developer";
+type Tab = "overview" | "users" | "orgs" | "apikeys" | "webhooks" | "audit" | "developer" | "siteanalytics";
 
 const ALL_WEBHOOK_EVENTS = [
-  "job.created", "job.updated", "job.completed",
-  "invoice.created", "invoice.paid",
-  "customer.created",
-  "service_request.created",
-  "time_off.submitted", "time_off.approved",
+  // Jobs & Scheduling
+  "job.created", "job.updated", "job.completed", "job.assigned",
+  "job.unassigned", "job.cancelled", "job.returned", "job.rescheduled", "job.status_changed",
+  // Recurring Jobs
+  "recurring.created", "recurring.updated", "recurring.triggered", "recurring.completed",
+  // Invoices & Payments
+  "invoice.created", "invoice.updated", "invoice.sent", "invoice.paid",
+  "invoice.overdue", "invoice.voided",
+  "payment.received", "payment.failed", "payment.refunded",
+  // Customers
+  "customer.created", "customer.updated", "customer.deactivated", "customer.service_requested",
+  // Employees
+  "employee.created", "employee.updated", "employee.role_changed",
+  "employee.deactivated", "employee.clocked_in", "employee.clocked_out",
+  // Service Requests
+  "service_request.created", "service_request.fulfilled", "service_request.cancelled",
+  // Estimates
+  "estimate.created", "estimate.sent", "estimate.accepted", "estimate.rejected",
+  // Time Off
+  "time_off.submitted", "time_off.approved", "time_off.denied",
+  // Users & Orgs
+  "user.signed_up", "user.approved", "user.suspended",
+  "org.member_invited", "org.member_joined", "org.plan_changed",
 ];
 
 const PERMISSIONS = ["read", "write", "admin"];
@@ -337,6 +356,7 @@ function ApiKeysTab({ adminName }: { adminName: string }) {
   const stats      = useQuery(api.apiKeys.getStats, {});
   const createKey  = useAction(api.apiKeysNode.create);
   const revokeMut  = useMutation(api.apiKeys.revoke);
+  const deleteMut  = useMutation(api.apiKeys.deleteKey);
 
   const [name, setName]           = useState("");
   const [perms, setPerms]         = useState<string[]>(["read"]);
@@ -480,17 +500,29 @@ function ApiKeysTab({ adminName }: { adminName: string }) {
                     <td className="px-4 py-3 text-gray-500">{k.callCount?.toLocaleString() ?? 0}</td>
                     <td className="px-4 py-3 text-gray-400">{k.lastUsedAt ? timeAgo(k.lastUsedAt) : "Never"}</td>
                     <td className="px-4 py-3">
-                      {k.isActive && (
+                      <div className="flex items-center gap-1">
+                        {k.isActive && (
+                          <button
+                            onClick={async () => {
+                              await revokeMut({ id: k._id, revokedBy: adminName });
+                              toast.success("Key revoked.");
+                            }}
+                            className="flex items-center gap-1 px-2 py-1 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded text-[10px] font-medium"
+                          >
+                            <XCircle className="size-3" /> Revoke
+                          </button>
+                        )}
                         <button
                           onClick={async () => {
-                            await revokeMut({ id: k._id, revokedBy: adminName });
-                            toast.success("Key revoked.");
+                            if (!confirm("Permanently delete this key? This cannot be undone.")) return;
+                            await deleteMut({ id: k._id, deletedBy: adminName });
+                            toast.success("Key deleted.");
                           }}
                           className="flex items-center gap-1 px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded text-[10px] font-medium"
                         >
-                          <XCircle className="size-3" /> Revoke
+                          <Trash2 className="size-3" /> Delete
                         </button>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -884,6 +916,284 @@ const isValid = verifyWebhook(req.rawBody, sig, YOUR_WEBHOOK_SECRET);`}
   );
 }
 
+// ── Organizations Tab ─────────────────────────────────────────────────────────
+function OrganizationsTab() {
+  const orgs      = (useQuery(api.organizations.list, {}) ?? []) as any[];
+  const createOrg = useMutation(api.organizations.create);
+  const updateOrg = useMutation(api.organizations.update);
+  const deleteOrg = useMutation(api.organizations.remove);
+
+  const [creating, setCreating] = useState(false);
+  const [name,     setName]     = useState("");
+  const [plan,     setPlan]     = useState("starter");
+  const [saving,   setSaving]   = useState(false);
+
+  const PLANS = ["starter", "professional", "enterprise"];
+  const planColor = (p: string) =>
+    p === "enterprise" ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
+    : p === "professional" ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+    : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400";
+
+  const totals = {
+    total: orgs.length,
+    active: orgs.filter(o => o.status === "active").length,
+    suspended: orgs.filter(o => o.status === "suspended").length,
+    mrr: orgs.filter(o => o.status === "active").reduce((sum, o) =>
+      sum + (o.plan === "enterprise" ? 299 : o.plan === "professional" ? 99 : 29), 0),
+  };
+
+  async function handleCreate() {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await createOrg({ name: name.trim(), plan });
+      setName(""); setCreating(false);
+      toast.success("Organization created!");
+    } catch (e) { toast.error(String(e)); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-4 gap-3">
+        <StatCard icon={Building2}    label="Total Orgs"  value={totals.total}     color="blue"   />
+        <StatCard icon={CheckCircle}  label="Active"       value={totals.active}    color="green"  />
+        <StatCard icon={XCircle}      label="Suspended"    value={totals.suspended} color="red"    />
+        <StatCard icon={TrendingUp}   label="Est. MRR"     value={`$${totals.mrr.toLocaleString()}`} color="purple" />
+      </div>
+
+      <div className="flex justify-between items-center">
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">All Organizations</h3>
+        <button onClick={() => setCreating(v => !v)}
+          className="flex items-center gap-2 px-3 py-1.5 bg-red-600 text-white rounded-lg text-xs font-semibold hover:bg-red-700">
+          <Plus className="size-3.5" /> New Organization
+        </button>
+      </div>
+
+      {creating && (
+        <div className="bg-white dark:bg-gray-900 rounded-xl border p-5 space-y-4">
+          <h4 className="text-sm font-semibold text-gray-900 dark:text-white">Create Organization</h4>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1.5">Organization Name</label>
+              <input value={name} onChange={e => setName(e.target.value)} placeholder="Acme Fire Protection"
+                className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1.5">Plan</label>
+              <select value={plan} onChange={e => setPlan(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500">
+                {PLANS.map(p => <option key={p} value={p} className="capitalize">{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => setCreating(false)} className="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800">Cancel</button>
+            <button onClick={handleCreate} disabled={saving || !name.trim()}
+              className="flex-1 bg-red-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-50">
+              {saving ? "Creating…" : "Create"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+        {!orgs.length ? (
+          <div className="py-12 text-center text-xs text-gray-400">No organizations yet. Create one above.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
+                  {["Name", "Plan", "Status", "Members", "Est. MRR", "Created", ""].map(h => (
+                    <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
+                {orgs.map(org => (
+                  <tr key={org._id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
+                    <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{org.name}</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold capitalize ${planColor(org.plan)}`}>{org.plan}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {org.status === "active"
+                        ? <span className="text-green-600 font-medium">Active</span>
+                        : <span className="text-red-500 font-medium capitalize">{org.status}</span>}
+                    </td>
+                    <td className="px-4 py-3 text-gray-500">{(org.memberCount ?? 0)}</td>
+                    <td className="px-4 py-3 text-gray-500 font-mono">
+                      ${org.plan === "enterprise" ? "299" : org.plan === "professional" ? "99" : "29"}
+                    </td>
+                    <td className="px-4 py-3 text-gray-400">{new Date(org.createdAt).toLocaleDateString()}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <select defaultValue={org.plan}
+                          onChange={async e => { await updateOrg({ id: org._id, plan: e.target.value }); toast.success("Plan updated"); }}
+                          className="text-[10px] border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                          {PLANS.map(p => <option key={p} value={p} className="capitalize">{p}</option>)}
+                        </select>
+                        <button
+                          onClick={async () => {
+                            const newStatus = org.status === "active" ? "suspended" : "active";
+                            await updateOrg({ id: org._id, status: newStatus });
+                            toast.success(newStatus === "suspended" ? "Org suspended" : "Org reactivated");
+                          }}
+                          className={`p-1 rounded ${org.status === "active" ? "text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20" : "text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20"}`}
+                          title={org.status === "active" ? "Suspend" : "Activate"}
+                        >
+                          {org.status === "active" ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`Delete "${org.name}"? This cannot be undone.`)) return;
+                            await deleteOrg({ id: org._id, deletedBy: "Super Admin" });
+                            toast.success("Organization deleted.");
+                          }}
+                          className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Site Analytics Tab ────────────────────────────────────────────────────────
+function SiteAnalyticsTab() {
+  const users    = (useQuery(api.users.list, {}) ?? []) as any[];
+  const orgs     = (useQuery(api.organizations.list, {}) ?? []) as any[];
+
+  const roleBreakdown = ["manager", "admin", "supervisor", "technician", "customer", "superadmin"].map(r => ({
+    role: r,
+    count: users.filter(u => u.role === r).length,
+  })).filter(r => r.count > 0);
+
+  const statusBreakdown = ["active", "pending", "suspended"].map(s => ({
+    status: s,
+    count: users.filter(u => u.status === s).length,
+  })).filter(s => s.count > 0);
+
+  const planBreakdown = ["starter", "professional", "enterprise"].map(p => ({
+    plan: p,
+    count: orgs.filter(o => o.plan === p).length,
+    mrr: orgs.filter(o => o.plan === p && o.status === "active").length *
+      (p === "enterprise" ? 299 : p === "professional" ? 99 : 29),
+  }));
+
+  const totalMrr = planBreakdown.reduce((s, p) => s + p.mrr, 0);
+  const recentUsers = [...users].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, 10);
+
+  const roleColor = (r: string) =>
+    r === "superadmin" ? "text-red-600" : r === "manager" || r === "admin" ? "text-purple-600"
+    : r === "supervisor" ? "text-blue-600" : r === "technician" ? "text-green-600" : "text-gray-500";
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <StatCard icon={Users}     label="Total Users"  value={users.length}     color="blue"   />
+        <StatCard icon={UserCheck} label="Active Users" value={users.filter(u => u.status === "active").length} color="green" />
+        <StatCard icon={Building2} label="Orgs"         value={orgs.length}      color="purple" />
+        <StatCard icon={TrendingUp} label="Est. MRR"    value={`$${totalMrr.toLocaleString()}`} color="red" />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Users by Role */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4">
+          <h3 className="text-xs font-semibold text-gray-700 dark:text-white mb-3">Users by Role</h3>
+          <div className="space-y-2">
+            {roleBreakdown.map(r => (
+              <div key={r.role} className="flex items-center gap-2">
+                <span className={`text-xs font-medium capitalize w-24 ${roleColor(r.role)}`}>{r.role}</span>
+                <div className="flex-1 bg-gray-100 dark:bg-gray-800 rounded-full h-2">
+                  <div className="h-2 rounded-full bg-red-600" style={{ width: `${users.length ? (r.count / users.length) * 100 : 0}%` }} />
+                </div>
+                <span className="text-xs text-gray-500 w-6 text-right">{r.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Users by Status */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4">
+          <h3 className="text-xs font-semibold text-gray-700 dark:text-white mb-3">Users by Status</h3>
+          <div className="space-y-3">
+            {statusBreakdown.map(s => (
+              <div key={s.status} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className={`size-2 rounded-full ${s.status === "active" ? "bg-green-500" : s.status === "pending" ? "bg-amber-500" : "bg-red-500"}`} />
+                  <span className="text-xs capitalize text-gray-600 dark:text-gray-300">{s.status}</span>
+                </div>
+                <span className="text-xs font-semibold text-gray-800 dark:text-white">{s.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Orgs by Plan */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4">
+          <h3 className="text-xs font-semibold text-gray-700 dark:text-white mb-3">Orgs by Plan</h3>
+          <div className="space-y-3">
+            {planBreakdown.map(p => (
+              <div key={p.plan} className="flex items-center justify-between">
+                <span className="text-xs capitalize text-gray-600 dark:text-gray-300">{p.plan}</span>
+                <div className="text-right">
+                  <div className="text-xs font-semibold text-gray-800 dark:text-white">{p.count} org{p.count !== 1 ? "s" : ""}</div>
+                  <div className="text-[10px] text-gray-400">${p.mrr}/mo</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent signups */}
+      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+        <div className="px-5 py-3 border-b border-gray-100 dark:border-gray-800">
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Recent Signups</h3>
+        </div>
+        {!recentUsers.length ? (
+          <div className="py-8 text-center text-xs text-gray-400">No users yet.</div>
+        ) : (
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-gray-50 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
+                {["Name", "Email", "Role", "Status", "Joined"].map(h => (
+                  <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
+              {recentUsers.map(u => (
+                <tr key={u._id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
+                  <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{u.name}</td>
+                  <td className="px-4 py-2.5 text-gray-500">{u.email}</td>
+                  <td className={`px-4 py-2.5 font-medium capitalize ${roleColor(u.role)}`}>{u.role}</td>
+                  <td className="px-4 py-2.5">
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium capitalize ${
+                      u.status === "active" ? "bg-green-100 text-green-700" : u.status === "pending" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"
+                    }`}>{u.status}</span>
+                  </td>
+                  <td className="px-4 py-2.5 text-gray-400">{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Main Admin Portal ─────────────────────────────────────────────────────────
 export function AdminPortalPage() {
   const { user, isSuperAdmin } = useAuth();
@@ -894,12 +1204,14 @@ export function AdminPortalPage() {
   const adminName = user?.name ?? "Admin";
 
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
-    { id: "overview",  label: "Overview",    icon: TrendingUp },
-    { id: "users",     label: "Users",       icon: Users },
-    { id: "apikeys",   label: "API Keys",    icon: Key },
-    { id: "webhooks",  label: "Webhooks",    icon: Webhook },
-    { id: "audit",     label: "Audit Log",   icon: ClipboardList },
-    { id: "developer", label: "Developer",   icon: Code2 },
+    { id: "overview",      label: "Overview",      icon: TrendingUp  },
+    { id: "users",         label: "Users",         icon: Users       },
+    { id: "orgs",          label: "Organizations", icon: Building2   },
+    { id: "siteanalytics", label: "Analytics",     icon: BarChart3   },
+    { id: "apikeys",       label: "API Keys",      icon: Key         },
+    { id: "webhooks",      label: "Webhooks",      icon: Webhook     },
+    { id: "audit",         label: "Audit Log",     icon: ClipboardList },
+    { id: "developer",     label: "Developer",     icon: Code2       },
   ];
 
   return (
@@ -943,12 +1255,14 @@ export function AdminPortalPage() {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-6 py-6">
-        {tab === "overview"  && <OverviewTab />}
-        {tab === "users"     && <UsersTab adminName={adminName} />}
-        {tab === "apikeys"   && <ApiKeysTab adminName={adminName} />}
-        {tab === "webhooks"  && <WebhooksTab adminName={adminName} />}
-        {tab === "audit"     && <AuditLogTab />}
-        {tab === "developer" && <DeveloperTab />}
+        {tab === "overview"      && <OverviewTab />}
+        {tab === "users"         && <UsersTab adminName={adminName} />}
+        {tab === "orgs"          && <OrganizationsTab />}
+        {tab === "siteanalytics" && <SiteAnalyticsTab />}
+        {tab === "apikeys"       && <ApiKeysTab adminName={adminName} />}
+        {tab === "webhooks"      && <WebhooksTab adminName={adminName} />}
+        {tab === "audit"         && <AuditLogTab />}
+        {tab === "developer"     && <DeveloperTab />}
       </div>
     </div>
   );

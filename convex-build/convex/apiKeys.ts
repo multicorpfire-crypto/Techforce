@@ -2,21 +2,27 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const keys = await ctx.db.query("apiKeys").collect();
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { organizationId }) => {
+    let keys = await ctx.db.query("apiKeys").collect();
+    if (organizationId !== undefined) {
+      keys = organizationId
+        ? keys.filter(k => k.organizationId === organizationId)
+        : keys.filter(k => !k.organizationId);
+    }
     return keys
       .sort((a, b) => (b._creationTime ?? 0) - (a._creationTime ?? 0))
       .map(k => ({
-        _id:         k._id,
-        name:        k.name,
-        keyPrefix:   k.keyPrefix,
-        permissions: k.permissions,
-        createdBy:   k.createdBy,
-        lastUsedAt:  k.lastUsedAt,
-        isActive:    k.isActive,
-        expiresAt:   k.expiresAt,
-        callCount:   k.callCount,
+        _id:            k._id,
+        name:           k.name,
+        keyPrefix:      k.keyPrefix,
+        permissions:    k.permissions,
+        createdBy:      k.createdBy,
+        organizationId: k.organizationId,
+        lastUsedAt:     k.lastUsedAt,
+        isActive:       k.isActive,
+        expiresAt:      k.expiresAt,
+        callCount:      k.callCount,
       }));
   },
 });
@@ -46,14 +52,15 @@ export const getStats = query({
 
 export const _insert = mutation({
   args: {
-    name:        v.string(),
-    keyHash:     v.string(),
-    keyPrefix:   v.string(),
-    permissions: v.array(v.string()),
-    createdBy:   v.string(),
-    isActive:    v.boolean(),
-    callCount:   v.number(),
-    expiresAt:   v.optional(v.number()),
+    name:           v.string(),
+    keyHash:        v.string(),
+    keyPrefix:      v.string(),
+    permissions:    v.array(v.string()),
+    createdBy:      v.string(),
+    organizationId: v.optional(v.id("organizations")),
+    isActive:       v.boolean(),
+    callCount:      v.number(),
+    expiresAt:      v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("apiKeys", args);
@@ -75,6 +82,24 @@ export const revoke = mutation({
       severity:   "warning",
       timestamp:  Date.now(),
     });
+  },
+});
+
+export const deleteKey = mutation({
+  args: { id: v.id("apiKeys"), deletedBy: v.string() },
+  handler: async (ctx, { id, deletedBy }) => {
+    const key = await ctx.db.get(id);
+    if (!key) throw new Error("API key not found");
+    await ctx.db.insert("auditLog", {
+      userName:   deletedBy,
+      action:     "api_key.deleted",
+      targetType: "apiKey",
+      targetId:   String(id),
+      details:    `API key "${key.name}" (${key.keyPrefix}…) permanently deleted`,
+      severity:   "critical",
+      timestamp:  Date.now(),
+    });
+    await ctx.db.delete(id);
   },
 });
 

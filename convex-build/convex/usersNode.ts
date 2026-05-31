@@ -66,7 +66,7 @@ export const login = action({
   handler: async (ctx, args): Promise<{
     success: boolean;
     error?: string;
-    user?: { id: string; name: string; email: string; role: string };
+    user?: { id: string; name: string; email: string; role: string; organizationId?: string };
   }> => {
     const email = args.email.toLowerCase().trim();
     const user = await ctx.runQuery(api.users._getByEmail, { email });
@@ -91,7 +91,13 @@ export const login = action({
 
     return {
       success: true,
-      user: { id: String(user._id), name: user.name, email: user.email, role: user.role },
+      user: {
+        id:             String(user._id),
+        name:           user.name,
+        email:          user.email,
+        role:           user.role,
+        organizationId: user.organizationId ? String(user.organizationId) : undefined,
+      },
     };
   },
 });

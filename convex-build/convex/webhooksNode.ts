@@ -10,7 +10,7 @@ export const dispatch = action({
     payload: v.string(),
   },
   handler: async (ctx, { event, payload }): Promise<void> => {
-    const hooks = (await ctx.runQuery(api.webhooks.list)).filter(
+    const hooks = (await ctx.runQuery(api.webhooks.list, {})).filter(
       h => h.isActive && h.events.includes(event)
     );
     if (hooks.length === 0) return;

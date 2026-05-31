@@ -3,10 +3,11 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 export type Role = "superadmin" | "manager" | "admin" | "supervisor" | "technician" | "customer";
 
 export interface AuthUser {
-  role:   Role;
-  name:   string;
-  id:     string;
-  email?: string;
+  role:           Role;
+  name:           string;
+  id:             string;
+  email?:         string;
+  organizationId?: string;
 }
 
 interface AuthContextType {
