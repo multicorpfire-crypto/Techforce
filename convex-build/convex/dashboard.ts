@@ -168,33 +168,62 @@ export const revenueByService = query({
   },
 });
 
-// Returns last 12 months of revenue + job counts for the trend chart
+// Returns last 24 months of revenue + job counts for the trend chart.
+// Falls back to _creationTime when scheduledDate is missing so imported jobs
+// without dates still appear in the month they were added.
 export const monthlyRevenue = query({
   args: {},
   handler: async (ctx) => {
     const jobs = await ctx.db.query("jobs").collect();
     const now = new Date();
     const months: { month: string; label: string; revenue: number; jobCount: number; completedCount: number }[] = [];
-    for (let i = 11; i >= 0; i--) {
+    for (let i = 23; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
       months.push({ month: key, label, revenue: 0, jobCount: 0, completedCount: 0 });
     }
     for (const j of jobs) {
-      const date = j.scheduledDate ?? "";
-      if (!date) continue;
-      const key = date.slice(0, 7); // "YYYY-MM"
+      // Use scheduledDate → dueDate → _creationTime as fallback chain
+      const rawDate = j.scheduledDate ?? (j as any).dueDate ?? null;
+      let key: string;
+      if (rawDate && /^\d{4}-\d{2}/.test(String(rawDate))) {
+        key = String(rawDate).slice(0, 7);
+      } else {
+        const d = new Date(j._creationTime);
+        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      }
       const slot = months.find(m => m.month === key);
       if (!slot) continue;
       slot.jobCount += 1;
-      const isComp = ["completed","complete","done","closed","invoiced","paid"].includes(String(j.status ?? "").toLowerCase());
+      const isComp = ["completed","complete","done","closed","finished","invoiced","paid"].includes(String(j.status ?? "").toLowerCase().trim());
       if (isComp) {
         slot.revenue += Number(j.revenue) || Number((j as any).amount) || 0;
         slot.completedCount += 1;
       }
     }
     return months;
+  },
+});
+
+// Returns the date range of all jobs in the DB (for smart calendar navigation)
+export const jobDateRange = query({
+  args: {},
+  handler: async (ctx) => {
+    const jobs = await ctx.db.query("jobs").collect();
+    const dates = jobs
+      .map(j => j.scheduledDate ?? null)
+      .filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}/.test(d))
+      .sort();
+    const total = jobs.length;
+    const withDates = dates.length;
+    return {
+      minDate: dates[0] ?? null,
+      maxDate: dates[dates.length - 1] ?? null,
+      totalJobs: total,
+      jobsWithDates: withDates,
+      unscheduledCount: total - withDates,
+    };
   },
 });
 

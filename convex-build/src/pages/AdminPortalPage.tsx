@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 
-type Tab = "overview" | "users" | "orgs" | "apikeys" | "webhooks" | "audit" | "developer" | "siteanalytics";
+type Tab = "overview" | "users" | "orgs" | "audit" | "developer" | "siteanalytics";
 
 const ALL_WEBHOOK_EVENTS = [
   // Jobs & Scheduling
@@ -96,19 +96,17 @@ function StatCard({ icon: Icon, label, value, sub, color = "red" }: {
 // ── Overview Tab ──────────────────────────────────────────────────────────────
 function OverviewTab() {
   const userStats   = useQuery(api.users.getStats, {});
-  const keyStats    = useQuery(api.apiKeys.getStats, {});
-  const hookStats   = useQuery(api.webhooks.getStats, {});
+  const orgStats    = useQuery(api.organizations.getStats, {});
   const auditStats  = useQuery(api.auditLog.getStats, {});
   const recentLog   = useQuery(api.auditLog.list, { limit: 8 });
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <StatCard icon={Users}      label="Total Users"      value={userStats?.total ?? "—"}      color="blue"   />
         <StatCard icon={UserCheck}  label="Active Users"     value={userStats?.active ?? "—"}     color="green"  />
         <StatCard icon={Clock}      label="Pending Approval" value={userStats?.pending ?? "—"}    color="amber"  />
-        <StatCard icon={Key}        label="API Keys"         value={keyStats?.active ?? "—"}      color="purple" />
-        <StatCard icon={Webhook}    label="Webhooks"         value={hookStats?.active ?? "—"}     color="blue"   sub={`${hookStats?.delivered ?? 0} delivered`} />
+        <StatCard icon={Building2}  label="Organizations"    value={orgStats?.total ?? "—"}       color="purple" sub={`${orgStats?.active ?? 0} active`} />
         <StatCard icon={Activity}   label="Audit Events"     value={auditStats?.today ?? "—"}     color="red"    sub="today" />
       </div>
 
@@ -148,27 +146,18 @@ function OverviewTab() {
         )}
       </div>
 
-      {/* API info panel */}
-      <div className="bg-gradient-to-r from-gray-900 to-gray-800 rounded-xl p-5 text-white">
-        <div className="flex items-center gap-2 mb-3">
-          <Code2 className="size-4 text-red-400" />
-          <span className="text-sm font-semibold">External REST API</span>
+      {/* Pending approvals quick-view */}
+      {(userStats?.pending ?? 0) > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-center gap-3">
+          <Clock className="size-5 text-amber-600 shrink-0" />
+          <div>
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-300">
+              {userStats!.pending} company registration{userStats!.pending !== 1 ? "s" : ""} pending approval
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Switch to the <strong>Approvals</strong> tab to review and activate new companies.</p>
+          </div>
         </div>
-        <p className="text-xs text-gray-300 mb-3">
-          Connect external apps using your API key. Base URL:
-        </p>
-        <code className="block bg-black/30 rounded-lg px-3 py-2 text-xs text-green-400 font-mono break-all">
-          https://quixotic-partridge-824.convex.site/api/v1
-        </code>
-        <a
-          href="https://quixotic-partridge-824.convex.site/api/v1"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-red-300 hover:text-red-200 mt-3"
-        >
-          View API docs <ExternalLink className="size-3" />
-        </a>
-      </div>
+      )}
     </div>
   );
 }
@@ -1204,14 +1193,12 @@ export function AdminPortalPage() {
   const adminName = user?.name ?? "Admin";
 
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
-    { id: "overview",      label: "Overview",      icon: TrendingUp  },
-    { id: "users",         label: "Users",         icon: Users       },
-    { id: "orgs",          label: "Organizations", icon: Building2   },
-    { id: "siteanalytics", label: "Analytics",     icon: BarChart3   },
-    { id: "apikeys",       label: "API Keys",      icon: Key         },
-    { id: "webhooks",      label: "Webhooks",      icon: Webhook     },
+    { id: "overview",      label: "Overview",      icon: TrendingUp    },
+    { id: "users",         label: "Approvals",     icon: UserCheck     },
+    { id: "orgs",          label: "Organizations", icon: Building2     },
+    { id: "siteanalytics", label: "Analytics",     icon: BarChart3     },
     { id: "audit",         label: "Audit Log",     icon: ClipboardList },
-    { id: "developer",     label: "Developer",     icon: Code2       },
+    { id: "developer",     label: "Developer",     icon: Code2         },
   ];
 
   return (
@@ -1259,8 +1246,6 @@ export function AdminPortalPage() {
         {tab === "users"         && <UsersTab adminName={adminName} />}
         {tab === "orgs"          && <OrganizationsTab />}
         {tab === "siteanalytics" && <SiteAnalyticsTab />}
-        {tab === "apikeys"       && <ApiKeysTab adminName={adminName} />}
-        {tab === "webhooks"      && <WebhooksTab adminName={adminName} />}
         {tab === "audit"         && <AuditLogTab />}
         {tab === "developer"     && <DeveloperTab />}
       </div>

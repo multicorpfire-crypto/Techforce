@@ -132,7 +132,13 @@ export function DashboardPage() {
     : 0;
   const todayStr  = new Date().toISOString().split("T")[0];
   const todayJobs = jobs.filter(j => j.scheduledDate === todayStr || (j.scheduledDate ?? "").startsWith(todayStr));
-  const trendData = monthlyRev.slice(-6);
+  // Show all months with activity (from first non-empty month to today),
+  // falling back to last 6 months when there's no data at all.
+  const trendData = (() => {
+    const firstActive = monthlyRev.findIndex(m => m.jobCount > 0 || m.revenue > 0);
+    if (firstActive >= 0) return monthlyRev.slice(firstActive);
+    return monthlyRev.slice(-6);
+  })();
   const maxTrendRev = Math.max(...trendData.map(m => m.revenue), 1);
 
   const stats = [
@@ -384,7 +390,11 @@ export function DashboardPage() {
           <div className="px-5 py-4 border-b flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BarChart3 className="size-4 text-red-600" />
-              <h2 className="font-semibold text-sm">Revenue Trend — Last 6 Months</h2>
+              <h2 className="font-semibold text-sm">
+                Revenue Trend{trendData.length > 0
+                  ? ` — ${trendData[0].label}${trendData.length > 1 ? ` – ${trendData[trendData.length - 1].label}` : ""}`
+                  : ""}
+              </h2>
             </div>
             <button onClick={() => navigate("/profitability")} className="text-xs text-red-600 hover:underline flex items-center gap-1">
               P&L Engine <ArrowRight className="size-3" />

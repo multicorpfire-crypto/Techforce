@@ -9,10 +9,10 @@ import {
   Building2, Users, Key, Webhook, Settings, Plus, Mail,
   Copy, XCircle, CheckCircle, Clock, Trash2, RefreshCw,
   Eye, EyeOff, UserPlus, Send, ToggleLeft, ToggleRight,
-  Crown, Shield,
+  Crown, Shield, Upload,
 } from "lucide-react";
 
-type Tab = "team" | "invitations" | "apikeys" | "webhooks" | "settings";
+type Tab = "team" | "invitations" | "imports" | "apikeys" | "webhooks" | "settings";
 
 const PERMISSIONS = ["read", "write", "admin"];
 
@@ -40,6 +40,7 @@ export function CompanyPortalPage() {
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
     { id: "team",        label: "Team",        icon: Users    },
     { id: "invitations", label: "Invitations", icon: Mail     },
+    { id: "imports",     label: "Data Import", icon: Upload   },
     { id: "apikeys",     label: "API Keys",    icon: Key      },
     { id: "webhooks",    label: "Webhooks",    icon: Webhook  },
     { id: "settings",    label: "Settings",    icon: Settings },
@@ -97,6 +98,7 @@ export function CompanyPortalPage() {
       <div className="max-w-5xl mx-auto px-6 py-6">
         {tab === "team"        && <TeamTab orgId={orgId} user={user} />}
         {tab === "invitations" && <InvitationsTab orgId={orgId} orgName={org?.name ?? ""} user={user} />}
+        {tab === "imports"     && <ImportsTab />}
         {tab === "apikeys"     && <OrgApiKeysTab orgId={orgId} userName={user?.name ?? ""} />}
         {tab === "webhooks"    && <OrgWebhooksTab orgId={orgId} userName={user?.name ?? ""} />}
         {tab === "settings"    && <OrgSettingsTab org={org} orgId={orgId} />}
@@ -547,7 +549,120 @@ function OrgWebhooksTab({ orgId, userName }: { orgId: Id<"organizations">; userN
   );
 }
 
-// ── Org Settings Tab ──────────────────────────────────────────────────────────
+// ── Imports Tab ───────────────────────────────────────────────────────────────
+function ImportsTab() {
+  const importMut = useMutation(api.admin.importAll);
+  const [section, setSection] = useState<"jobs" | "customers" | "employees" | "invoices">("jobs");
+  const [jsonInput, setJsonInput] = useState("");
+  const [loading,   setLoading]   = useState(false);
+  const [result,    setResult]    = useState<{ success: boolean; msg: string } | null>(null);
+
+  const examples: Record<string, string> = {
+    employees: JSON.stringify([{ name: "Jane Smith", role: "technician", email: "jane@company.com", salary: 65000, certifications: ["sprinkler"] }], null, 2),
+    customers: JSON.stringify([{ name: "Acme Corp", address: "123 Main St", city: "Columbia", state: "MD", phone: "410-555-0100" }], null, 2),
+    jobs:      JSON.stringify([{ customerName: "Acme Corp", serviceType: "sprinkler_inspection", status: "completed", revenue: 450, scheduledDate: "2025-03-15" }], null, 2),
+    invoices:  JSON.stringify([{ customerName: "Acme Corp", amount: 450, status: "paid", dueDate: "2025-04-01" }], null, 2),
+  };
+
+  async function handleImport() {
+    if (!jsonInput.trim()) { toast.error("Paste JSON data first."); return; }
+    setLoading(true);
+    setResult(null);
+    try {
+      const rows = JSON.parse(jsonInput);
+      const arr = Array.isArray(rows) ? rows : [rows];
+      const res = await importMut({ data: { [section]: arr } });
+      const count: number = (res as any)[section] ?? arr.length;
+      setResult({ success: true, msg: `Imported ${count} ${section} successfully.` });
+      toast.success(`Imported ${count} ${section}!`);
+      setJsonInput("");
+    } catch (e: any) {
+      const msg = e?.message ?? "Import failed.";
+      setResult({ success: false, msg });
+      toast.error("Import failed — check your JSON.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-sm font-semibold text-gray-900">Data Import</h2>
+        <p className="text-xs text-gray-500 mt-0.5">
+          Import your existing data as a JSON array. Jobs can reference customers by name and will be linked automatically.
+        </p>
+      </div>
+
+      {/* Section selector */}
+      <div className="flex gap-2 flex-wrap">
+        {(["jobs", "customers", "employees", "invoices"] as const).map(s => (
+          <button key={s} onClick={() => { setSection(s); setJsonInput(""); setResult(null); }}
+            className={`px-3 py-1.5 text-xs rounded-lg font-semibold capitalize transition-colors ${
+              section === s ? "bg-red-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}>
+            {s}
+          </button>
+        ))}
+      </div>
+
+      {/* JSON paste area */}
+      <div className="bg-white rounded-xl border overflow-hidden">
+        <div className="px-5 py-3 border-b flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-gray-700 capitalize">Paste {section} JSON</h3>
+          <button onClick={() => setJsonInput(examples[section])}
+            className="text-[10px] text-red-600 hover:underline font-medium">
+            Load example
+          </button>
+        </div>
+        <div className="p-4 space-y-3">
+          <textarea
+            value={jsonInput}
+            onChange={e => setJsonInput(e.target.value)}
+            rows={12}
+            placeholder={`Paste a JSON array of ${section}...\n\nExample:\n${examples[section]}`}
+            className="w-full text-xs font-mono border border-gray-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50 resize-y placeholder:text-gray-400"
+          />
+
+          {result && (
+            <div className={`p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+              result.success
+                ? "bg-green-50 text-green-700 border border-green-200"
+                : "bg-red-50 text-red-700 border border-red-200"
+            }`}>
+              {result.success
+                ? <CheckCircle className="size-3.5 shrink-0" />
+                : <XCircle className="size-3.5 shrink-0" />}
+              {result.msg}
+            </div>
+          )}
+
+          <button
+            onClick={handleImport}
+            disabled={loading || !jsonInput.trim()}
+            className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl py-2.5 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            {loading
+              ? <><div className="size-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Importing…</>
+              : <><Upload className="size-3.5" /> Import {section.charAt(0).toUpperCase() + section.slice(1)}</>
+            }
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-800 leading-relaxed">
+        <strong className="block mb-1">Tips for a smooth import:</strong>
+        <ul className="space-y-1 list-disc list-inside">
+          <li>Paste a JSON array (not a single object).</li>
+          <li>Jobs referencing customers by <code className="bg-blue-100 px-1 rounded">customerName</code> will auto-link.</li>
+          <li>Dates should be in <code className="bg-blue-100 px-1 rounded">YYYY-MM-DD</code> format.</li>
+          <li>Leave <code className="bg-blue-100 px-1 rounded">_id</code> out — the system assigns IDs automatically.</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function OrgSettingsTab({ org, orgId }: { org: any; orgId: Id<"organizations"> }) {
   const updateOrg = useMutation(api.organizations.update);
   const [name,    setName]    = useState(org?.name ?? "");

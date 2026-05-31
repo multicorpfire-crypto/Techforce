@@ -12,10 +12,11 @@ function hashPassword(password: string): string {
 
 export const signup = action({
   args: {
-    name:     v.string(),
-    email:    v.string(),
-    password: v.string(),
-    role:     v.string(),
+    name:        v.string(),
+    email:       v.string(),
+    password:    v.string(),
+    role:        v.string(),
+    companyName: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{ success: boolean; error?: string; userId?: string }> => {
     const email = args.email.toLowerCase().trim();
@@ -44,12 +45,29 @@ export const signup = action({
       createdAt:    Date.now(),
     });
 
+    // For company registrations (manager role with company name), auto-create the org
+    // and link the owner. The user remains "pending" until the super admin approves.
+    if (role === "manager" && args.companyName?.trim()) {
+      const orgId = await ctx.runMutation(api.organizations.create, {
+        name:         args.companyName.trim(),
+        plan:         "free",
+        billingEmail: email,
+      });
+      await ctx.runMutation(api.users.updateOrg, {
+        id:             userId,
+        organizationId: orgId,
+        isOrgOwner:     true,
+      });
+    }
+
     await ctx.runMutation(api.auditLog.add, {
       userName:   args.name,
       action:     "user.signup",
       targetType: "user",
       targetId:   String(userId),
-      details:    `New ${role} account requested approval`,
+      details:    args.companyName
+        ? `Company registration: "${args.companyName.trim()}" — awaiting super-admin approval`
+        : `New ${role} account requested approval`,
       severity:   "info",
       timestamp:  Date.now(),
     });

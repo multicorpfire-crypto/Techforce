@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   ChevronLeft, ChevronRight, Plus, CalendarDays, List, X,
-  Clock, User, DollarSign, Briefcase, GripVertical,
+  Clock, User, DollarSign, Briefcase, GripVertical, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +101,30 @@ export function CalendarPage() {
     return map;
   }, [jobs]);
 
+  // Month with the most scheduled jobs — used for the "Jump to data" button
+  const bestDataMonth = useMemo(() => {
+    const counts: Record<string, number> = {};
+    Object.keys(jobsByDate).forEach(date => {
+      const key = date.slice(0, 7);
+      counts[key] = (counts[key] ?? 0) + jobsByDate[date].length;
+    });
+    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    return sorted[0]?.[0] ?? null; // "YYYY-MM"
+  }, [jobsByDate]);
+
+  const unscheduledJobs = useMemo(() => jobs.filter(j => !j.scheduledDate), [jobs]);
+
+  const currentMonthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const showJumpBtn = bestDataMonth && bestDataMonth !== currentMonthKey;
+
+  function jumpToDataMonth() {
+    if (!bestDataMonth) return;
+    const [y, m] = bestDataMonth.split("-");
+    setYear(Number(y));
+    setMonth(Number(m) - 1);
+    setSelectedDay(null);
+  }
+
   function prevMonth() {
     if (month === 0) { setYear(y => y - 1); setMonth(11); }
     else setMonth(m => m - 1);
@@ -180,6 +204,11 @@ export function CalendarPage() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <Button variant="outline" size="sm" className="text-xs" onClick={goToday}>Today</Button>
+          {showJumpBtn && (
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs text-orange-600 border-orange-300 hover:bg-orange-50 hover:text-orange-700" onClick={jumpToDataMonth}>
+              <Zap className="size-3.5"/> Jump to data
+            </Button>
+          )}
           <Button
             variant={view === "month" ? "default" : "outline"}
             size="sm"
@@ -215,7 +244,7 @@ export function CalendarPage() {
             <ChevronRight className="size-4"/>
           </Button>
         </div>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex items-center gap-4 text-sm flex-wrap">
           <span className="text-muted-foreground flex items-center gap-1">
             <Briefcase className="size-3.5"/>
             {monthJobs.length} job{monthJobs.length !== 1 ? "s" : ""}
@@ -224,6 +253,12 @@ export function CalendarPage() {
             <span className="text-emerald-600 font-semibold flex items-center gap-1">
               <DollarSign className="size-3.5"/>
               {fmt(monthRevenue)}
+            </span>
+          )}
+          {unscheduledJobs.length > 0 && (
+            <span className="text-amber-600 flex items-center gap-1 text-xs font-medium cursor-pointer hover:text-amber-700" title="These jobs have no scheduled date and won't appear on the calendar">
+              <Clock className="size-3.5"/>
+              {unscheduledJobs.length} unscheduled
             </span>
           )}
         </div>
