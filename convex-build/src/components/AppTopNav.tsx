@@ -501,7 +501,7 @@ export function AppTopNav() {
 
   return (
     <>
-      <nav className="fixed top-0 inset-x-0 z-40 h-14 bg-[oklch(0.13_0.015_260)] border-b border-white/8 flex items-center px-4 gap-2 shadow-lg shadow-black/20">
+      <nav className="fixed top-0 inset-x-0 z-[1001] h-14 bg-[oklch(0.13_0.015_260)] border-b border-white/8 flex items-center px-4 gap-2 shadow-lg shadow-black/20">
         {/* Brand — click logo to go home */}
         <Link to="/" className="flex items-center gap-2.5 mr-4 shrink-0">
           <div className="size-8 rounded-xl bg-primary flex items-center justify-center shadow-md shadow-primary/30">
