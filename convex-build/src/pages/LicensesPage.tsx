@@ -424,7 +424,9 @@ export function LicensesPage() {
   const userId = user?.id ?? "";
 
   const orgId = user?.organizationId as any;
-  const allEmployees  = (useQuery(api.employees.list, { organizationId: orgId }) ?? []) as any[];
+  const rawEmployees  = useQuery(api.employees.list, { organizationId: orgId || undefined });
+  const isLoadingEmployees = rawEmployees === undefined;
+  const allEmployees  = (rawEmployees ?? []) as any[];
   const apiEmployees  = allEmployees.filter((e: any) => e.isActive);
   const [, setTick]   = useState(0);
   function refresh() { setTick(t => t + 1); }
@@ -491,7 +493,7 @@ export function LicensesPage() {
             <div className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Total Licenses</div>
             <div className="text-2xl font-extrabold">{allLicenses.length}</div>
             <div className="text-[10px] text-muted-foreground">
-              across {(!apiEmployees.length) ? "…" : techs.length} techs
+              across {isLoadingEmployees ? "…" : techs.length} techs
             </div>
           </CardContent>
         </Card>
@@ -533,15 +535,15 @@ export function LicensesPage() {
       </div>
 
       {/* Loading */}
-      {(!apiEmployees.length) && (
+      {isLoadingEmployees && (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="size-5 animate-spin text-muted-foreground mr-2" />
           <span className="text-sm text-muted-foreground">Loading employees…</span>
         </div>
       )}
 
-      {/* Per-tech tabs */}
-      {apiEmployees.length > 0 && techs.length === 0 && (
+      {/* Empty state */}
+      {!isLoadingEmployees && apiEmployees.length === 0 && (
         <Card>
           <CardContent className="py-12 text-center">
             <FileBadge className="size-8 text-muted-foreground mx-auto mb-2" />
