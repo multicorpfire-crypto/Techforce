@@ -384,6 +384,46 @@ export function DashboardPage() {
         ))}
       </div>
 
+      {/* ── Setup Checklist (shows until workspace is ready) ─────────────────── */}
+      {user?.role === "manager" && (employees.length === 0 || customers.length === 0 || jobs.length === 0) && (
+        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-5">
+          <div className="flex items-start gap-3">
+            <div className="size-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+              <Zap className="size-5 text-white" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h3 className="font-bold text-gray-900 text-sm">Get started with TechForce Pro</h3>
+              <p className="text-xs text-gray-600 mt-0.5 mb-3">Complete these steps to set up your workspace.</p>
+              <div className="space-y-1.5">
+                {([
+                  { done: employees.length > 0, label: "Add your first employee", link: "/employees" },
+                  { done: customers.length > 0, label: "Add your first customer", link: "/customers" },
+                  { done: jobs.length > 0, label: "Schedule your first job", link: "/schedule" },
+                ] as const).map(step => (
+                  <button
+                    key={step.label}
+                    onClick={() => !step.done && navigate(step.link)}
+                    className={cn(
+                      "flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-sm transition-colors",
+                      step.done ? "text-emerald-700" : "bg-white hover:bg-blue-50 text-gray-800 border border-gray-200"
+                    )}
+                  >
+                    <span className={cn(
+                      "size-5 rounded-full flex items-center justify-center shrink-0 border-2",
+                      step.done ? "bg-emerald-500 border-emerald-500" : "border-gray-300"
+                    )}>
+                      {step.done && <Check className="size-3 text-white" />}
+                    </span>
+                    <span className={step.done ? "line-through text-emerald-600 opacity-75" : "font-medium"}>{step.label}</span>
+                    {!step.done && <ArrowRight className="size-3.5 ml-auto text-blue-400 shrink-0" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Monthly Revenue Trend ───────────────────────────────────────────── */}
       {trendData.length > 0 && (
         <div className="bg-white rounded-xl border overflow-hidden">

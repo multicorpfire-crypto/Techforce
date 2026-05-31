@@ -487,7 +487,37 @@ export function AnalyticsPage() {
           <CardDescription>Job revenue, estimated monthly cost, profit, utilization, and shop days per tech</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          {/* Mobile: card summary */}
+          <div className="sm:hidden space-y-2 mb-1">
+            {techData.map(t => {
+              const margin = t.revenue > 0 ? (t.profit / t.revenue) * 100 : 0;
+              return (
+                <div key={t.name} className="border border-border/60 rounded-lg p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="size-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs">{t.name[0]}</div>
+                      <span className="font-semibold text-sm">{t.name}</span>
+                    </div>
+                    {t.profit > 0
+                      ? <CheckCircle2 className="size-4 text-emerald-500" />
+                      : <AlertCircle className="size-4 text-red-500" />}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div><p className="text-muted-foreground text-[10px] uppercase">Revenue</p><p className="font-medium text-emerald-600">{fmt(t.revenue)}</p></div>
+                    <div><p className="text-muted-foreground text-[10px] uppercase">Profit</p><p className={`font-bold ${t.profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>{fmt(t.profit)}</p></div>
+                    <div><p className="text-muted-foreground text-[10px] uppercase">Margin</p><p className={`font-semibold ${margin >= 30 ? "text-emerald-600" : margin >= 15 ? "text-amber-600" : "text-red-600"}`}>{margin.toFixed(1)}%</p></div>
+                    <div><p className="text-muted-foreground text-[10px] uppercase">Util.</p><p className="font-medium">{t.utilization}%</p></div>
+                    <div><p className="text-muted-foreground text-[10px] uppercase">Shop Days</p><p className="font-medium">{t.shopDays}</p></div>
+                    <div><p className="text-muted-foreground text-[10px] uppercase">Cost</p><p className="font-medium text-amber-600">{fmt(t.cost)}</p></div>
+                  </div>
+                </div>
+              );
+            })}
+            {techData.length === 0 && <p className="py-6 text-center text-muted-foreground text-sm">No employee data available</p>}
+          </div>
+
+          {/* Desktop: scrollable table */}
+          <div className="overflow-x-auto hidden sm:block">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border/60">

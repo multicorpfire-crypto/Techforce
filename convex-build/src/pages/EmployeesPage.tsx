@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { cn, roleLabel, initials, formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { EmptyState } from "@/components/EmptyState";
 
 const ROLES = [
   { value: "suppression_lead",  label: "Suppression Lead" },
@@ -374,8 +375,13 @@ export function EmployeesPage() {
 
       {/* Employee Cards */}
       {employees.length === 0 ? (
-        <div className="bg-white rounded-xl border p-12 text-center text-gray-400 text-sm">
-          No employees yet — load demo data from Data Management
+        <div className="bg-white rounded-xl border">
+          <EmptyState
+            icon={Users}
+            title="No employees yet"
+            description="Add your first technician or team member to start scheduling jobs and tracking performance."
+            action={isManager ? { label: "Add Employee", onClick: openAdd } : undefined}
+          />
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

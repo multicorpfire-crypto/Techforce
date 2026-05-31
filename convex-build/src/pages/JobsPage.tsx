@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { statusColor, formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { EmptyState } from "@/components/EmptyState";
 
 const STATUSES = [
   "pending","in_progress","completed","return","reschedule","will_return",
@@ -360,10 +361,13 @@ export function JobsPage() {
             <tbody className="divide-y">
               {jobs.length === 0 && (
                 <tr>
-                  <td colSpan={canEdit ? (isManager ? 8 : 7) : (isManager ? 7 : 6)}
-                    className="text-center py-16 text-gray-400">
-                    <Briefcase className="size-10 text-gray-200 mx-auto mb-3" />
-                    No jobs found
+                  <td colSpan={canEdit ? (isManager ? 8 : 7) : (isManager ? 7 : 6)} className="py-0">
+                    <EmptyState
+                      icon={Briefcase}
+                      title="No jobs found"
+                      description="Schedule your first job to start tracking service visits and revenue."
+                      action={isManager ? { label: "Schedule Job", onClick: () => setShowForm(true) } : undefined}
+                    />
                   </td>
                 </tr>
               )}

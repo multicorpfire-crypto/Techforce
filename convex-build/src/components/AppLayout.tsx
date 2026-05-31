@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AppTopNav } from "./AppTopNav";
 import { ChatWidget } from "./ChatWidget";
 import { AIAssistant } from "./AIAssistant";
+import { CommandPalette } from "./CommandPalette";
 
 export function AppLayout() {
   const { user } = useAuth();
@@ -19,6 +20,7 @@ export function AppLayout() {
       </main>
       <ChatWidget />
       {showAI && <AIAssistant />}
+      <CommandPalette />
     </div>
   );
 }

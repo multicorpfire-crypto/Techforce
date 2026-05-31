@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { EmptyState } from "@/components/EmptyState";
 
 const FACILITY_TYPES = [
   { value: "restaurant",  label: "Restaurant" },
@@ -217,7 +218,16 @@ export function CustomersPage() {
             </thead>
             <tbody>
               {customers.length === 0 && (
-                <tr><td colSpan={8} className="py-12 text-center text-sm text-gray-400">No customers — load demo data from Data Management</td></tr>
+                <tr>
+                  <td colSpan={8} className="py-0">
+                    <EmptyState
+                      icon={Building2}
+                      title="No customers yet"
+                      description="Add your first customer to start scheduling fire protection services."
+                      action={isManager ? { label: "Add Customer", onClick: openAdd } : undefined}
+                    />
+                  </td>
+                </tr>
               )}
               {filtered.map(cust => (
                 <tr key={cust._id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
@@ -276,7 +286,14 @@ export function CustomersPage() {
       {/* Mobile Cards */}
       <div className="lg:hidden space-y-3">
         {customers.length === 0 && (
-          <div className="bg-white rounded-xl border p-12 text-center text-gray-400 text-sm">No customers — load demo data</div>
+          <div className="bg-white rounded-xl border">
+            <EmptyState
+              icon={Building2}
+              title="No customers yet"
+              description="Add your first customer to start scheduling fire protection services."
+              action={isManager ? { label: "Add Customer", onClick: openAdd } : undefined}
+            />
+          </div>
         )}
         {filtered.map(cust => (
           <div key={cust._id} className="bg-white rounded-xl border overflow-hidden">

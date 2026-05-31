@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,8 +24,6 @@ import {
   type Catalog,
   type CatalogProduct,
   initialCatalogs,
-  loadCatalogs,
-  saveCatalogs,
 } from "@/lib/catalog";
 
 // ─── Product row ─────────────────────────────────────────────────────────────
@@ -405,7 +405,10 @@ function AddProductForm({
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function CatalogPage() {
-  const [catalogs, setCatalogs] = useState<Catalog[]>(() => loadCatalogs());
+  const [catalogs, setCatalogs] = useState<Catalog[]>(initialCatalogs);
+  const cloudData      = useQuery(api.catalog.get, {});
+  const saveToCloud    = useMutation(api.catalog.save);
+  const cloudSyncedRef = useRef(false);
   const [search,        setSearch]        = useState("");
   const [typeFilter,    setTypeFilter]    = useState<"all" | "product" | "service">("all");
   const [expandedIds,   setExpandedIds]   = useState<Set<string>>(new Set());
@@ -413,10 +416,20 @@ export function CatalogPage() {
   const [addingProductTo, setAddingProductTo] = useState<string | null>(null);
   const [editingKey, setEditingKey] = useState<{ catalogId: string; productId: string } | null>(null);
 
-  // Persist to localStorage whenever catalogs change
+  // ── Cloud sync ──────────────────────────────────────────────────────────
   useEffect(() => {
-    saveCatalogs(catalogs);
-  }, [catalogs]);
+    if (!cloudSyncedRef.current && cloudData !== undefined) {
+      cloudSyncedRef.current = true;
+      if (cloudData) {
+        try { setCatalogs(JSON.parse(cloudData) as Catalog[]); } catch {}
+      }
+    }
+  }, [cloudData]);
+
+  useEffect(() => {
+    if (!cloudSyncedRef.current) return;
+    saveToCloud({ data: JSON.stringify(catalogs) }).catch(() => {});
+  }, [catalogs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleExpanded = useCallback((id: string) => {
     setExpandedIds(prev => {
@@ -490,9 +503,14 @@ export function CatalogPage() {
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
             <Box className="size-6 text-primary shrink-0" />
             Catalogs
+            {cloudData !== undefined && (
+              <Badge variant="outline" className="text-[10px] font-normal text-emerald-600 border-emerald-200 bg-emerald-50 ml-1 py-0.5">
+                ✓ Synced
+              </Badge>
+            )}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Manage products &amp; services for invoicing — prices are saved automatically
+            Manage products &amp; services for invoicing — changes sync across all users in real time
           </p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
