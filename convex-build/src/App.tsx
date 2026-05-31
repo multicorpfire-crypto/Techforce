@@ -65,6 +65,7 @@ import {
   CompanyPortalPage,
   JoinPage,
 } from "./pages";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { AIAssistant } from "./components/AIAssistant";
 import { useEffect } from "react";
 import { useMutation } from "convex/react";
@@ -204,7 +205,7 @@ function App() {
             </Route>
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </ThemeProvider>
     </ErrorBoundary>

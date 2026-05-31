@@ -67,6 +67,17 @@ export const list = query({
   },
 });
 
+export const hasSuperAdmin = query({
+  args: {},
+  handler: async (ctx) => {
+    const admin = await ctx.db
+      .query("users")
+      .withIndex("by_role", q => q.eq("role", "superadmin"))
+      .first();
+    return !!admin;
+  },
+});
+
 export const getStats = query({
   args: {},
   handler: async (ctx) => {

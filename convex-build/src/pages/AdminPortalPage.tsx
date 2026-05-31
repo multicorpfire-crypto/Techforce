@@ -11,6 +11,7 @@ import {
   Send, Activity, TrendingUp, AlertTriangle, Info,
   UserCheck, UserX, Settings, ExternalLink, ChevronDown,
   Building2, BarChart3, Globe, Lock, Unlock, Edit2,
+  Check, X, Link2,
 } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 
@@ -95,10 +96,16 @@ function StatCard({ icon: Icon, label, value, sub, color = "red" }: {
 
 // ── Overview Tab ──────────────────────────────────────────────────────────────
 function OverviewTab() {
-  const userStats   = useQuery(api.users.getStats, {});
-  const orgStats    = useQuery(api.organizations.getStats, {});
-  const auditStats  = useQuery(api.auditLog.getStats, {});
-  const recentLog   = useQuery(api.auditLog.list, { limit: 8 });
+  const userStats     = useQuery(api.users.getStats, {});
+  const orgStats      = useQuery(api.organizations.getStats, {});
+  const auditStats    = useQuery(api.auditLog.getStats, {});
+  const recentLog     = useQuery(api.auditLog.list, { limit: 8 });
+  const siteSettings  = useQuery(api.siteSettings.get, {});
+  const setDemoMode   = useMutation(api.siteSettings.setDemoMode);
+  const generateToken = useMutation(api.siteSettings.generateDemoToken);
+  const revokeToken   = useMutation(api.siteSettings.revokeDemoToken);
+  const [demoLink, setDemoLink] = useState<string | null>(null);
+  const [copied,   setCopied]   = useState(false);
 
   return (
     <div className="space-y-6">
@@ -158,19 +165,86 @@ function OverviewTab() {
           </div>
         </div>
       )}
+
+      {/* Demo Mode */}
+      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-5">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="size-7 rounded-lg bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center">
+              <Eye className="size-3.5 text-purple-600" />
+            </div>
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Demo Mode</h3>
+          </div>
+          <button
+            onClick={() => setDemoMode({ enabled: !(siteSettings?.demoMode) })}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${siteSettings?.demoMode ? "bg-purple-600" : "bg-gray-200 dark:bg-gray-700"}`}
+            title={siteSettings?.demoMode ? "Disable demo mode" : "Enable demo mode"}
+          >
+            <span className={`inline-block size-4 rounded-full bg-white shadow-sm transition-transform ${siteSettings?.demoMode ? "translate-x-6" : "translate-x-1"}`} />
+          </button>
+        </div>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+          When <strong>Demo Mode</strong> is on, a "Quick Demo" tab appears on the login page for everyone.
+          Use <strong>Generate Demo Link</strong> to create a private URL that bypasses this global toggle.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={async () => {
+              const token = await generateToken({});
+              const link = `${window.location.origin}/login?demo=${token}`;
+              setDemoLink(link);
+              try { await navigator.clipboard.writeText(link); } catch {}
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2500);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+          >
+            <Link2 className="size-3.5" /> Generate Demo Link
+          </button>
+          {(siteSettings?.demoToken || demoLink) && (
+            <button
+              onClick={() => {
+                const link = demoLink || `${window.location.origin}/login?demo=${siteSettings?.demoToken}`;
+                navigator.clipboard.writeText(link).catch(() => {});
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2500);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            >
+              {copied ? <><Check className="size-3.5 text-emerald-500" /> Copied!</> : <><Copy className="size-3.5" /> Copy Link</>}
+            </button>
+          )}
+          {siteSettings?.demoToken && (
+            <button
+              onClick={() => { revokeToken({}); setDemoLink(null); }}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-500 hover:text-red-700 border border-red-200 dark:border-red-800 rounded-lg hover:bg-red-50 dark:hover:bg-red-950 transition-colors"
+            >
+              <X className="size-3.5" /> Revoke Link
+            </button>
+          )}
+        </div>
+        {(siteSettings?.demoToken || demoLink) && (
+          <div className="mt-3 p-2.5 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700">
+            <p className="text-[10px] font-mono text-gray-500 dark:text-gray-400 break-all">
+              {demoLink || `${window.location.origin}/login?demo=${siteSettings?.demoToken}`}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
 // ── Users Tab ─────────────────────────────────────────────────────────────────
 function UsersTab({ adminName }: { adminName: string }) {
-  const users         = useQuery(api.users.list, {});
-  const seedAdmin     = useAction(api.usersNode.seedSuperAdmin);
-  const approveMut    = useMutation(api.users.approve);
-  const suspendMut    = useMutation(api.users.suspend);
-  const reactivateMut = useMutation(api.users.reactivate);
-  const deleteMut     = useMutation(api.users.deleteUser);
-  const updateRole    = useMutation(api.users.updateRole);
+  const users          = useQuery(api.users.list, {});
+  const hasSuperAdmin  = useQuery(api.users.hasSuperAdmin, {});
+  const seedAdmin      = useAction(api.usersNode.seedSuperAdmin);
+  const approveMut     = useMutation(api.users.approve);
+  const suspendMut     = useMutation(api.users.suspend);
+  const reactivateMut  = useMutation(api.users.reactivate);
+  const deleteMut      = useMutation(api.users.deleteUser);
+  const updateRole     = useMutation(api.users.updateRole);
 
   const [filter, setFilter]         = useState<string>("all");
   const [search, setSearch]         = useState("");
@@ -218,13 +292,15 @@ function UsersTab({ adminName }: { adminName: string }) {
             onChange={e => setSearch(e.target.value)}
             className="px-3 py-1.5 text-xs border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 dark:text-white w-48"
           />
-          <button
-            onClick={handleSeedAdmin}
-            disabled={seeding}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50"
-          >
-            <Crown className="size-3" /> Seed Superadmin
-          </button>
+          {!hasSuperAdmin && (
+            <button
+              onClick={handleSeedAdmin}
+              disabled={seeding}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50"
+            >
+              <Crown className="size-3" /> Seed Superadmin
+            </button>
+          )}
         </div>
       </div>
 

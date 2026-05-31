@@ -65,8 +65,12 @@ import { ProfitPulseWidget } from "@/components/ProfitPulseWidget";
 
 type TechStatus = "pending" | "en-route" | "on-site" | "in-progress" | "completed";
 
-function readLiveStatuses(): Record<string, TechStatus> {
-  try { return JSON.parse(localStorage.getItem("tfpro_job_statuses") ?? "{}"); } catch { return {}; }
+function jobStatusToTechStatus(s: string): TechStatus {
+  if (s === "completed")   return "completed";
+  if (s === "in_progress" || s === "in-progress") return "in-progress";
+  if (s === "en_route"    || s === "en-route")    return "en-route";
+  if (s === "on_site"     || s === "on-site")     return "on-site";
+  return "pending";
 }
 
 const GPS_FALLBACK = "39.2156° N, 76.8585° W";
@@ -87,32 +91,29 @@ export function SupervisorPortalPage() {
   const pendingCount: number = timeoffs.filter(t => t.status === "pending").length;
 
 
-  // Read live data on render
-  const liveStatuses = readLiveStatuses();
-
-  // Derive live tech tracker from real employees + jobs + localStorage
+  // Derive live tech tracker from real employees + jobs (Convex is source of truth)
   const vanByEmpId = Object.fromEntries(
     vans.filter((v: any) => v.assignedEmployeeId).map((v: any) => [String(v.assignedEmployeeId), v])
   );
 
   const liveTechData = employees.map((emp, idx) => {
     const myJobs = jobs.filter(j => String(j.employeeId) === String(emp._id ?? emp.id));
-    const completedJobs = myJobs.filter(j => (liveStatuses[String(j.id)] ?? j.status) === "completed");
+    const completedJobs = myJobs.filter(j => jobStatusToTechStatus(j.status) === "completed");
 
     // Find the most-progressed active job
     const activeJob = myJobs.find(j => {
-      const s = liveStatuses[String(j.id)] ?? j.status;
+      const s = jobStatusToTechStatus(j.status);
       return s === "in-progress" || s === "on-site" || s === "en-route";
     });
 
     const allDone = myJobs.length > 0 && completedJobs.length === myJobs.length;
     const techStatus = activeJob
-      ? ((liveStatuses[String(activeJob.id)] === "en-route") ? "en-route" : "on-job")
+      ? (jobStatusToTechStatus(activeJob.status) === "en-route" ? "en-route" : "on-job")
       : allDone
         ? "done"
         : myJobs.length > 0 ? "standby" : "shop";
 
-    const activeStatus = activeJob ? (liveStatuses[String(activeJob.id)] ?? activeJob.status) as TechStatus : null;
+    const activeStatus = activeJob ? jobStatusToTechStatus(activeJob.status) : null;
     const location = activeJob
       ? (activeStatus === "en-route" ? `→ ${activeJob.customerName}` : activeJob.customerName)
       : allDone ? "All jobs complete" : "Shop / Standby";

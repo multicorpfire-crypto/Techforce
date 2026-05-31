@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import {
   ArrowRight, Building2, CalendarDays, Check, ChevronRight, DollarSign, AlertTriangle,
   Edit3, Flame, LayoutDashboard, Shield, Smartphone, TrendingUp, Users, Wrench, X, Zap,
@@ -11,7 +13,6 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { toast } from "sonner";
 
 const FEATURE_ICONS = [CalendarDays, DollarSign, AlertTriangle, Users, TrendingUp, Shield];
-const STORAGE_KEY   = "tfpro_landing_content";
 
 type Content = {
   heroLine1: string;
@@ -48,14 +49,6 @@ const DEFAULT: Content = {
   ctaSub:   "Stop losing revenue to unnecessary shop days. See exactly where your money goes.",
 };
 
-function loadContent(): Content {
-  try {
-    const s = localStorage.getItem(STORAGE_KEY);
-    if (s) return { ...DEFAULT, ...(JSON.parse(s) as Partial<Content>) };
-  } catch {}
-  return DEFAULT;
-}
-function saveContent(c: Content) { localStorage.setItem(STORAGE_KEY, JSON.stringify(c)); }
 
 type Field = string | null;
 
@@ -158,9 +151,17 @@ const PORTALS = [
 
 export function LandingPage() {
   const { user } = useAuth();
-  const isManager = user?.role === "manager";
-  const [content, setContent] = useState<Content>(loadContent);
+  const isManager    = user?.role === "manager";
+  const cloudContent = useQuery(api.siteSettings.getLandingContent, {});
+  const saveToCloud  = useMutation(api.siteSettings.saveLandingContent);
+  const [content, setContent] = useState<Content>(DEFAULT);
   const [editing, setEditing] = useState<Field>(null);
+
+  useEffect(() => {
+    if (cloudContent) {
+      try { setContent({ ...DEFAULT, ...(JSON.parse(cloudContent) as Partial<Content>) }); } catch {}
+    }
+  }, [cloudContent]);
   const { installPrompt, isInstalled, isIos, handleInstall } = usePwaInstall();
 
   function handleInstallClick() {
@@ -184,7 +185,9 @@ export function LandingPage() {
     } else {
       (next as unknown as Record<string, string>)[field] = val;
     }
-    setContent(next); saveContent(next); setEditing(null);
+    setContent(next);
+    saveToCloud({ content: JSON.stringify(next) }).catch(() => {});
+    setEditing(null);
   }
   function handleCancel() { setEditing(null); }
   const ep = { editing, isManager, onStartEdit: startEdit, onSave: handleSave, onCancel: handleCancel };

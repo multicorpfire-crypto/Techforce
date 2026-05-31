@@ -43,32 +43,57 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { CheckCircle2 } from "lucide-react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useAuth } from "@/contexts/AuthContext";
 
 // ─── Schedule Report Dialog ──────────────────────────────────────────────────
 
 type ReportSchedule = { email: string; frequency: string; reportType: string; dayOfWeek: string };
-const SCHED_KEY = "tfpro-report-schedule";
+const DEFAULT_SCHED: ReportSchedule = { email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" };
 
 function ScheduleDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [saved, setSaved] = useState(false);
-  const [form, setForm] = useState<ReportSchedule>(() => {
-    try {
-      const s = localStorage.getItem(SCHED_KEY);
-      return s ? JSON.parse(s) : { email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" };
-    } catch { return { email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" }; }
-  });
+  const { user } = useAuth();
+  const userId    = user?.id ?? "anonymous";
+  const userEmail = (user as any)?.email ?? "";
 
-  function save() {
-    try { localStorage.setItem(SCHED_KEY, JSON.stringify(form)); } catch {}
+  const existingSchedule = useQuery(
+    api.reportSchedules.getByUser,
+    open ? { userId } : "skip",
+  );
+  const saveMut   = useMutation(api.reportSchedules.save);
+  const removeMut = useMutation(api.reportSchedules.remove);
+
+  const [saved, setSaved] = useState(false);
+  const [form, setForm]   = useState<ReportSchedule>(DEFAULT_SCHED);
+
+  useEffect(() => {
+    if (existingSchedule) {
+      setForm({
+        email:      existingSchedule.recipientEmail,
+        frequency:  existingSchedule.frequency,
+        reportType: existingSchedule.reportType,
+        dayOfWeek:  existingSchedule.dayOfWeek,
+      });
+    }
+  }, [existingSchedule]);
+
+  async function save() {
+    await saveMut({
+      userId,
+      userEmail,
+      recipientEmail: form.email,
+      frequency:      form.frequency,
+      reportType:     form.reportType,
+      dayOfWeek:      form.dayOfWeek,
+    });
     setSaved(true);
     setTimeout(() => { setSaved(false); onClose(); }, 1800);
   }
 
-  function remove() {
-    try { localStorage.removeItem(SCHED_KEY); } catch {}
-    setForm({ email: "", frequency: "weekly", reportType: "revenue", dayOfWeek: "monday" });
+  async function remove() {
+    await removeMut({ userId });
+    setForm(DEFAULT_SCHED);
     onClose();
   }
 
@@ -141,7 +166,7 @@ function ScheduleDialog({ open, onClose }: { open: boolean; onClose: () => void 
 
         {!saved && (
           <DialogFooter className="flex gap-2">
-            {localStorage.getItem(SCHED_KEY) && (
+            {existingSchedule && (
               <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 mr-auto" onClick={remove}>
                 Remove schedule
               </Button>
@@ -194,9 +219,11 @@ function initials(name: string) {
 
 export function ReportsPage() {
   const [activePeriod, setActivePeriod] = useState<"YTD" | "Q1" | "Q2" | "Q3" | "Q4">("YTD");
+  const { user }       = useAuth();
+  const schedUserId    = user?.id ?? "anonymous";
+  const existingReport = useQuery(api.reportSchedules.getByUser, { userId: schedUserId });
   const [showSchedule, setShowSchedule] = useState(false);
-  const [hasSchedule, setHasSchedule] = useState(() => !!localStorage.getItem(SCHED_KEY));
-  useEffect(() => { setHasSchedule(!!localStorage.getItem(SCHED_KEY)); }, [showSchedule]);
+  const hasSchedule = !!existingReport;
   const invoices    = (useQuery(api.invoices.list)   ?? []) as any[];
   const employees   = (useQuery(api.employees.list) ?? []) as any[];
   const rawJobs     = (useQuery(api.jobs.list)       ?? []) as any[];

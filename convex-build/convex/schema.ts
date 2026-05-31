@@ -421,6 +421,25 @@ export default defineSchema({
     .index("by_webhook", ["webhookId"])
     .index("by_event",   ["event"]),
 
+  // ── SITE SETTINGS (single-row config) ───────────────────────────────────────
+  siteSettings: defineTable({
+    key:            v.string(),
+    demoMode:       v.boolean(),
+    demoToken:      v.optional(v.string()),
+    landingContent: v.optional(v.string()),
+  }).index("by_key", ["key"]),
+
+  // ── REPORT SCHEDULES ─────────────────────────────────────────────────────────
+  reportSchedules: defineTable({
+    userId:         v.string(),
+    userEmail:      v.string(),
+    recipientEmail: v.string(),
+    frequency:      v.string(),
+    reportType:     v.string(),
+    dayOfWeek:      v.string(),
+    createdAt:      v.number(),
+  }).index("by_user", ["userId"]),
+
   // ── ADMIN AUDIT LOG ───────────────────────────────────────────────────────────
   auditLog: defineTable({
     userId:     v.optional(v.string()),

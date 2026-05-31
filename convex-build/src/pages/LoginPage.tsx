@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth, type Role } from "@/contexts/AuthContext";
-import { useNavigate, Link } from "react-router-dom";
-import { useAction } from "convex/react";
+import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useAction, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Flame, Shield, Users, FileText, MapPin, ArrowRight, Lock, Mail, Eye, EyeOff, Crown } from "lucide-react";
+import { Flame, Shield, Users, FileText, MapPin, ArrowRight, Lock, Mail, Eye, EyeOff } from "lucide-react";
 
 const QUICK_ROLES: { value: Role; label: string; desc: string }[] = [
   { value: "manager",    label: "Manager / Admin", desc: "Full access — scheduling, invoicing, reports" },
@@ -22,9 +22,19 @@ const FEATURES = [
 export function LoginPage() {
   const { login }    = useAuth();
   const navigate     = useNavigate();
+  const location     = useLocation();
   const loginAction  = useAction(api.usersNode.login);
+  const settings     = useQuery(api.siteSettings.get, {});
+
+  const urlDemoToken = new URLSearchParams(location.search).get("demo");
+  const showDemo = !!(settings?.demoMode || (urlDemoToken && settings?.demoToken && urlDemoToken === settings.demoToken));
 
   const [mode,      setMode]      = useState<"account" | "demo">("account");
+
+  // If demo becomes unavailable, fall back to account mode
+  useEffect(() => {
+    if (mode === "demo" && settings !== undefined && !showDemo) setMode("account");
+  }, [showDemo, settings, mode]);
   const [email,     setEmail]     = useState("");
   const [password,  setPassword]  = useState("");
   const [showPwd,   setShowPwd]   = useState(false);
@@ -107,19 +117,20 @@ export function LoginPage() {
         <div className="w-full max-w-sm">
           {/* Mode toggle */}
           <div className="flex rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden mb-7 bg-white dark:bg-gray-900">
-            {(["account", "demo"] as const).map(m => (
+            <button
+              onClick={() => { setMode("account"); setError(""); }}
+              className={`flex-1 py-2.5 text-xs font-semibold transition-all ${mode === "account" ? "bg-red-600 text-white" : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"}`}
+            >
+              Account Login
+            </button>
+            {showDemo && (
               <button
-                key={m}
-                onClick={() => { setMode(m); setError(""); }}
-                className={`flex-1 py-2.5 text-xs font-semibold transition-all ${
-                  mode === m
-                    ? "bg-red-600 text-white"
-                    : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
-                }`}
+                onClick={() => { setMode("demo"); setError(""); }}
+                className={`flex-1 py-2.5 text-xs font-semibold transition-all ${mode === "demo" ? "bg-red-600 text-white" : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"}`}
               >
-                {m === "account" ? "Account Login" : "Quick Demo"}
+                Quick Demo
               </button>
-            ))}
+            )}
           </div>
 
           {/* ── Account login ── */}
@@ -130,18 +141,6 @@ export function LoginPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                   Use your TechForce Pro account credentials
                 </p>
-              </div>
-
-              {/* Superadmin hint */}
-              <div className="mb-5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-start gap-2.5">
-                <Crown className="size-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-400">System Administrator</p>
-                  <p className="text-xs text-amber-700 dark:text-amber-500 mt-0.5">
-                    Email: <code className="font-mono">admin@multicorp.com</code><br />
-                    Password: <code className="font-mono">Admin@2024</code>
-                  </p>
-                </div>
               </div>
 
               {error && (

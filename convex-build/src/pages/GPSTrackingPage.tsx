@@ -55,9 +55,9 @@ interface Van {
 // Vite/webpack strips the default icon URLs — use explicit asset URLs
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+  iconRetinaUrl: "/leaflet/marker-icon-2x.png",
+  iconUrl:       "/leaflet/marker-icon.png",
+  shadowUrl:     "/leaflet/marker-shadow.png",
 });
 
 function vanDivIcon(van: Van, selected: boolean) {

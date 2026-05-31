@@ -484,8 +484,8 @@ export function TechPortalPage() {
   const upcomingJobs = useMemo(() => myJobs.filter(j => j.scheduledDate && j.scheduledDate > today), [myJobs, today]);
   const openJobCards = useMemo(() => myJobs.filter(j => j._isOpenJob), [myJobs]);
 
-  // Status state backed by localStorage (keys are job._id strings)
-  const [statuses, setStatuses] = useState<Record<string, TechStatus>>(loadStatuses);
+  // Optimistic status state — initialised empty; job.status from Convex is the source of truth.
+  const [statuses, setStatuses] = useState<Record<string, TechStatus>>({});
 
   const convexClockIn  = useMutation(api.timeEntries.clockIn);
   const convexClockOut = useMutation(api.timeEntries.clockOut);
@@ -571,9 +571,7 @@ export function TechPortalPage() {
   );
 
   function updateStatus(jobId: string, next: TechStatus) {
-    const updated = { ...statuses, [jobId]: next };
-    setStatuses(updated);
-    saveStatuses(updated);
+    setStatuses(prev => ({ ...prev, [jobId]: next }));
   }
 
   function advanceStatus(job: TechJob) {

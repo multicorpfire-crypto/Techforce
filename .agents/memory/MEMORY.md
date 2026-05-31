@@ -1,5 +1,3 @@
-- [Invoice generatedAt/paidAt](invoice-schema.md) — schema fields added; needed by TaxPage + P&L; always stamp on create/update.
-- [importAll auto-invoice](import-auto-invoice.md) — completed imported jobs need auto-invoice with generatedAt or KPIs show $0.
-- [Convex invoices.list status arg](convex-invoices-list.md) — list query must declare status/jobId args or REST API status filter throws validation error.
-- [Convex deploy + Vercel deploy](deploy-commands.md) — canonical deploy commands for both layers.
-- [HTTP REST CRUD structure](http-rest-api.md) — pathPrefix pattern for :id routes; timeoff module is lowercase; timeoff.create uses requestedDate not startDate.
+- [Convex deploy + Vercel publish](deploy-flow.md) — deploy sequence: `cd convex-build && npx convex deploy --yes` then `npm run build && rm -rf .vercel/output/static && cp -r dist .vercel/output/static && npx vercel deploy --prod --prebuilt --token "$VERCEL_TOKEN" --scope gajeoos-projects`
+- [Leaflet icons in production](leaflet-icons.md) — must copy from node_modules/leaflet/dist/images/ to convex-build/public/leaflet/ and set L.Icon.Default.mergeOptions to /leaflet/... paths
+- [http.ts TS errors](http-ts-errors.md) — pre-existing GenericActionCtx TS2345 errors in convex/http.ts; do not attempt to fix, they don't block build
