@@ -27,7 +27,12 @@ export function LoginPage() {
   const settings     = useQuery(api.siteSettings.get, {});
 
   const urlDemoToken = new URLSearchParams(location.search).get("demo");
-  const showDemo = !!(settings?.demoMode || (urlDemoToken && settings?.demoToken && urlDemoToken === settings.demoToken));
+  // In production builds, the global demoMode toggle is ignored — Quick Demo only
+  // appears when reached via a private URL token (generated in Admin → Demo Mode).
+  const showDemo = !!(
+    (settings?.demoMode && import.meta.env.DEV) ||
+    (urlDemoToken && settings?.demoToken && urlDemoToken === settings.demoToken)
+  );
 
   const [mode,      setMode]      = useState<"account" | "demo">("account");
 

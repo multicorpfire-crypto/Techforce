@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { formatCurrency, statusColor } from "@/lib/utils";
 import { downloadInvoicePdf } from "@/lib/docDownload";
 import ReactMarkdown from "react-markdown";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 type Tab = "list" | "scan" | "ai";
 type ScannedInvoice = {
@@ -67,13 +68,14 @@ type InvoicePrefill = {
 };
 
 function InvoiceEditorModal({
-  invoice, customers, employees, onClose, prefill,
+  invoice, customers, employees, onClose, prefill, open = true,
 }: {
   invoice: ConvexInvoice | null;
   customers: ConvexCustomer[];
   employees: ConvexEmployee[];
   onClose: () => void;
   prefill?: InvoicePrefill;
+  open?: boolean;
 }) {
   const createInvoice = useMutation(api.invoices.create);
   const updateInvoice = useMutation(api.invoices.update);
@@ -141,8 +143,8 @@ function InvoiceEditorModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-150">
+    <Sheet open={open} onOpenChange={o => !o && onClose()}>
+      <SheetContent side="right" className="w-full sm:max-w-2xl flex flex-col p-0 gap-0 overflow-hidden">
 
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b shrink-0">
@@ -315,8 +317,8 @@ function InvoiceEditorModal({
             {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Invoice")}
           </button>
         </div>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -667,14 +669,14 @@ function InvoiceListTab() {
       )}
 
       {/* Invoice editor opened from table row or New Invoice button */}
-      {editing !== null && (
-        <InvoiceEditorModal
-          invoice={editing === "new" ? null : editing}
-          customers={customers}
-          employees={employees}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      <InvoiceEditorModal
+        open={editing !== null}
+        key={editing === null ? "closed" : editing === "new" ? "new" : editing._id}
+        invoice={editing !== null && editing !== "new" ? editing : null}
+        customers={customers}
+        employees={employees}
+        onClose={() => setEditing(null)}
+      />
     </div>
   );
 }

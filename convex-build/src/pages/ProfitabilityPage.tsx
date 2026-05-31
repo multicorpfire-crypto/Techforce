@@ -972,8 +972,40 @@ export function ProfitabilityPage() {
           <span className="text-gray-300">P&L shown below each cell · click · type to change day</span>
         </div>
 
-        {/* Scrollable table */}
-        <div className="overflow-x-auto">
+        {/* Mobile card list — shown only below sm breakpoint */}
+        <div className="sm:hidden space-y-2 mb-2">
+          {activeEmps.map((emp: any) => {
+            const dailyCostRaw  = empDailyCostRaw(emp);
+            const empPeriodJobs = periodJobs.filter((j: any) => j.employeeId === emp._id);
+            const empPeriodRev  = empPeriodJobs.reduce((s: number, j: any) => s + (j.revenue ?? 0), 0);
+            const empPeriodCost = dailyCostRaw * workDays;
+            const empPeriodPnL  = empPeriodRev - empPeriodCost;
+            const shopUsed      = emp.shopDaysUsedYtd ?? 0;
+            const shopAllowed   = emp.allowedShopDays ?? 0;
+            return (
+              <div key={emp._id} className="bg-white border rounded-xl p-3 flex items-center gap-3">
+                <div className="size-10 rounded-full bg-red-100 flex items-center justify-center text-xs font-black text-red-700 shrink-0">
+                  {initials(emp.name ?? "?")}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-gray-900 text-sm truncate">{emp.name}</div>
+                  <div className="text-[10px] text-gray-400 capitalize">{emp.role?.replace(/_/g, " ") ?? ""}</div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className={cn("text-sm font-bold", empPeriodPnL >= 0 ? "text-emerald-600" : "text-red-500")}>
+                    {empPeriodPnL >= 0 ? "+" : ""}{fmtCompact(empPeriodPnL)}
+                  </div>
+                  <div className="text-[10px] text-gray-400">
+                    {fmtCompact(empPeriodRev)} rev · {shopUsed}/{shopAllowed} shop days
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Scrollable table — hidden below sm breakpoint */}
+        <div className="overflow-x-auto hidden sm:block">
           <table className="w-full min-w-[800px] border-collapse">
             <thead>
               <tr className="border-b bg-gray-50">
