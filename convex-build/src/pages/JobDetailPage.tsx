@@ -1018,7 +1018,7 @@ export function JobDetailPage() {
   const jobInvoice    = allInvoices.find((inv: any) => inv.jobId === id);
 
   const [tab, setTab]             = useState<Tab>("info");
-  const [mapKey, setMapKey]       = useState(0);
+  const [mapKey, setMapKey]       = useState(() => Date.now());
   const [saving, setSaving]       = useState(false);
   const [notesEdit, setNotesEdit] = useState("");
   const [editingNotes, setEditingNotes] = useState(false);
@@ -1143,7 +1143,7 @@ export function JobDetailPage() {
           {/* Tab bar */}
           <div className="flex border-b bg-white dark:bg-gray-900 dark:border-gray-700">
             {TABS.map(({ id: tabId, label, icon: Icon }) => (
-              <button key={tabId} onClick={() => { setTab(tabId); if (tabId === "map") setMapKey(k => k + 1); }}
+              <button key={tabId} onClick={() => { setTab(tabId); if (tabId === "map") setMapKey(Date.now()); }}
                 className={`flex items-center gap-1.5 px-4 md:px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px
                   ${tab === tabId ? "text-red-600 border-red-600" : "text-gray-500 border-transparent hover:text-gray-800 hover:bg-gray-50"}`}>
                 <Icon className="size-3.5" />{label}
