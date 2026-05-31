@@ -818,10 +818,14 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
   job: any; employees: any[]; isManager: boolean; open: boolean; onClose: () => void;
 }) {
   const updateJob = useMutation(api.jobs.update);
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
+  const allCustomers = (useQuery(api.customers.list, { organizationId: orgId }) ?? []) as any[];
   const dynStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
   const allStatusOpts = dynStatuses.length > 0 ? dynStatuses.map(s => s.key) : STATUSES;
   function lblStatus(k: string) { return dynStatuses.find(s => s.key === k)?.label ?? STATUS_LABELS[k] ?? k.replace(/_/g, " "); }
   const [form, setForm] = useState({
+    customerId: job.customerId ?? "",
     serviceType: job.serviceType ?? "",
     scheduledDate: job.scheduledDate ?? "",
     scheduledTime: job.scheduledTime ?? "09:00",
@@ -832,16 +836,27 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
   });
   const [saving, setSaving] = useState(false);
 
+  // Load locations for the selected customer
+  const customerLocations = (useQuery(
+    api.customers.listLocations,
+    form.customerId ? { customerId: form.customerId as Id<"customers"> } : "skip"
+  ) ?? []) as any[];
+  const [locationId, setLocationId] = useState<string>(job.locationId ?? "");
+
   useEffect(() => {
-    if (open) setForm({
-      serviceType: job.serviceType ?? "",
-      scheduledDate: job.scheduledDate ?? "",
-      scheduledTime: job.scheduledTime ?? "09:00",
-      priority: job.priority ?? "medium",
-      revenue: job.revenue ?? 0,
-      status: job.status ?? "pending",
-      notes: job.notes ?? "",
-    });
+    if (open) {
+      setForm({
+        customerId: job.customerId ?? "",
+        serviceType: job.serviceType ?? "",
+        scheduledDate: job.scheduledDate ?? "",
+        scheduledTime: job.scheduledTime ?? "09:00",
+        priority: job.priority ?? "medium",
+        revenue: job.revenue ?? 0,
+        status: job.status ?? "pending",
+        notes: job.notes ?? "",
+      });
+      setLocationId(job.locationId ?? "");
+    }
   }, [open, job]);
 
   async function handleSave() {
@@ -849,6 +864,9 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
     try {
       await updateJob({
         id: job._id as Id<"jobs">,
+        ...(form.customerId && form.customerId !== job.customerId ? { customerId: form.customerId as Id<"customers"> } : {}),
+        ...(locationId && locationId !== job.locationId ? { locationId: locationId as Id<"customerLocations"> } : {}),
+        ...(locationId === "" && job.locationId ? { locationId: undefined } : {}),
         serviceType: form.serviceType || undefined,
         scheduledDate: form.scheduledDate || undefined,
         scheduledTime: form.scheduledTime || undefined,
@@ -871,10 +889,44 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
           <button onClick={onClose}><X className="size-5 text-gray-400 hover:text-gray-700" /></button>
         </div>
         <div className="space-y-4">
+          {/* Customer assignment — manager only */}
+          {isManager && (
+            <div>
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Customer</label>
+              <select
+                value={form.customerId}
+                onChange={e => { setForm(f => ({ ...f, customerId: e.target.value })); setLocationId(""); }}
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                <option value="">— No customer —</option>
+                {allCustomers.map((c: any) => (
+                  <option key={c._id} value={c._id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {/* Location picker — shows saved locations for the selected customer */}
+          {isManager && form.customerId && customerLocations.length > 0 && (
+            <div>
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Location</label>
+              <select
+                value={locationId}
+                onChange={e => setLocationId(e.target.value)}
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                <option value="">— Any / not specified —</option>
+                {customerLocations.map((loc: any) => (
+                  <option key={loc._id} value={loc._id}>
+                    {loc.isPrimary ? "★ " : ""}{loc.name} — {loc.address}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Service Type</label>
             <select value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+              className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
               {SERVICE_TYPES.map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
             </select>
           </div>
@@ -882,26 +934,26 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
             <div>
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Date</label>
               <input type="date" value={form.scheduledDate} onChange={e => setForm(f => ({ ...f, scheduledDate: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
             </div>
             <div>
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Time</label>
               <input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Status</label>
               <select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 {allStatusOpts.map(s => <option key={s} value={s}>{lblStatus(s)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Priority</label>
               <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
                 {["low","medium","high"].map(p => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
@@ -911,17 +963,17 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
             <div>
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Revenue ($)</label>
               <input type="number" value={form.revenue} onChange={e => setForm(f => ({ ...f, revenue: Number(e.target.value) }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
             </div>
           )}
           <div>
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Notes</label>
             <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3}
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" />
+              className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none" />
           </div>
         </div>
         <div className="flex gap-3 mt-6">
-          <button onClick={onClose} className="flex-1 border rounded-lg py-2.5 text-sm hover:bg-gray-50 font-medium">Cancel</button>
+          <button onClick={onClose} className="flex-1 border dark:border-gray-600 rounded-lg py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 font-medium">Cancel</button>
           <button onClick={handleSave} disabled={saving}
             className="flex-1 bg-red-600 text-white rounded-lg py-2.5 text-sm font-semibold hover:bg-red-700 disabled:opacity-50">
             {saving ? "Saving…" : "Save Changes"}

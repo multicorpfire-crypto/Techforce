@@ -4,8 +4,9 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
   AlertCircle, Building2, ChevronDown, ChevronRight, ChevronUp,
-  DollarSign, MapPin, Pencil, Plus, Search, Trash2, X,
+  DollarSign, ExternalLink, MapPin, Pencil, Plus, Search, Trash2, X,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -88,6 +89,7 @@ function CustomerLocations({ customerId }: { customerId: Id<"customers"> }) {
 }
 
 export function CustomersPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const isManager = user?.role === "manager";
 
@@ -232,7 +234,15 @@ export function CustomersPage() {
               )}
               {filtered.map(cust => (
                 <tr key={cust._id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 dark:bg-gray-800 transition-colors">
-                  <td className="py-3 px-3 font-semibold text-gray-900 dark:text-white">{cust.name}</td>
+                  <td className="py-3 px-3">
+                    <button
+                      onClick={() => navigate(`/customers/${cust._id}`)}
+                      className="font-semibold text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400 flex items-center gap-1.5 text-left group"
+                    >
+                      {cust.name}
+                      <ExternalLink className="size-3 text-gray-300 dark:text-gray-600 group-hover:text-red-500 transition-colors" />
+                    </button>
+                  </td>
                   <td className="py-3 px-3">
                     <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-medium", TYPE_COLORS[cust.facilityType] ?? "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300")}>
                       {facilityLabel(cust.facilityType)}
@@ -301,7 +311,13 @@ export function CustomersPage() {
             <div className="p-4">
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div className="flex-1 min-w-0">
-                  <div className="font-bold text-sm text-gray-900 dark:text-white">{cust.name}</div>
+                  <button
+                    onClick={() => navigate(`/customers/${cust._id}`)}
+                    className="font-bold text-sm text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400 flex items-center gap-1.5 text-left group"
+                  >
+                    {cust.name}
+                    <ExternalLink className="size-3 text-gray-300 dark:text-gray-600 group-hover:text-red-500 transition-colors" />
+                  </button>
                   <div className="flex items-center gap-2 mt-1">
                     <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-medium", TYPE_COLORS[cust.facilityType] ?? "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300")}>
                       {facilityLabel(cust.facilityType)}

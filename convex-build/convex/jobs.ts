@@ -227,6 +227,7 @@ export const update = mutation({
     id: v.id("jobs"),
     employeeId: v.optional(v.id("employees")),
     additionalEmployeeIds: v.optional(v.array(v.id("employees"))),
+    customerId: v.optional(v.id("customers")),
     locationId: v.optional(v.id("customerLocations")),
     locationName: v.optional(v.string()),
     serviceType: v.optional(v.string()),
