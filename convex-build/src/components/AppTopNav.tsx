@@ -3,7 +3,7 @@ import {
   BarChart3, Banknote, Receipt, Briefcase, Building2, Calculator,
   CalendarDays, CalendarOff, ChevronDown, ClipboardCheck, ClipboardList,
   Clock, Database, DollarSign, FileBadge, FileCheck, FileText, Flame,
-  LayoutDashboard, Link as LinkIcon, ListTodo, LogOut, Mail, Menu, MessageSquare,
+  Home, LayoutDashboard, Link as LinkIcon, ListTodo, LogOut, Mail, Menu, MessageSquare,
   Moon, Navigation, PieChart, RotateCcw, Settings, Settings2, Shield, ShieldX, Sun,
   TrendingUp, UserCircle, UserRound, Users, Box, X, Zap, Bell, LineChart,
 } from "lucide-react";
@@ -365,6 +365,22 @@ function MobileMenu({
 
       {/* Scrollable nav */}
       <div className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
+        {/* Home shortcut */}
+        <Link
+          to="/"
+          onClick={onClose}
+          className={`
+            flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all
+            ${pathname === "/"
+              ? "bg-primary text-white shadow-sm shadow-primary/20"
+              : "text-white/65 hover:text-white hover:bg-white/6"
+            }
+          `}
+        >
+          <Home className="size-4.5 shrink-0" />
+          Home
+        </Link>
+
         {groups.map(group => (
           <div key={group.label}>
             <div className="px-2 pb-1.5">
@@ -482,8 +498,8 @@ export function AppTopNav() {
   return (
     <>
       <nav className="fixed top-0 inset-x-0 z-40 h-14 bg-[oklch(0.13_0.015_260)] border-b border-white/8 flex items-center px-4 gap-2 shadow-lg shadow-black/20">
-        {/* Brand */}
-        <Link to="/dashboard" className="flex items-center gap-2.5 mr-4 shrink-0">
+        {/* Brand — click logo to go home */}
+        <Link to="/" className="flex items-center gap-2.5 mr-4 shrink-0">
           <div className="size-8 rounded-xl bg-primary flex items-center justify-center shadow-md shadow-primary/30">
             <Flame className="size-4 text-white" />
           </div>
@@ -498,6 +514,21 @@ export function AppTopNav() {
 
         {/* Desktop nav groups */}
         <div className="hidden md:flex items-center gap-0.5 flex-1 min-w-0">
+          {/* Home button */}
+          <Link
+            to="/"
+            className={`
+              flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-150
+              ${location.pathname === "/"
+                ? "bg-white/10 text-white"
+                : "text-white/70 hover:text-white hover:bg-white/8"
+              }
+            `}
+          >
+            <Home className="size-3.5" />
+            Home
+          </Link>
+
           {groups.map(group => (
             <NavDropdown
               key={group.label}
