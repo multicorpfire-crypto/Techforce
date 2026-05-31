@@ -294,12 +294,25 @@ export const importAll = mutation({
   },
   handler: async (ctx, { data, clearFirst, organizationId }) => {
     if (clearFirst) {
-      const tables = ["invoices", "jobs", "openJobs", "customerPricing", "customerLocations",
-        "customers", "employees", "recurringSchedules", "vans", "timeOffRequests",
-        "serviceRequests", "equipment", "estimates", "products", "services"] as const;
-      for (const table of tables) {
-        const rows = await (ctx.db.query as any)(table).collect();
-        for (const row of rows) await ctx.db.delete(row._id);
+      if (organizationId !== undefined) {
+        // Org-scoped clear: only delete THIS org's records from tables that carry organizationId
+        const orgTables = ["invoices", "jobs", "openJobs", "customers", "employees",
+          "recurringSchedules", "timeOffRequests", "serviceRequests", "estimates"] as const;
+        for (const table of orgTables) {
+          const rows = await (ctx.db.query as any)(table).collect();
+          for (const row of rows) {
+            if ((row as any).organizationId === organizationId) await ctx.db.delete(row._id);
+          }
+        }
+      } else {
+        // Demo clear (no org): wipe everything
+        const tables = ["invoices", "jobs", "openJobs", "customerPricing", "customerLocations",
+          "customers", "employees", "recurringSchedules", "vans", "timeOffRequests",
+          "serviceRequests", "equipment", "estimates", "products", "services"] as const;
+        for (const table of tables) {
+          const rows = await (ctx.db.query as any)(table).collect();
+          for (const row of rows) await ctx.db.delete(row._id);
+        }
       }
     }
 
@@ -310,10 +323,14 @@ export const importAll = mutation({
     const invIdMap  = new Map<string, Id<"invoices">>();    // sf:INV-XXXXX → convex id
     const locMap    = new Map<string, { id: Id<"customerLocations">; name: string }>();  // `custId:normAddr` → loc
 
+    // Pre-load existing records scoped to this org to avoid cross-org name collisions
     // Pre-load existing employees (by _id, name, sfTechnicianId)
     {
       const existing = await ctx.db.query("employees").collect();
-      for (const e of existing) {
+      const scoped = organizationId !== undefined
+        ? existing.filter(e => (e as any).organizationId === organizationId)
+        : existing.filter(e => !(e as any).organizationId);
+      for (const e of scoped) {
         empIdMap.set(String(e._id), e._id);
         empIdMap.set(`name:${e.name.trim().toLowerCase()}`, e._id);
         if ((e as any).sfTechnicianId) empIdMap.set(`sf:${(e as any).sfTechnicianId}`, e._id);
@@ -322,7 +339,10 @@ export const importAll = mutation({
     // Pre-load existing customers (by _id, name, sfAccountNumber)
     {
       const existing = await ctx.db.query("customers").collect();
-      for (const c of existing) {
+      const scoped = organizationId !== undefined
+        ? existing.filter(c => (c as any).organizationId === organizationId)
+        : existing.filter(c => !(c as any).organizationId);
+      for (const c of scoped) {
         custIdMap.set(String(c._id), c._id);
         custIdMap.set(`name:${c.name.trim().toLowerCase()}`, c._id);
         if ((c as any).sfAccountNumber) custIdMap.set(`sf:${(c as any).sfAccountNumber}`, c._id);
@@ -331,7 +351,10 @@ export const importAll = mutation({
     // Pre-load existing invoices by sfInvoiceNumber for payment updates
     {
       const existing = await ctx.db.query("invoices").collect();
-      for (const inv of existing) {
+      const scoped = organizationId !== undefined
+        ? existing.filter(inv => (inv as any).organizationId === organizationId)
+        : existing.filter(inv => !(inv as any).organizationId);
+      for (const inv of scoped) {
         if ((inv as any).sfInvoiceNumber) invIdMap.set(`sf:${(inv as any).sfInvoiceNumber}`, inv._id);
       }
     }
@@ -508,6 +531,7 @@ export const importAll = mutation({
           newCustId = await ctx.db.insert("customers", {
             name: String(custName), facilityType: "commercial", address: "",
             contactName: "", contactPhone: "", inspectionFrequency: "annual", isActive: true,
+            organizationId,
           });
           custIdMap.set(custKey, newCustId);
           if (sfAcct) custIdMap.set(`sf:${sfAcct}`, newCustId);
@@ -628,6 +652,7 @@ export const importAll = mutation({
             status: "draft",
             generatedAt: sched ? new Date(sched).toISOString() : new Date().toISOString(),
             scheduledDate: sched,
+            organizationId,
           });
         }
       }
@@ -645,6 +670,7 @@ export const importAll = mutation({
           certRequired:  String(oj.certRequired ?? "any"),
           priority:      String(oj.priority ?? "medium"),
           notes:         oj.notes ? String(oj.notes) : undefined,
+          organizationId,
         });
       }
       counts.openJobs = data.openJobs.length;

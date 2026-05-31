@@ -994,7 +994,7 @@ export function DataManagementPage() {
           priority:      row.priority ? String(row.priority) : undefined,
           notes:         row.notes ? String(row.notes) : undefined,
         }));
-        const r = await bulkCreateOpenJobs({ jobs: mapped }) as { created: number };
+        const r = await bulkCreateOpenJobs({ jobs: mapped, organizationId: orgId }) as { created: number };
         openCreated = r.created;
       }
 
@@ -1018,6 +1018,7 @@ export function DataManagementPage() {
             autoSchedule:     recurringConfig.autoSchedule,
             promptDaysBefore: recurringConfig.promptDaysBefore,
           },
+          organizationId: orgId,
         }) as { created: number; skipped: number };
         recurringCreated = r.created;
         recurringSkipped = r.skipped;

@@ -189,10 +189,14 @@ export const bulkCreate = mutation({
       priority:     v.optional(v.string()),
       notes:        v.optional(v.string()),
     })),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { jobs }) => {
-    // Try to link customer IDs by name
-    const customers = await ctx.db.query("customers").collect();
+  handler: async (ctx, { jobs, organizationId }) => {
+    // Try to link customer IDs by name — scoped to this org
+    const allCustomers = await ctx.db.query("customers").collect();
+    const customers = organizationId !== undefined
+      ? allCustomers.filter((c: any) => c.organizationId === organizationId)
+      : allCustomers.filter((c: any) => !c.organizationId);
     const custByName = new Map(customers.map((c: any) => [c.name.toLowerCase().trim(), c._id]));
     let created = 0;
     for (const job of jobs) {
@@ -206,6 +210,7 @@ export const bulkCreate = mutation({
         priority:      job.priority ?? "medium",
         customerId:    custId,
         notes:         job.notes,
+        organizationId,
       });
       created++;
     }

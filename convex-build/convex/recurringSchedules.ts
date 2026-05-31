@@ -138,9 +138,13 @@ export const bulkCreateFromImport = mutation({
       autoSchedule:     v.boolean(),
       promptDaysBefore: v.number(),
     }),
+    organizationId: v.optional(v.id("organizations")),
   },
-  handler: async (ctx, { jobs, config }) => {
-    const customers = await ctx.db.query("customers").collect();
+  handler: async (ctx, { jobs, config, organizationId }) => {
+    const allCustomers = await ctx.db.query("customers").collect();
+    const customers = organizationId !== undefined
+      ? allCustomers.filter((c: any) => c.organizationId === organizationId)
+      : allCustomers.filter((c: any) => !c.organizationId);
     const custByName = new Map(customers.map((c: any) => [c.name.toLowerCase().trim(), c._id]));
 
     const today = new Date().toISOString().slice(0, 10);
@@ -169,6 +173,7 @@ export const bulkCreateFromImport = mutation({
         promptDaysBefore: config.promptDaysBefore,
         locationAddress:  job.locationAddress,
         nfpaCode:         nfpa?.nfpaCode,
+        organizationId,
       });
       created++;
     }
