@@ -32,6 +32,7 @@ const EMPTY_FORM = {
   customerId: "" as string,
   locationId: "" as string,
   locationName: "" as string,
+  jobName: "" as string,
   serviceType: "",
   scheduledDate: "",
   scheduledTime: "09:00",
@@ -40,6 +41,18 @@ const EMPTY_FORM = {
   notes: "",
   employeeId: "" as string,
 };
+
+function jobDisplayName(job: any): string {
+  if (job.jobName?.trim()) return job.jobName.trim();
+  // Fall back to street address only (first segment before comma)
+  const addr = job.locationAddress || job.locationName || "";
+  if (addr) {
+    const parts = addr.split(" — ");
+    const street = parts[parts.length - 1].split(",")[0].trim();
+    if (street) return street;
+  }
+  return job.serviceType?.replace(/_/g, " ") ?? "—";
+}
 
 // ── Edit Job Modal ────────────────────────────────────────────────────────────
 function EditJobModal({
@@ -62,6 +75,7 @@ function EditJobModal({
         customerId: job.customerId ?? "",
         locationId: job.locationId ?? "",
         locationName: job.locationName ?? "",
+        jobName: job.jobName ?? "",
         serviceType: job.serviceType ?? "",
         scheduledDate: job.scheduledDate ?? "",
         scheduledTime: job.scheduledTime ?? "09:00",
@@ -80,6 +94,7 @@ function EditJobModal({
     try {
       await updateJob({
         id: job._id as Id<"jobs">,
+        jobName: form.jobName.trim() || undefined,
         serviceType: form.serviceType || undefined,
         scheduledDate: form.scheduledDate || undefined,
         scheduledTime: form.scheduledTime || undefined,
@@ -108,6 +123,16 @@ function EditJobModal({
           <div>
             <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Customer</label>
             <p className="text-sm font-medium text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-2 border">{job.customerName}</p>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Job Name *</label>
+            <input
+              type="text"
+              value={form.jobName}
+              onChange={e => setForm(f => ({ ...f, jobName: e.target.value }))}
+              placeholder="e.g. Annual Hood Inspection – 3rd Floor Kitchen"
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Service Type</label>
@@ -410,7 +435,7 @@ export function JobsPage() {
                   )}
                   <td className="px-4 py-3 cursor-pointer" onClick={() => navigate(`/jobs/${job._id}`)}>
                     <span className="font-semibold block leading-tight">
-                      {job.jobName || job.serviceType.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())}
+                      {jobDisplayName(job)}
                     </span>
                     <span className="text-xs text-gray-400 dark:text-gray-500">{job.customerName}</span>
                   </td>
