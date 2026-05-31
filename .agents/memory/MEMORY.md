@@ -1,3 +1,3 @@
-- [Convex org isolation pattern](convex-org-isolation.md) — orgId optional on all list queries; omit→demo, provide→org-scoped; stamp on create
-- [Convex http.ts pre-existing errors](convex-http-errors.md) — TS2345 errors in http.ts are pre-existing; only fix new ones (TS2353 etc)
-- [Deploy commands](deploy-commands.md) — convex deploy --yes, then npm run build, then copy dist → .vercel/output/static, then vercel deploy --prod --prebuilt
+- [Convex org isolation](convex-org-isolation.md) — optional orgId on list/create; omit=demo data, provide=org-scoped; client-trust model
+- [Deploy sequence](deploy-commands.md) — convex deploy --yes → npm run build → copy dist → vercel deploy --prod --prebuilt
+- [http.ts pre-existing errors](convex-http-errors.md) — TS2345 errors in http.ts are pre-existing (version mismatch); only fix new TS2353 errors
