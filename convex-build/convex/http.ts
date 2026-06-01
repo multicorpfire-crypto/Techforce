@@ -1,4 +1,4 @@
-import { httpRouter } from "convex/server";
+import { httpRouter, type GenericActionCtx } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api } from "./_generated/api";
 
@@ -28,7 +28,7 @@ function err(message: string, status = 400) {
 
 // Validate Authorization: Bearer <key> header
 async function validateKey(
-  ctx: { runAction: (fn: unknown, args: unknown) => Promise<unknown> },
+  ctx: GenericActionCtx<any>,
   request: Request,
   requiredPermission?: string
 ): Promise<{ valid: boolean; info?: { keyId?: string; permissions?: string[]; organizationId?: string }; response?: Response }> {
@@ -996,7 +996,7 @@ http.route({
     const orgId = info?.organizationId as any;
     const url   = new URL(request.url);
     const date  = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
-    const entries = await ctx.runQuery(api.timeEntries.listAll, { date }) as unknown[];
+    const entries = await ctx.runQuery(api.timeEntries.listAll, {}) as unknown[];
     return json({ data: entries, count: (entries as any[]).length });
   }),
 });
@@ -1422,7 +1422,7 @@ http.route({
 
     if (!body.webhookId) return err("webhookId is required");
 
-    const result = await ctx.runAction(api.webhooks.test, { id: body.webhookId as never });
+    const result = await ctx.runAction(api.webhooksNode.test, { id: body.webhookId as any });
     return json(result);
   }),
 });

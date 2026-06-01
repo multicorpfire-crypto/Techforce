@@ -120,7 +120,7 @@ export const autoAssign = mutation({
       const reasons: string[] = [];
       if (certRequired !== "any") reasons.push(`Certified for ${certRequired}`);
       if (sorted.length === 1) reasons.push("Only qualified technician available");
-      else if (shopDaysLeft[String(pick._id)] >= sorted.at(-1)! ? (shopDaysLeft[String(sorted.at(-1)!._id)] ?? 0) : 0)
+      else if ((shopDaysLeft[String(pick._id)] ?? 0) >= (shopDaysLeft[String(sorted.at(-1)!._id)] ?? 0))
         reasons.push(`Most available shop days (${(shopDaysLeft[String(pick._id)] ?? 0) + 1} remaining)`);
       if (priority === "urgent" || priority === "high") reasons.push(`High-priority job fast-tracked`);
       if (reasons.length === 0) reasons.push("Best availability match");

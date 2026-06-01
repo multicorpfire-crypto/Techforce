@@ -139,7 +139,9 @@ export default defineSchema({
     promptDaysBefore: v.optional(v.number()),
     locationAddress: v.optional(v.string()),
     nfpaCode: v.optional(v.string()),
-  }).index("by_customer", ["customerId"]),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_customer", ["customerId"])
+    .index("by_org", ["organizationId"]),
 
   invoices: defineTable({
     invoiceNumber: v.string(),

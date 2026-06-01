@@ -28,6 +28,7 @@ function buildLink(role: Role, id: string, name: string, days = 30, organization
 }
 
 const ROLE_LABELS: Record<Role, string> = {
+  superadmin: "Super Admin",
   manager:    "Manager / Admin",
   admin:      "Manager / Admin",
   supervisor: "Supervisor",
@@ -36,6 +37,7 @@ const ROLE_LABELS: Record<Role, string> = {
 };
 
 const ROLE_COLORS: Record<Role, string> = {
+  superadmin: "bg-purple-600",
   manager:    "bg-primary",
   admin:      "bg-primary",
   supervisor: "bg-blue-600",

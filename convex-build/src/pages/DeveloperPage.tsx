@@ -177,13 +177,13 @@ function ApiKeysTab({ adminName }: { adminName: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
-                {keys.map(k => (
+                {keys.map((k: any) => (
                   <tr key={k._id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
                     <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{k.name}</td>
                     <td className="px-4 py-3 font-mono text-gray-500">{k.keyPrefix}…</td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1 flex-wrap">
-                        {k.permissions.map(p => (
+                        {k.permissions.map((p: any) => (
                           <span key={p} className="px-1.5 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded text-[10px] font-medium capitalize">{p}</span>
                         ))}
                       </div>
@@ -313,7 +313,7 @@ function WebhooksTab({ adminName }: { adminName: string }) {
 
       {!!webhooks?.length && (
         <div className="space-y-3">
-          {webhooks.map(h => (
+          {webhooks.map((h: any) => (
             <div key={h._id} className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
@@ -325,7 +325,7 @@ function WebhooksTab({ adminName }: { adminName: string }) {
                   </div>
                   <code className="text-xs text-gray-500 break-all">{h.url}</code>
                   <div className="flex flex-wrap gap-1 mt-2">
-                    {h.events.map(e => (
+                    {h.events.map((e: any) => (
                       <span key={e} className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 rounded text-[10px]">{e}</span>
                     ))}
                   </div>
@@ -375,7 +375,7 @@ function WebhooksTab({ adminName }: { adminName: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
-                {events.slice(0, 20).map(e => (
+                {events.slice(0, 20).map((e: any) => (
                   <tr key={e._id} className="hover:bg-gray-50/50">
                     <td className="px-4 py-2 font-mono text-gray-600 dark:text-gray-300">{e.event}</td>
                     <td className="px-4 py-2">

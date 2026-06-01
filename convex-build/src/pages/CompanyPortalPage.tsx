@@ -152,7 +152,7 @@ function TeamTab({ orgId, user }: { orgId: Id<"organizations">; user: any }) {
                         {m.name.charAt(0).toUpperCase()}
                       </div>
                       <span className="font-medium text-gray-900">{m.name}</span>
-                      {m.isOrgOwner && <Crown className="size-3 text-amber-500" title="Org Owner" />}
+                      {m.isOrgOwner && <Crown className="size-3 text-amber-500" aria-label="Org Owner" />}
                       {m._id === user?.id && <span className="text-[10px] text-gray-400">(you)</span>}
                     </div>
                   </td>
@@ -187,9 +187,9 @@ function InvitationsTab({ orgId, orgName, user }: { orgId: Id<"organizations">; 
   const [saving,  setSaving]  = useState(false);
   const [lastUrl, setLastUrl] = useState<string | null>(null);
 
-  const pending  = invites.filter(i => i.status === "pending");
-  const accepted = invites.filter(i => i.status === "accepted");
-  const expired  = invites.filter(i => i.status !== "pending" && i.status !== "accepted");
+  const pending  = invites.filter((i: any) => i.status === "pending");
+  const accepted = invites.filter((i: any) => i.status === "accepted");
+  const expired  = invites.filter((i: any) => i.status !== "pending" && i.status !== "accepted");
 
   async function handleInvite() {
     if (!email.trim() || !email.includes("@")) { toast.error("Enter a valid email address."); return; }
@@ -268,7 +268,7 @@ function InvitationsTab({ orgId, orgName, user }: { orgId: Id<"organizations">; 
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {pending.map(inv => (
+              {pending.map((inv: any) => (
                 <tr key={inv._id} className="hover:bg-gray-50/50">
                   <td className="px-4 py-3 font-medium text-gray-900">{inv.email}</td>
                   <td className="px-4 py-3 capitalize text-gray-600">{inv.role}</td>
@@ -297,7 +297,7 @@ function InvitationsTab({ orgId, orgName, user }: { orgId: Id<"organizations">; 
           <table className="w-full text-xs">
             <thead><tr className="bg-gray-50 border-b">{["Email", "Role", "Accepted"].map(h => <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-gray-50">
-              {accepted.map(inv => (
+              {accepted.map((inv: any) => (
                 <tr key={inv._id} className="hover:bg-gray-50/50">
                   <td className="px-4 py-3 font-medium text-gray-900">{inv.email}</td>
                   <td className="px-4 py-3 capitalize text-gray-600">{inv.role}</td>

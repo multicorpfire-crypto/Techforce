@@ -901,6 +901,8 @@ function AIBillingTab({
   setMessages: React.Dispatch<React.SetStateAction<Array<{role:"user"|"assistant";content:string}>>>;
   onClear: () => void;
 }) {
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
   const invoiceChat = useAction(api.ai.invoiceChat);
   const [input,   setInput]   = useState("");
   const [loading, setLoading] = useState(false);

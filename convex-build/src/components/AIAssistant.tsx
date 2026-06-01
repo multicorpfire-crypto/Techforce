@@ -211,7 +211,7 @@ export function AIAssistant() {
           ownerRole: role,
         });
         setConversationId(convId);
-        try { localStorage.setItem("tfp-ai-conv-id", convId); } catch {}
+        try { if (convId) localStorage.setItem("tfp-ai-conv-id", String(convId)); } catch {}
       }
 
       // Call the full agentic Convex action (GPT-4o + tools + history)

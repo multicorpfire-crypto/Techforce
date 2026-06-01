@@ -35,6 +35,7 @@ function decodeToken(token: string): InvitePayload | null {
 }
 
 const ROLE_LABELS: Record<Role, string> = {
+  superadmin: "Super Admin",
   manager: "Manager / Admin",
   admin: "Manager / Admin",
   supervisor: "Supervisor",
@@ -43,6 +44,7 @@ const ROLE_LABELS: Record<Role, string> = {
 };
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  superadmin: "Full platform administration",
   manager: "Full access to all management features",
   admin: "Full access to all management features",
   supervisor: "Team scheduling and field oversight",
@@ -51,6 +53,7 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
 };
 
 const ROLE_REDIRECT: Record<Role, string> = {
+  superadmin: "/dashboard",
   manager: "/dashboard",
   admin: "/dashboard",
   supervisor: "/supervisor",
@@ -59,6 +62,7 @@ const ROLE_REDIRECT: Record<Role, string> = {
 };
 
 const ROLE_COLORS: Record<Role, string> = {
+  superadmin: "bg-purple-600",
   manager: "bg-primary",
   admin: "bg-primary",
   supervisor: "bg-blue-600",
