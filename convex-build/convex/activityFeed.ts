@@ -7,6 +7,7 @@ export const list = query({
     limit:          v.optional(v.number()),
   },
   handler: async (ctx, { organizationId, limit }) => {
+    if (!organizationId) return [];
     const items = await ctx.db
       .query("activityFeed")
       .withIndex("by_org", (q) => q.eq("organizationId", organizationId))

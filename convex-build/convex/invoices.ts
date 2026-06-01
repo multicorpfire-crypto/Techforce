@@ -10,12 +10,9 @@ export const list = query({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, { customerId, status, jobId, organizationId }) => {
+    if (!organizationId) return [];
     let invoices = await ctx.db.query("invoices").collect();
-    if (organizationId !== undefined) {
-      invoices = invoices.filter((i: any) => i.organizationId === organizationId);
-    } else {
-      invoices = invoices.filter((i: any) => !i.organizationId);
-    }
+    invoices = invoices.filter((i: any) => i.organizationId === organizationId);
     if (customerId) invoices = invoices.filter((i: any) => i.customerId === customerId);
     if (status)     invoices = invoices.filter((i: any) => i.status === status);
     if (jobId)      invoices = invoices.filter((i: any) => i.jobId === jobId);

@@ -4,11 +4,9 @@ import { query, mutation } from "./_generated/server";
 export const list = query({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, { organizationId }) => {
+    if (!organizationId) return [];
     const all = await ctx.db.query("customers").collect();
-    if (organizationId !== undefined) {
-      return all.filter((c: any) => c.organizationId === organizationId);
-    }
-    return all.filter((c: any) => !c.organizationId);
+    return all.filter((c: any) => c.organizationId === organizationId);
   },
 });
 

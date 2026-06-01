@@ -1023,3 +1023,28 @@ export const importAll = mutation({
     return { success: true, imported: counts };
   },
 });
+
+// Deletes every document that has no organizationId across all org-scoped tables.
+// This permanently removes all "demo" data. Run once from the Convex dashboard.
+export const clearDemoData = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const tables = [
+      "employees", "customers", "jobs", "openJobs",
+      "invoices", "activityFeed", "estimates",
+      "recurringSchedules", "vans", "serviceRequests",
+    ] as const;
+
+    let total = 0;
+    for (const table of tables) {
+      const rows = await (ctx.db.query as any)(table).collect();
+      for (const row of rows) {
+        if (!row.organizationId) {
+          await ctx.db.delete(row._id);
+          total++;
+        }
+      }
+    }
+    return { deleted: total };
+  },
+});

@@ -6,9 +6,8 @@ const SHOP_DAY_RATE = 275;
 const orgQ = (organizationId: any) => (q: any) => q.eq("organizationId", organizationId);
 
 async function getByOrg(ctx: any, table: string, organizationId: any) {
-  return organizationId
-    ? ctx.db.query(table).withIndex("by_org", orgQ(organizationId)).collect()
-    : ctx.db.query(table).collect();
+  if (!organizationId) return [];
+  return ctx.db.query(table).withIndex("by_org", orgQ(organizationId)).collect();
 }
 
 export const summary = query({

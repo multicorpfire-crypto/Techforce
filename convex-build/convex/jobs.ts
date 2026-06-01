@@ -59,11 +59,8 @@ export const list = query({
       if (args.status) jobs = jobs.filter((j: any) => j.status === args.status);
       if (args.date) jobs = jobs.filter((j: any) => j.scheduledDate === args.date);
     }
-    if (args.organizationId !== undefined) {
-      jobs = jobs.filter((j: any) => j.organizationId === args.organizationId);
-    } else {
-      jobs = jobs.filter((j: any) => !(j as any).organizationId);
-    }
+    if (!args.organizationId) return [];
+    jobs = jobs.filter((j: any) => j.organizationId === args.organizationId);
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -99,16 +96,13 @@ export const get = query({
 export const listReturns = query({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, { organizationId }) => {
+    if (!organizationId) return [];
     const [returnJobs, willReturnJobs] = await Promise.all([
       ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "return")).collect(),
       ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "will_return")).collect(),
     ]);
     let returns = [...returnJobs, ...willReturnJobs];
-    if (organizationId !== undefined) {
-      returns = returns.filter((j: any) => j.organizationId === organizationId);
-    } else {
-      returns = returns.filter((j: any) => !j.organizationId);
-    }
+    returns = returns.filter((j: any) => j.organizationId === organizationId);
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
@@ -125,12 +119,9 @@ export const listReturns = query({
 export const listReschedules = query({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, { organizationId }) => {
+    if (!organizationId) return [];
     let reschedules = await ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", "reschedule")).collect();
-    if (organizationId !== undefined) {
-      reschedules = reschedules.filter((j: any) => j.organizationId === organizationId);
-    } else {
-      reschedules = reschedules.filter((j: any) => !j.organizationId);
-    }
+    reschedules = reschedules.filter((j: any) => j.organizationId === organizationId);
     const customers = await ctx.db.query("customers").collect();
     const employees = await ctx.db.query("employees").collect();
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
