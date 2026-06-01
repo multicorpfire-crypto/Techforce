@@ -172,7 +172,7 @@ export function AddJobDialog({
       if (customerId) {
         resolvedCustomerId = customerId as Id<"customers">;
       } else if (isNewCustomer) {
-        resolvedCustomerId = await quickCreate({ name: customerName.trim(), address: address.trim() || undefined });
+        resolvedCustomerId = await quickCreate({ name: customerName.trim(), address: address.trim() || undefined, organizationId: orgId || undefined });
         toast.success(`New customer "${customerName}" created`);
       }
 
@@ -187,6 +187,7 @@ export function AddJobDialog({
           priority,
           customerId: resolvedCustomerId,
           notes: notes || undefined,
+          organizationId: orgId || undefined,
         }) as string;
       } else {
         if (!resolvedCustomerId) { toast.error("Customer is required"); return; }
@@ -206,6 +207,7 @@ export function AddJobDialog({
           quantity: 1,
           jobName: jobName.trim() || undefined,
           recurringFrequency: recurringFreq !== "one-time" ? recurringFreq : undefined,
+          organizationId: orgId || undefined,
         }) as string;
       }
 

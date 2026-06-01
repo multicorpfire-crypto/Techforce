@@ -232,6 +232,7 @@ export function DashboardPage() {
         notes: emergencyForm.description || "Emergency dispatch",
         revenue: Number(emergencyForm.revenue) || 0,
         quantity: 1,
+        organizationId: orgId,
       });
       setEmergencyOpen(false);
       setEmergencyForm({ customerId: "", employeeId: "", description: "", revenue: "" });

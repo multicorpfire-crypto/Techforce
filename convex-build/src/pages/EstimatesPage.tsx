@@ -476,6 +476,8 @@ function ConvertToJobDialog({
   onConverted: (est: Estimate) => void;
   employees: any[];
 }) {
+  const { user } = useAuth();
+  const orgId = user?.organizationId as any;
   const createJobFn   = useMutation(api.jobs.create);
   const [employeeId, setEmployeeId] = useState("");
   const [jobDate,    setJobDate]    = useState("");
@@ -518,6 +520,7 @@ function ConvertToJobDialog({
         priority:      "medium",
         revenue:       total,
         notes:         notes || safeEst.notes || undefined,
+        organizationId: orgId || undefined,
       });
       toast.success(`Job created from estimate!`);
       onConverted(safeEst);

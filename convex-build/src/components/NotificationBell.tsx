@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Bell, Briefcase, FileText, Users, RefreshCw, AlertCircle, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
 import type { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 
@@ -32,10 +33,19 @@ const ROLE_VISIBLE_TYPES: Record<string, string[]> = {
   customer:   ["invoice"],
 };
 
+function getNavPath(entityType?: string, entityId?: string): string | null {
+  if (!entityId) return null;
+  if (entityType === "job") return `/jobs/${entityId}`;
+  if (entityType === "invoice") return `/invoices`;
+  if (entityType === "employee") return `/employees`;
+  return null;
+}
+
 export function NotificationBell() {
   const { user } = useAuth();
   const orgId = user?.organizationId as Id<"organizations"> | undefined;
   const role  = (user as any)?.role ?? "technician";
+  const navigate = useNavigate();
 
   const rawFeed = (useQuery(api.activityFeed.list, { organizationId: orgId, limit: 50 }) ?? []) as any[];
   const clearAllMutation = useMutation(api.activityFeed.clearAll);
@@ -72,6 +82,14 @@ export function NotificationBell() {
     }
   }
 
+  function handleItemClick(item: any) {
+    const path = getNavPath(item.entityType, item.entityId);
+    if (path) {
+      setOpen(false);
+      navigate(path);
+    }
+  }
+
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) {
@@ -98,7 +116,7 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl">
+        <div className="absolute right-0 top-10 z-[1002] w-80 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
             <span className="text-sm font-semibold text-gray-900 dark:text-white">Activity Feed</span>
@@ -126,23 +144,39 @@ export function NotificationBell() {
                 <p className="text-sm">No recent activity</p>
               </div>
             ) : (
-              feed.map((item) => (
-                <div
-                  key={item._id}
-                  className={cn(
-                    "flex items-start gap-3 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors",
-                    item.createdAt > seenAt && "bg-blue-50/60 dark:bg-blue-900/10"
-                  )}
-                >
-                  <div className="mt-0.5 flex-shrink-0 size-6 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                    {TYPE_ICON[item.type] ?? <Bell className="size-3.5 text-gray-400" />}
+              feed.map((item) => {
+                const path = getNavPath(item.entityType, item.entityId);
+                const isClickable = !!path;
+                return (
+                  <div
+                    key={item._id}
+                    onClick={() => handleItemClick(item)}
+                    className={cn(
+                      "flex items-start gap-3 px-4 py-3 text-sm transition-colors",
+                      item.createdAt > seenAt && "bg-blue-50/60 dark:bg-blue-900/10",
+                      isClickable
+                        ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
+                        : "hover:bg-gray-50/50 dark:hover:bg-gray-800/50"
+                    )}
+                  >
+                    <div className="mt-0.5 flex-shrink-0 size-6 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                      {TYPE_ICON[item.type] ?? <Bell className="size-3.5 text-gray-400" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={cn(
+                        "leading-snug",
+                        isClickable ? "text-gray-800 dark:text-gray-200" : "text-gray-600 dark:text-gray-400"
+                      )}>
+                        {item.description}
+                      </p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-1">
+                        {timeAgo(item.createdAt)}
+                        {isClickable && <span className="text-blue-400 dark:text-blue-500">· tap to open →</span>}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-gray-800 dark:text-gray-200 leading-snug">{item.description}</p>
-                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{timeAgo(item.createdAt)}</p>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
