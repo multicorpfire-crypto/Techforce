@@ -63,6 +63,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     const now = new Date();
     const num = `MC-${now.getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, "0")}`;
     const id = await ctx.db.insert("invoices", {

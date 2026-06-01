@@ -27,7 +27,7 @@ export function RecurringSchedulesPage() {
   async function handleCreate() {
     if (!form.customerId || !form.startDate) { toast.error("Customer and start date required"); return; }
     try {
-      await create({ customerId: form.customerId as Id<"customers">, employeeId: form.employeeId ? form.employeeId as Id<"employees"> : undefined, serviceType: form.serviceType, intervalType: form.intervalType as any, customDays: form.customDays ? Number(form.customDays) : undefined, startDate: form.startDate, revenue: form.revenue, notes: form.notes || undefined });
+      await create({ customerId: form.customerId as Id<"customers">, employeeId: form.employeeId ? form.employeeId as Id<"employees"> : undefined, serviceType: form.serviceType, intervalType: form.intervalType as any, customDays: form.customDays ? Number(form.customDays) : undefined, startDate: form.startDate, revenue: form.revenue, notes: form.notes || undefined, organizationId: orgId });
       toast.success("Schedule created");
       setShowForm(false);
     } catch (e) { toast.error(String(e)); }

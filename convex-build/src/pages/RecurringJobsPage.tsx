@@ -138,7 +138,7 @@ export function RecurringJobsPage() {
       if (form.customerId) {
         resolvedCustomerId = form.customerId as Id<"customers">;
       } else {
-        resolvedCustomerId = await quickCreate({ name: form.customerName.trim(), address: form.address || undefined });
+        resolvedCustomerId = await quickCreate({ name: form.customerName.trim(), address: form.address || undefined, organizationId: orgId });
         toast.success(`New customer "${form.customerName}" created`);
       }
       await create({
@@ -153,6 +153,7 @@ export function RecurringJobsPage() {
         autoSchedule:     form.autoSchedule,
         promptDaysBefore: form.promptDaysBefore,
         locationAddress:  form.address || undefined,
+        organizationId:   orgId,
       });
       toast.success("Recurring schedule created");
       resetForm();

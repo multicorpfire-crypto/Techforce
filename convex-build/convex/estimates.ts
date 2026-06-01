@@ -7,15 +7,10 @@ export const list = query({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, { status, organizationId }) => {
-    if (organizationId) {
-      let all = await ctx.db.query("estimates").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
-      if (status) all = all.filter((e: any) => e.status === status);
-      return all.sort((a: any, b: any) => b._creationTime - a._creationTime);
-    }
-    const all = status
-      ? await ctx.db.query("estimates").withIndex("by_status", q => q.eq("status", status)).collect()
-      : await ctx.db.query("estimates").order("desc").collect();
-    return all;
+    if (!organizationId) return [];
+    let all = await ctx.db.query("estimates").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
+    if (status) all = all.filter((e: any) => e.status === status);
+    return all.sort((a: any, b: any) => b._creationTime - a._creationTime);
   },
 });
 
@@ -48,6 +43,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     return ctx.db.insert("estimates", { ...args, status: "draft" });
   },
 });

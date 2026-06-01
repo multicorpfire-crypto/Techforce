@@ -157,6 +157,7 @@ export const create = mutation({
     recurringFrequency:    v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     // Try to get revenue from customer pricing if not provided
     let revenue = args.revenue ?? 0;
     if (!args.revenue) {
@@ -387,7 +388,7 @@ export const listByCustomer = query({
       .withIndex("by_customer", (q) => q.eq("customerId", customerId))
       .collect();
     if (organizationId !== undefined) {
-      jobs = jobs.filter((j: any) => j.organizationId === organizationId || j.organizationId === undefined);
+      jobs = jobs.filter((j: any) => j.organizationId === organizationId);
     }
     const empMap: Record<string, any> = {};
     const empIds = [...new Set(jobs.map((j: any) => j.employeeId).filter(Boolean))];

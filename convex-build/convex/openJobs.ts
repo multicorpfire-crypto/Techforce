@@ -33,6 +33,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     return await ctx.db.insert("openJobs", {
       title:         args.title,
       clientName:    args.clientName,
@@ -193,9 +194,7 @@ export const bulkCreate = mutation({
   handler: async (ctx, { jobs, organizationId }) => {
     // Try to link customer IDs by name — scoped to this org
     const allCustomers = await ctx.db.query("customers").collect();
-    const customers = organizationId !== undefined
-      ? allCustomers.filter((c: any) => c.organizationId === organizationId)
-      : allCustomers.filter((c: any) => !c.organizationId);
+    const customers = allCustomers.filter((c: any) => c.organizationId === organizationId);
     const custByName = new Map(customers.map((c: any) => [c.name.toLowerCase().trim(), c._id]));
     let created = 0;
     for (const job of jobs) {

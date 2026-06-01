@@ -4,12 +4,9 @@ import { query, mutation } from "./_generated/server";
 export const list = query({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, { organizationId }) => {
-    const vans = organizationId
-      ? await ctx.db.query("vans").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
-      : await ctx.db.query("vans").collect();
-    const employees = organizationId
-      ? await ctx.db.query("employees").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
-      : await ctx.db.query("employees").collect();
+    if (!organizationId) return [];
+    const vans = await ctx.db.query("vans").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
+    const employees = await ctx.db.query("employees").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
     return vans.map((van: any) => ({
       ...van,
@@ -28,9 +25,8 @@ export const get = query({
 export const locations = mutation({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, { organizationId }) => {
-    const vans = organizationId
-      ? await ctx.db.query("vans").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
-      : await ctx.db.query("vans").collect();
+    if (!organizationId) return [];
+    const vans = await ctx.db.query("vans").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
     const updated: any[] = [];
     for (const van of vans) {
       if (!van.gpsTrackerId) { updated.push(van); continue; }
@@ -58,6 +54,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     return await ctx.db.insert("vans", {
       name: args.name,
       licensePlate: args.licensePlate,

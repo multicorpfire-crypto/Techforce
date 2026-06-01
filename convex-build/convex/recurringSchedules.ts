@@ -45,10 +45,13 @@ function calcNextOccurrence(startDate: string, intervalType: string, customDays?
 export const list = query({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, { organizationId }) => {
-    const schedules = await ctx.db.query("recurringSchedules").collect();
+    if (!organizationId) return [];
+    const schedules = await ctx.db.query("recurringSchedules")
+      .withIndex("by_org", (q: any) => q.eq("organizationId", organizationId))
+      .collect();
     const [customers, employees] = await Promise.all([
-      ctx.db.query("customers").collect(),
-      ctx.db.query("employees").collect(),
+      ctx.db.query("customers").withIndex("by_org", (q: any) => q.eq("organizationId", organizationId)).collect(),
+      ctx.db.query("employees").withIndex("by_org", (q: any) => q.eq("organizationId", organizationId)).collect(),
     ]);
     const custMap = Object.fromEntries(customers.map((c: any) => [c._id, c]));
     const empMap  = Object.fromEntries(employees.map((e: any) => [e._id, e]));
@@ -97,8 +100,10 @@ export const create = mutation({
     promptDaysBefore: v.optional(v.number()),
     locationAddress:  v.optional(v.string()),
     nfpaCode:         v.optional(v.string()),
+    organizationId:   v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     const nfpa = getNfpaDefault(args.serviceType);
     const nextOccurrence = calcNextOccurrence(args.startDate, args.intervalType, args.customDays);
     return await ctx.db.insert("recurringSchedules", {
@@ -116,6 +121,7 @@ export const create = mutation({
       promptDaysBefore: args.promptDaysBefore ?? 14,
       locationAddress:  args.locationAddress,
       nfpaCode:         args.nfpaCode ?? nfpa?.nfpaCode,
+      organizationId:   args.organizationId,
     });
   },
 });
@@ -142,9 +148,7 @@ export const bulkCreateFromImport = mutation({
   },
   handler: async (ctx, { jobs, config, organizationId }) => {
     const allCustomers = await ctx.db.query("customers").collect();
-    const customers = organizationId !== undefined
-      ? allCustomers.filter((c: any) => c.organizationId === organizationId)
-      : allCustomers.filter((c: any) => !c.organizationId);
+    const customers = allCustomers.filter((c: any) => c.organizationId === organizationId);
     const custByName = new Map(customers.map((c: any) => [c.name.toLowerCase().trim(), c._id]));
 
     const today = new Date().toISOString().slice(0, 10);

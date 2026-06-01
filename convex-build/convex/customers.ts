@@ -30,6 +30,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     const id = await ctx.db.insert("customers", {
       name: args.name,
       facilityType: args.facilityType,

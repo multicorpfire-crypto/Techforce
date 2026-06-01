@@ -8,6 +8,7 @@ export const list = query({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, { customerId, status, organizationId }) => {
+    if (!organizationId) return [];
     let reqs: any[];
     if (customerId) {
       reqs = await ctx.db.query("serviceRequests").withIndex("by_customer", q => q.eq("customerId", customerId)).collect();
@@ -16,12 +17,7 @@ export const list = query({
       reqs = await ctx.db.query("serviceRequests").order("desc").take(500) as any[];
       if (status) reqs = reqs.filter(r => r.status === status);
     }
-
-    if (organizationId !== undefined) {
-      reqs = organizationId
-        ? reqs.filter(r => r.organizationId === organizationId)
-        : reqs.filter(r => !r.organizationId);
-    }
+    reqs = reqs.filter(r => r.organizationId === organizationId);
 
     const customers = await ctx.db.query("customers").collect();
     const custMap = Object.fromEntries(customers.map(c => [String(c._id), c]));

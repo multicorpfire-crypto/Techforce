@@ -687,6 +687,7 @@ export function CustomerPortalPage() {
         serviceType: reqServiceType,
         urgency: urgencyMap[reqUrgency] ?? "normal",
         description: reqNotes || undefined,
+        organizationId: orgId,
       });
       toast.success("Service request submitted! We'll be in touch shortly.");
       setRequestOpen(false);

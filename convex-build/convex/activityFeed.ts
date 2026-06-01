@@ -26,6 +26,7 @@ export const add = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     return await ctx.db.insert("activityFeed", {
       type:           args.type,
       description:    args.description,

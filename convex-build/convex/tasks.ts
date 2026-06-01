@@ -8,9 +8,8 @@ export const list = query({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, { status, assignedTo, organizationId }) => {
-    let tasks = organizationId
-      ? await ctx.db.query("tasks").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
-      : await ctx.db.query("tasks").collect();
+    if (!organizationId) return [];
+    let tasks = await ctx.db.query("tasks").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
     if (status) tasks = tasks.filter((t: any) => t.status === status);
     if (assignedTo) tasks = tasks.filter((t: any) => t.assignedTo === assignedTo);
     return tasks;
@@ -31,6 +30,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     return await ctx.db.insert("tasks", {
       title: args.title,
       description: args.description,

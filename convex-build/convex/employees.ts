@@ -36,6 +36,7 @@ export const create = mutation({
     organizationId:      v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     return await ctx.db.insert("employees", {
       name:                args.name,
       role:                args.role,
@@ -103,9 +104,7 @@ export const getSchedule = query({
 
     // Only join customers from the same org — prevents cross-org data joins
     const allCustomers = await ctx.db.query("customers").collect();
-    const orgCustomers = emp?.organizationId
-      ? allCustomers.filter((c: any) => c.organizationId === emp.organizationId)
-      : allCustomers.filter((c: any) => !c.organizationId);
+    const orgCustomers = allCustomers.filter((c: any) => c.organizationId === (emp?.organizationId ?? "__none__"));
     const custMap = Object.fromEntries(orgCustomers.map(c => [String(c._id), c]));
 
     return filtered.map(j => ({

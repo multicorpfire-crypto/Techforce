@@ -291,9 +291,11 @@ function RequestCard({
 
 function NewRequestForm({
   customerId,
+  organizationId,
   onClose,
 }: {
   customerId: Id<"customers">;
+  organizationId?: string;
   onClose: () => void;
 }) {
   const createRequest = useMutation(api.serviceRequests.create);
@@ -316,6 +318,7 @@ function NewRequestForm({
         locationName: locationName.trim() || undefined,
         preferredDate: preferredDate || undefined,
         description: description.trim() || undefined,
+        organizationId: organizationId as any,
       });
       toast.success("Service request submitted! We'll be in touch shortly.");
       onClose();
@@ -526,7 +529,7 @@ export function CustomerMyRequestsPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <NewRequestForm customerId={customerId} onClose={() => setShowForm(false)} />
+            <NewRequestForm customerId={customerId} organizationId={user?.organizationId} onClose={() => setShowForm(false)} />
           </CardContent>
         </Card>
       )}

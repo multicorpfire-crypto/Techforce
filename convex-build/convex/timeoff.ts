@@ -7,13 +7,10 @@ export const list = query({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, { employeeId, organizationId }) => {
-    let requests = organizationId
-      ? await ctx.db.query("timeOffRequests").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
-      : await ctx.db.query("timeOffRequests").collect();
+    if (!organizationId) return [];
+    let requests = await ctx.db.query("timeOffRequests").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
     if (employeeId) requests = requests.filter((r: any) => r.employeeId === employeeId);
-    const employees = organizationId
-      ? await ctx.db.query("employees").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect()
-      : await ctx.db.query("employees").collect();
+    const employees = await ctx.db.query("employees").withIndex("by_org", q => q.eq("organizationId", organizationId)).collect();
     const empMap = Object.fromEntries(employees.map((e: any) => [e._id, e]));
     return requests.map((r: any) => ({
       ...r,
@@ -34,6 +31,7 @@ export const create = mutation({
     organizationId: v.optional(v.id("organizations")),
   },
   handler: async (ctx, args) => {
+    if (!args.organizationId) throw new Error("organizationId is required");
     const employee = await ctx.db.get(args.employeeId);
     if (!employee) throw new Error("Employee not found");
 
