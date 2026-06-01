@@ -430,8 +430,7 @@ export function RecurringJobsPage() {
               <AddressAutocomplete
                 value={form.address}
                 onChange={(addr, locId) => setForm(f => ({ ...f, address: addr, locationId: locId }))}
-                savedLocations={locations}
-                placeholder="Select saved location or type address…"
+                placeholder="Type job address…"
               />
             </div>
 

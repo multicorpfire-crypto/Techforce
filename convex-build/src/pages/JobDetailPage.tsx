@@ -1074,7 +1074,8 @@ export function JobDetailPage() {
   const heroBg     = HERO_BG[job.status] ?? "bg-gray-600";
   const statusCols = getStatusColor(job.status);
   const StatusIcon = STATUS_ICONS[job.status] ?? Clock;
-  const mapsUrl    = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([job.locationName, job.customerAddress].filter(Boolean).join(", "))}`;
+  const jobAddress = job.locationName || job.customerAddress || "";
+  const mapsUrl    = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(jobAddress)}`;
 
   function advanceStatus() {
     if (!canEdit && !isTech) return;
@@ -1292,8 +1293,7 @@ export function JobDetailPage() {
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-2">Location</p>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-medium text-sm">{job.customerAddress || "—"}</p>
-                      {job.locationName && <p className="text-xs text-gray-500 mt-0.5">{job.locationName}</p>}
+                      <p className="font-medium text-sm">{jobAddress || "—"}</p>
                     </div>
                     <a href={mapsUrl} target="_blank" rel="noreferrer"
                       className="flex items-center gap-1.5 text-xs font-medium text-blue-600 border border-blue-200 bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 whitespace-nowrap shrink-0">
@@ -1343,14 +1343,14 @@ export function JobDetailPage() {
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <MapPin className="size-4 text-gray-400" />
-                  <p className="text-sm text-gray-600 flex-1">{job.customerAddress}</p>
+                  <p className="text-sm text-gray-600 flex-1">{jobAddress}</p>
                   <a href={mapsUrl} target="_blank" rel="noreferrer"
                     className="flex items-center gap-1 text-xs text-blue-600 font-medium border border-blue-200 bg-blue-50 px-2.5 py-1.5 rounded-lg hover:bg-blue-100">
                     <Navigation className="size-3" /> Open Maps
                   </a>
                 </div>
-                {job.customerAddress
-                  ? <MapTab key={mapKey} address={job.customerAddress} />
+                {jobAddress
+                  ? <MapTab key={mapKey} address={jobAddress} />
                   : <div className="flex flex-col items-center justify-center gap-2 py-16 text-gray-400 text-sm"><MapPin className="size-8 text-gray-300" />No address on record</div>
                 }
               </div>

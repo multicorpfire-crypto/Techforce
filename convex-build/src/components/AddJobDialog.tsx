@@ -73,11 +73,25 @@ export function AddJobDialog({
       const key = j.jobName.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
-        out.push({ label: j.jobName, address: j.locationAddress ?? j.customerAddress ?? j.locationName ?? j.address ?? undefined });
+        out.push({ label: j.jobName, address: j.locationName ?? undefined });
       }
     }
     return out;
   }, [customerJobs]);
+
+  // Nominatim address suggestions for Job Name (Maryland-biased)
+  const [jobNameAddressSuggestions, setJobNameAddressSuggestions] = useState<Array<{ place_id: number; display_name: string }>>([]);
+  const jobNameNominatimRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const MD_VIEWBOX = "-79.49,39.72,-75.05,37.89";
+  function fetchJobNameAddresses(query: string) {
+    if (query.length < 3) { setJobNameAddressSuggestions([]); return; }
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=us&viewbox=${MD_VIEWBOX}&bounded=0&addressdetails=0`;
+    fetch(url, { headers: { "Accept-Language": "en" } })
+      .then(r => r.json())
+      .then(data => setJobNameAddressSuggestions(data))
+      .catch(() => {});
+  }
+
   const [showJobNameSuggestions, setShowJobNameSuggestions] = useState(false);
   const jobNameRef = useRef<HTMLDivElement>(null);
   const [customerName,  setCustomerName]  = useState("");
@@ -251,42 +265,86 @@ export function AddJobDialog({
             />
           </div>
 
-          {/* Job Name — required, with autocomplete from existing jobs for this customer */}
+          {/* Job Name — the name of the job location; typing suggests addresses */}
           {mode === "job" && (
             <div className="space-y-1.5" ref={jobNameRef}>
               <Label className="text-xs font-semibold">Job Name *</Label>
               <div className="relative">
                 <Input
                   value={jobName}
-                  onChange={e => { setJobName(e.target.value); setShowJobNameSuggestions(true); }}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setJobName(val);
+                    setShowJobNameSuggestions(true);
+                    if (jobNameNominatimRef.current) clearTimeout(jobNameNominatimRef.current);
+                    jobNameNominatimRef.current = setTimeout(() => fetchJobNameAddresses(val), 400);
+                  }}
                   onFocus={() => setShowJobNameSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowJobNameSuggestions(false), 150)}
-                  placeholder="e.g. Annual Hood Inspection – 3rd Floor Kitchen"
+                  onBlur={() => setTimeout(() => { setShowJobNameSuggestions(false); setJobNameAddressSuggestions([]); }, 180)}
+                  placeholder="e.g. Springbrook Elementary School"
                   className="text-sm"
                 />
-                {showJobNameSuggestions && jobNameOptions.filter(s =>
-                  !jobName.trim() || s.label.toLowerCase().includes(jobName.toLowerCase())
-                ).length > 0 && (
-                  <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-lg shadow-lg overflow-hidden max-h-48 overflow-y-auto">
-                    {jobNameOptions
-                      .filter(s => !jobName.trim() || s.label.toLowerCase().includes(jobName.toLowerCase()))
-                      .map((s, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          className="w-full text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                          onMouseDown={() => {
-                            setJobName(s.label);
-                            if (s.address) setAddress(s.address);
-                            setShowJobNameSuggestions(false);
-                          }}
-                        >
-                          <p className="text-sm font-medium">{s.label}</p>
-                          {s.address && <p className="text-xs text-gray-400 truncate">{s.address}</p>}
-                        </button>
-                      ))}
-                  </div>
-                )}
+                {showJobNameSuggestions && (() => {
+                  const prevJobs = jobNameOptions.filter(s =>
+                    !jobName.trim() || s.label.toLowerCase().includes(jobName.toLowerCase())
+                  );
+                  const hasPrev = prevJobs.length > 0;
+                  const hasAddr = jobNameAddressSuggestions.length > 0;
+                  if (!hasPrev && !hasAddr) return null;
+                  return (
+                    <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-lg shadow-lg overflow-hidden max-h-56 overflow-y-auto">
+                      {/* Address suggestions from Nominatim */}
+                      {hasAddr && (
+                        <>
+                          <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Address Suggestions</p>
+                          {jobNameAddressSuggestions.map(s => {
+                            const parts = s.display_name.split(", ");
+                            const placeName = parts[0];
+                            return (
+                              <button
+                                key={s.place_id}
+                                type="button"
+                                className="w-full text-left px-3 py-2 hover:bg-red-50 dark:hover:bg-gray-800 transition-colors"
+                                onMouseDown={() => {
+                                  setJobName(placeName);
+                                  setAddress(s.display_name);
+                                  setShowJobNameSuggestions(false);
+                                  setJobNameAddressSuggestions([]);
+                                }}
+                              >
+                                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{placeName}</p>
+                                <p className="text-xs text-gray-400 truncate">{parts.slice(1).join(", ")}</p>
+                              </button>
+                            );
+                          })}
+                        </>
+                      )}
+                      {/* Previous job names for this customer */}
+                      {hasPrev && (
+                        <>
+                          {hasAddr && <div className="border-t my-1" />}
+                          <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Previous Locations</p>
+                          {prevJobs.map((s, i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              className="w-full text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                              onMouseDown={() => {
+                                setJobName(s.label);
+                                if (s.address) setAddress(s.address);
+                                setShowJobNameSuggestions(false);
+                                setJobNameAddressSuggestions([]);
+                              }}
+                            >
+                              <p className="text-sm font-medium">{s.label}</p>
+                              {s.address && <p className="text-xs text-gray-400 truncate">{s.address}</p>}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -297,8 +355,7 @@ export function AddJobDialog({
             <AddressAutocomplete
               value={address}
               onChange={handleAddressChange}
-              savedLocations={locations}
-              placeholder="Select saved location or type new address…"
+              placeholder="Type job address…"
             />
           </div>
 

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { JobSearchBar, applyJobSearch, type JobSearchCriteria } from "@/components/JobSearchBar";
 import { AddJobDialog } from "@/components/AddJobDialog";
+import { AddressAutocomplete } from "@/components/AddressAutocomplete";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
@@ -40,6 +41,7 @@ const EMPTY_FORM = {
   revenue: 0,
   notes: "",
   employeeId: "" as string,
+  address: "" as string,
 };
 
 function jobDisplayName(job: any): string {
@@ -69,7 +71,7 @@ function EditJobModal({
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
 
-  useState(() => {
+  useEffect(() => {
     if (open && job) {
       setForm({
         customerId: job.customerId ?? "",
@@ -83,9 +85,10 @@ function EditJobModal({
         revenue: job.revenue ?? 0,
         notes: job.notes ?? "",
         employeeId: job.employeeId ?? "",
+        address: job.locationName ?? "",
       });
     }
-  });
+  }, [open, job]);
 
   if (!open || !job) return null;
 
@@ -95,6 +98,7 @@ function EditJobModal({
       await updateJob({
         id: job._id as Id<"jobs">,
         jobName: form.jobName.trim() || undefined,
+        locationName: form.address.trim() || undefined,
         serviceType: form.serviceType || undefined,
         scheduledDate: form.scheduledDate || undefined,
         scheduledTime: form.scheduledTime || undefined,
@@ -130,8 +134,16 @@ function EditJobModal({
               type="text"
               value={form.jobName}
               onChange={e => setForm(f => ({ ...f, jobName: e.target.value }))}
-              placeholder="e.g. Annual Hood Inspection – 3rd Floor Kitchen"
+              placeholder="e.g. Springbrook Elementary School"
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide block mb-1">Job Address / Location</label>
+            <AddressAutocomplete
+              value={form.address}
+              onChange={addr => setForm(f => ({ ...f, address: addr }))}
+              placeholder="Type job address…"
             />
           </div>
           <div>
