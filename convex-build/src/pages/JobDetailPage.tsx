@@ -7,6 +7,7 @@ L.Icon.Default.mergeOptions({
   iconUrl:       "/leaflet/marker-icon.png",
   shadowUrl:     "/leaflet/marker-shadow.png",
 });
+import { AddressAutocomplete } from "@/components/AddressAutocomplete";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -842,6 +843,8 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
   function lblStatus(k: string) { return dynStatuses.find(s => s.key === k)?.label ?? STATUS_LABELS[k] ?? k.replace(/_/g, " "); }
   const [form, setForm] = useState({
     customerId: job.customerId ?? "",
+    jobName: job.jobName ?? "",
+    address: job.locationName ?? "",
     serviceType: job.serviceType ?? "",
     scheduledDate: job.scheduledDate ?? "",
     scheduledTime: job.scheduledTime ?? "09:00",
@@ -852,17 +855,12 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
   });
   const [saving, setSaving] = useState(false);
 
-  // Load locations for the selected customer
-  const customerLocations = (useQuery(
-    api.customers.listLocations,
-    form.customerId ? { customerId: form.customerId as Id<"customers"> } : "skip"
-  ) ?? []) as any[];
-  const [locationId, setLocationId] = useState<string>(job.locationId ?? "");
-
   useEffect(() => {
     if (open) {
       setForm({
         customerId: job.customerId ?? "",
+        jobName: job.jobName ?? "",
+        address: job.locationName ?? "",
         serviceType: job.serviceType ?? "",
         scheduledDate: job.scheduledDate ?? "",
         scheduledTime: job.scheduledTime ?? "09:00",
@@ -871,7 +869,6 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
         status: job.status ?? "pending",
         notes: job.notes ?? "",
       });
-      setLocationId(job.locationId ?? "");
     }
   }, [open, job]);
 
@@ -881,8 +878,8 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
       await updateJob({
         id: job._id as Id<"jobs">,
         ...(form.customerId && form.customerId !== job.customerId ? { customerId: form.customerId as Id<"customers"> } : {}),
-        ...(locationId && locationId !== job.locationId ? { locationId: locationId as Id<"customerLocations"> } : {}),
-        ...(locationId === "" && job.locationId ? { locationId: undefined } : {}),
+        jobName: form.jobName.trim() || undefined,
+        locationName: form.address.trim() || undefined,
         serviceType: form.serviceType || undefined,
         scheduledDate: form.scheduledDate || undefined,
         scheduledTime: form.scheduledTime || undefined,
@@ -911,7 +908,7 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Customer</label>
               <select
                 value={form.customerId}
-                onChange={e => { setForm(f => ({ ...f, customerId: e.target.value })); setLocationId(""); }}
+                onChange={e => setForm(f => ({ ...f, customerId: e.target.value }))}
                 className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
               >
                 <option value="">— No customer —</option>
@@ -921,24 +918,26 @@ function EditJobModal({ job, employees, isManager, open, onClose }: {
               </select>
             </div>
           )}
-          {/* Location picker — shows saved locations for the selected customer */}
-          {isManager && form.customerId && customerLocations.length > 0 && (
-            <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Location</label>
-              <select
-                value={locationId}
-                onChange={e => setLocationId(e.target.value)}
-                className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-              >
-                <option value="">— Any / not specified —</option>
-                {customerLocations.map((loc: any) => (
-                  <option key={loc._id} value={loc._id}>
-                    {loc.isPrimary ? "★ " : ""}{loc.name} — {loc.address}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* Job Name */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Job Name</label>
+            <input
+              type="text"
+              value={form.jobName}
+              onChange={e => setForm(f => ({ ...f, jobName: e.target.value }))}
+              placeholder="e.g. Springbrook Elementary School"
+              className="w-full border dark:border-gray-600 dark:bg-gray-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+          </div>
+          {/* Job Address */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Job Address / Location</label>
+            <AddressAutocomplete
+              value={form.address}
+              onChange={addr => setForm(f => ({ ...f, address: addr }))}
+              placeholder="Type job address…"
+            />
+          </div>
           <div>
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Service Type</label>
             <select value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value }))}
