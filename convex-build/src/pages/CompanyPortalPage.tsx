@@ -814,44 +814,86 @@ function AuditLogTab({ orgId }: { orgId: Id<"organizations"> }) {
 // ── Documentation Tab ─────────────────────────────────────────────────────────
 const API_BASE = "https://quixotic-partridge-824.convex.site";
 
-const ENDPOINTS = [
-  { method: "GET",    path: "/api/v1/healthz",          auth: "none",  desc: "Health check" },
-  { method: "GET",    path: "/api/v1/me",               auth: "any",   desc: "API key info + permissions" },
-  { method: "GET",    path: "/api/v1/jobs",             auth: "read",  desc: "List jobs (?status= ?date=YYYY-MM-DD)" },
-  { method: "POST",   path: "/api/v1/jobs",             auth: "write", desc: "Create a job" },
-  { method: "GET",    path: "/api/v1/jobs/:id",         auth: "read",  desc: "Get a job" },
-  { method: "PUT",    path: "/api/v1/jobs/:id",         auth: "write", desc: "Update a job (status=completed → auto-invoice)" },
-  { method: "DELETE", path: "/api/v1/jobs/:id",         auth: "admin", desc: "Delete a job" },
-  { method: "GET",    path: "/api/v1/customers",        auth: "read",  desc: "List customers" },
-  { method: "POST",   path: "/api/v1/customers",        auth: "write", desc: "Create a customer" },
-  { method: "GET",    path: "/api/v1/customers/:id",    auth: "read",  desc: "Get a customer" },
-  { method: "PUT",    path: "/api/v1/customers/:id",    auth: "write", desc: "Update a customer" },
-  { method: "GET",    path: "/api/v1/employees",        auth: "admin", desc: "List employees" },
-  { method: "POST",   path: "/api/v1/employees",        auth: "admin", desc: "Create an employee" },
-  { method: "GET",    path: "/api/v1/employees/:id",    auth: "admin", desc: "Get an employee" },
-  { method: "GET",    path: "/api/v1/invoices",         auth: "read",  desc: "List invoices (?status=)" },
-  { method: "POST",   path: "/api/v1/invoices",         auth: "write", desc: "Create an invoice" },
-  { method: "GET",    path: "/api/v1/invoices/:id",     auth: "read",  desc: "Get an invoice" },
-  { method: "PUT",    path: "/api/v1/invoices/:id",     auth: "write", desc: "Update invoice (status=paid → webhook)" },
-  { method: "GET",    path: "/api/v1/open-jobs",        auth: "read",  desc: "List open job queue" },
-  { method: "POST",   path: "/api/v1/open-jobs",        auth: "write", desc: "Add to open job queue" },
-  { method: "GET",    path: "/api/v1/time-off",         auth: "admin", desc: "List time-off requests" },
-  { method: "POST",   path: "/api/v1/time-off",         auth: "write", desc: "Submit time-off request" },
-  { method: "GET",    path: "/api/v1/service-requests", auth: "read",  desc: "List service requests" },
-  { method: "POST",   path: "/api/v1/service-requests", auth: "write", desc: "Create service request" },
-  { method: "GET",    path: "/api/v1/analytics",        auth: "admin", desc: "Full analytics snapshot" },
-  { method: "POST",   path: "/api/v1/webhooks/test",    auth: "admin", desc: "Test fire a webhook" },
+const DOC_ENDPOINT_GROUPS = [
+  {
+    category: "System",
+    description: "Health and discovery — no API key required.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/healthz",    auth: "none",  desc: "Ping to confirm the API is up. Returns 200 OK. Use in uptime monitors — no key needed.", note: null },
+      { method: "GET",    path: "/api/v1/me",         auth: "any",   desc: "Returns the name, permissions, and call count of the authenticated key. Use this first to verify a key works.", note: null },
+    ],
+  },
+  {
+    category: "Jobs",
+    description: "Service jobs from scheduling to completion. Completing a job auto-creates a draft invoice.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/jobs",       auth: "read",  desc: "List jobs. Filter with ?status=scheduled|in_progress|completed|cancelled or ?date=YYYY-MM-DD.", note: null },
+      { method: "POST",   path: "/api/v1/jobs",       auth: "write", desc: "Create a scheduled job. Required: customerId, serviceType, scheduledDate.", note: "Revenue auto-fills from your customer pricing table if omitted." },
+      { method: "GET",    path: "/api/v1/jobs/:id",   auth: "read",  desc: "Full job details: status, assigned tech, notes, revenue, and timestamps.", note: null },
+      { method: "PUT",    path: "/api/v1/jobs/:id",   auth: "write", desc: "Update any field — status, assignedEmployeeId, notes, revenue, scheduledDate.", note: "⚡ status='completed' automatically creates a draft invoice." },
+      { method: "DELETE", path: "/api/v1/jobs/:id",   auth: "admin", desc: "Permanently delete a job. Prefer status='cancelled' to keep the audit trail.", note: null },
+    ],
+  },
+  {
+    category: "Open Jobs",
+    description: "Unscheduled work in the priority queue waiting to be assigned by a manager.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/open-jobs",  auth: "read",  desc: "List the unscheduled queue with urgency, compliance status, and days overdue.", note: null },
+      { method: "POST",   path: "/api/v1/open-jobs",  auth: "write", desc: "Push work into the queue from a CRM or customer intake form — it appears in the AI scheduling view.", note: null },
+    ],
+  },
+  {
+    category: "Customers",
+    description: "The facilities your team services — contacts, compliance schedules, and pricing.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/customers",     auth: "read",  desc: "List all customers with contact info, facility type, and compliance status.", note: null },
+      { method: "POST",   path: "/api/v1/customers",      auth: "write", desc: "Create a customer. Required: name, facilityType, address. Optional: contactName, contactPhone.", note: null },
+      { method: "GET",    path: "/api/v1/customers/:id",  auth: "read",  desc: "Full customer details plus service history summary and next service due date.", note: null },
+      { method: "PUT",    path: "/api/v1/customers/:id",  auth: "write", desc: "Update address, contact info, pricing tier, or compliance settings.", note: null },
+    ],
+  },
+  {
+    category: "Invoices",
+    description: "Billing records — auto-generated on job completion, or create manually for adjustments.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/invoices",     auth: "read",  desc: "List invoices. Filter by ?status=draft|sent|paid|overdue|void.", note: null },
+      { method: "POST",   path: "/api/v1/invoices",      auth: "write", desc: "Manually create an invoice — for adjustments or standalone billing outside a job.", note: null },
+      { method: "GET",    path: "/api/v1/invoices/:id",  auth: "read",  desc: "Single invoice with line items, amount due, and payment status.", note: null },
+      { method: "PUT",    path: "/api/v1/invoices/:id",  auth: "write", desc: "Update an invoice — change status, amount, or notes.", note: "⚡ status='paid' fires an invoice.paid webhook to all subscribed endpoints." },
+    ],
+  },
+  {
+    category: "Employees",
+    description: "Your workforce — requires admin permission. Treat this data as sensitive.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/employees",     auth: "admin", desc: "List all employees: role, certifications, salary, billing rate, utilization YTD.", note: "Never expose to client-facing apps." },
+      { method: "POST",   path: "/api/v1/employees",      auth: "admin", desc: "Create an employee record. Salary and billing rate feed the profit engine.", note: null },
+      { method: "GET",    path: "/api/v1/employees/:id",  auth: "admin", desc: "Full profile: shop days used, utilization YTD, and assignment history.", note: null },
+    ],
+  },
+  {
+    category: "Service Requests, Time Off & Analytics",
+    description: "Supporting resources for workforce operations and reporting.",
+    endpoints: [
+      { method: "GET",    path: "/api/v1/service-requests", auth: "read",  desc: "List customer-initiated service requests with status and preferred dates.", note: null },
+      { method: "POST",   path: "/api/v1/service-requests", auth: "write", desc: "Submit a request from an external form or customer portal.", note: null },
+      { method: "GET",    path: "/api/v1/time-off",         auth: "admin", desc: "List time-off requests with approval status.", note: null },
+      { method: "POST",   path: "/api/v1/time-off",         auth: "write", desc: "Submit a time-off request. Required: employeeId, startDate, endDate, type.", note: null },
+      { method: "GET",    path: "/api/v1/analytics",        auth: "admin", desc: "Full snapshot: revenue, job counts, utilization, invoice aging, profit metrics.", note: "Same data as the Manager dashboard — ideal for external BI tools." },
+      { method: "POST",   path: "/api/v1/webhooks/test",    auth: "admin", desc: "Manually fire a test payload to a registered webhook endpoint.", note: "Use this to validate your server's signature verification code." },
+    ],
+  },
 ];
 
-const WEBHOOK_EVENTS = [
-  "job.created","job.updated","job.completed",
-  "invoice.created","invoice.paid","invoice.voided",
-  "customer.created","customer.updated",
-  "employee.created","employee.updated",
-  "time_off.submitted","time_off.approved","time_off.denied",
-  "service_request.created","service_request.resolved",
-  "open_job.created","open_job.assigned",
-  "api_key.created","api_key.revoked",
+const DOC_WEBHOOK_GROUPS = [
+  { label: "Jobs",             color: "bg-blue-50 text-blue-700 border-blue-100",    desc: "Job state changes", events: ["job.created","job.updated","job.completed","job.assigned","job.cancelled"] },
+  { label: "Invoices",         color: "bg-green-50 text-green-700 border-green-100", desc: "Billing events — connect to QuickBooks or Stripe", events: ["invoice.created","invoice.paid","invoice.voided"] },
+  { label: "Customers",        color: "bg-amber-50 text-amber-700 border-amber-100", desc: "Customer record changes — sync to your CRM", events: ["customer.created","customer.updated"] },
+  { label: "Employees",        color: "bg-orange-50 text-orange-700 border-orange-100", desc: "Workforce events — sync to HR/payroll", events: ["employee.created","employee.updated"] },
+  { label: "Time Off",         color: "bg-rose-50 text-rose-700 border-rose-100",    desc: "Request lifecycle", events: ["time_off.submitted","time_off.approved","time_off.denied"] },
+  { label: "Service Requests", color: "bg-purple-50 text-purple-700 border-purple-100", desc: "Customer-initiated requests", events: ["service_request.created","service_request.resolved"] },
+  { label: "Open Jobs",        color: "bg-indigo-50 text-indigo-700 border-indigo-100", desc: "Queue management", events: ["open_job.created","open_job.assigned"] },
+  { label: "API Keys",         color: "bg-gray-50 text-gray-700 border-gray-100",    desc: "Access control audit trail", events: ["api_key.created","api_key.revoked"] },
 ];
 
 function DocumentationTab() {
@@ -872,10 +914,10 @@ function DocumentationTab() {
     : m === "DELETE" ? "bg-red-100 text-red-700"
     : "bg-gray-100 text-gray-600";
 
-  const authColor = (a: string) =>
-    a === "admin" ? "bg-purple-100 text-purple-700"
-    : a === "write" ? "bg-amber-100 text-amber-700"
-    : a === "read"  ? "bg-blue-100 text-blue-700"
+  const authBadge = (a: string) =>
+    a === "admin" ? "bg-purple-100 text-purple-700 font-semibold"
+    : a === "write" ? "bg-amber-100 text-amber-700 font-semibold"
+    : a === "read"  ? "bg-blue-100 text-blue-700 font-semibold"
     : "bg-gray-100 text-gray-500";
 
   const SECTIONS = [
@@ -889,12 +931,12 @@ function DocumentationTab() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">API Documentation</h2>
-          <p className="text-xs text-gray-500 mt-0.5">REST API for integrating external systems with TechForce Pro</p>
+          <h2 className="text-sm font-semibold text-gray-900">API & Webhook Documentation</h2>
+          <p className="text-xs text-gray-500 mt-0.5">Connect TechForce Pro to your external systems via REST API or real-time Webhooks</p>
         </div>
         <a href={`${API_BASE}/api/v1`} target="_blank" rel="noreferrer"
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium">
-          <Globe className="size-3.5" /> Full JSON Reference <ExternalLink className="size-3" />
+          <Globe className="size-3.5" /> Live Reference <ExternalLink className="size-3" />
         </a>
       </div>
 
@@ -910,54 +952,92 @@ function DocumentationTab() {
         ))}
       </div>
 
+      {/* ── OVERVIEW ── */}
       {section === "overview" && (
         <div className="space-y-4">
-          {/* Base URL */}
-          <div className="bg-white rounded-xl border p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
-              <Globe className="size-3.5 text-blue-500" /> Base URL
-            </h3>
-            <div className="flex items-center gap-2 bg-gray-50 border rounded-lg px-3 py-2">
-              <code className="text-xs text-gray-700 flex-1 break-all">{API_BASE}</code>
-              <button onClick={() => copy(API_BASE, "base")}
-                className="text-gray-400 hover:text-gray-700 shrink-0">
-                {copied === "base" ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
-              </button>
+
+          {/* What is this? */}
+          <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-xl p-5 text-white">
+            <h3 className="text-sm font-bold mb-2">Two Ways to Integrate</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-white/10 rounded-lg p-3">
+                <div className="text-xs font-semibold text-white mb-1 flex items-center gap-1.5">
+                  <Key className="size-3.5 text-amber-400" /> REST API — Pull on demand
+                </div>
+                <p className="text-[11px] text-gray-300 leading-relaxed">Your system asks TechForce for data whenever it needs it — import jobs, create customers, fetch invoices, pull analytics. Requires an API key in every request header.</p>
+              </div>
+              <div className="bg-white/10 rounded-lg p-3">
+                <div className="text-xs font-semibold text-white mb-1 flex items-center gap-1.5">
+                  <Webhook className="size-3.5 text-blue-400" /> Webhooks — Push in real time
+                </div>
+                <p className="text-[11px] text-gray-300 leading-relaxed">TechForce notifies your server the instant something happens — job completed, invoice paid, employee clocked in. No polling needed; events arrive within seconds.</p>
+              </div>
             </div>
           </div>
 
-          {/* Authentication */}
+          {/* Quick start */}
           <div className="bg-white rounded-xl border p-4 space-y-3">
             <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
-              <Key className="size-3.5 text-amber-500" /> Authentication
+              <Activity className="size-3.5 text-green-500" /> Quick Start — 3 steps
             </h3>
-            <p className="text-xs text-gray-500">
-              All requests (except <code className="bg-gray-100 px-1 rounded">/api/v1/healthz</code>) require an API key in the Authorization header.
-              Create keys in the <strong>API Keys</strong> tab.
-            </p>
-            <div className="flex items-center gap-2 bg-gray-900 rounded-lg px-3 py-2.5">
-              <code className="text-xs text-green-400 flex-1">Authorization: Bearer tfp_xxxx…</code>
-              <button onClick={() => copy("Authorization: Bearer <your_api_key>", "auth")}
-                className="text-gray-500 hover:text-gray-300 shrink-0">
-                {copied === "auth" ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
-              </button>
+            <div className="space-y-3">
+              {[
+                { step: "1", title: "Generate an API key", desc: "Go to the API Keys tab → Generate New Key. Choose the minimum permissions your integration needs (read for dashboards, write for creating records, admin for full access)." },
+                { step: "2", title: "Make your first request", desc: "Call /api/v1/me with your key to confirm it works. The response shows your key name, permissions, and call count." },
+                { step: "3", title: "Register a webhook (optional)", desc: "Go to the Webhooks tab → Add Webhook Endpoint. Enter your server URL, a signing secret, and pick the events you care about. Click Test to verify delivery." },
+              ].map(s => (
+                <div key={s.step} className="flex items-start gap-3">
+                  <div className="size-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">{s.step}</div>
+                  <div>
+                    <div className="text-xs font-semibold text-gray-800">{s.title}</div>
+                    <div className="text-[11px] text-gray-500 leading-relaxed mt-0.5">{s.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Base URL + Auth */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl border p-4 space-y-2">
+              <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
+                <Globe className="size-3.5 text-blue-500" /> Base URL
+              </h3>
+              <div className="flex items-center gap-2 bg-gray-50 border rounded-lg px-3 py-2">
+                <code className="text-xs text-gray-700 flex-1 break-all">{API_BASE}/api/v1</code>
+                <button onClick={() => copy(`${API_BASE}/api/v1`, "base")} className="text-gray-400 hover:text-gray-700 shrink-0">
+                  {copied === "base" ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
+                </button>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border p-4 space-y-2">
+              <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
+                <Key className="size-3.5 text-amber-500" /> Authentication Header
+              </h3>
+              <div className="flex items-center gap-2 bg-gray-900 rounded-lg px-3 py-2">
+                <code className="text-xs text-green-400 flex-1">Authorization: Bearer YOUR_KEY</code>
+                <button onClick={() => copy("Authorization: Bearer YOUR_KEY", "auth")} className="text-gray-500 hover:text-gray-300 shrink-0">
+                  {copied === "auth" ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Permission levels */}
           <div className="bg-white rounded-xl border p-4 space-y-3">
             <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
-              <Shield className="size-3.5 text-purple-500" /> Permission Levels
+              <Shield className="size-3.5 text-purple-500" /> Permission Levels — Principle of Least Privilege
             </h3>
-            <div className="space-y-2">
+            <p className="text-[11px] text-gray-500">Give each API key only the permissions it actually needs. If a key is exposed, a narrow scope limits the damage.</p>
+            <div className="space-y-2.5">
               {[
-                { level: "read",  desc: "List and fetch jobs, customers, invoices, open jobs, service requests" },
-                { level: "write", desc: "All read permissions + create and update records" },
-                { level: "admin", desc: "All write permissions + employees, analytics, webhook testing, delete" },
+                { level: "read",  color: "bg-blue-100 text-blue-700",   desc: "List and fetch jobs, customers, invoices, open jobs, service requests. Use for dashboards, reporting, and read-only integrations." },
+                { level: "write", color: "bg-amber-100 text-amber-700", desc: "Everything in read + create and update records. Use for CRMs, scheduling tools, and customer intake forms." },
+                { level: "admin", color: "bg-purple-100 text-purple-700", desc: "Everything in write + employee data, analytics, webhook testing, and delete operations. Use sparingly — treat like a root password." },
               ].map(p => (
                 <div key={p.level} className="flex items-start gap-2">
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold mt-0.5 ${authColor(p.level)}`}>{p.level}</span>
-                  <span className="text-xs text-gray-500">{p.desc}</span>
+                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold mt-0.5 shrink-0 ${p.color}`}>{p.level}</span>
+                  <span className="text-[11px] text-gray-500 leading-relaxed">{p.desc}</span>
                 </div>
               ))}
             </div>
@@ -969,8 +1049,8 @@ function DocumentationTab() {
               <Shield className="size-4 text-blue-600 mt-0.5 shrink-0" />
               <div>
                 <p className="text-xs font-semibold text-blue-800">Full Data Isolation</p>
-                <p className="text-xs text-blue-700 mt-0.5">
-                  All API responses are scoped to your organization. Your API keys can never access data from another organization.
+                <p className="text-xs text-blue-700 mt-0.5 leading-relaxed">
+                  All API responses are scoped to your organization. Your API keys can never read or write data belonging to another organization — this is enforced at the database level, not just in application logic.
                 </p>
               </div>
             </div>
@@ -978,100 +1058,213 @@ function DocumentationTab() {
         </div>
       )}
 
+      {/* ── ENDPOINTS ── */}
       {section === "endpoints" && (
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="bg-gray-50 border-b">
-                {["Method", "Endpoint", "Auth", "Description"].map(h => (
-                  <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {ENDPOINTS.map((ep, i) => (
-                <tr key={i} className="hover:bg-gray-50/50">
-                  <td className="px-4 py-2.5">
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${methodColor(ep.method)}`}>{ep.method}</span>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <code className="text-[10px] text-gray-700">{ep.path}</code>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${authColor(ep.auth)}`}>{ep.auth}</span>
-                  </td>
-                  <td className="px-4 py-2.5 text-gray-500">{ep.desc}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {DOC_ENDPOINT_GROUPS.map(group => (
+            <div key={group.category} className="bg-white rounded-xl border overflow-hidden">
+              <div className="px-4 py-3 border-b bg-gray-50">
+                <div className="text-xs font-bold text-gray-800">{group.category}</div>
+                <div className="text-[11px] text-gray-500 mt-0.5">{group.description}</div>
+              </div>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b bg-gray-50/50">
+                    {["Method", "Endpoint", "Auth", "What it does"].map(h => (
+                      <th key={h} className="text-left px-4 py-2 text-gray-500 font-semibold text-[11px]">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {group.endpoints.map((ep, i) => (
+                    <tr key={i} className="hover:bg-gray-50/50">
+                      <td className="px-4 py-2.5">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${methodColor(ep.method)}`}>{ep.method}</span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <code className="text-[10px] text-gray-700 font-mono">{ep.path}</code>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] ${authBadge(ep.auth)}`}>{ep.auth}</span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="text-[11px] text-gray-600">{ep.desc}</div>
+                        {ep.note && (
+                          <div className="text-[10px] text-amber-600 mt-0.5 flex items-start gap-1">
+                            <span className="shrink-0">↳</span>{ep.note}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
         </div>
       )}
 
+      {/* ── WEBHOOKS ── */}
       {section === "webhooks" && (
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-gray-700">Webhook Signature Verification</h3>
-            <p className="text-xs text-gray-500">
-              Each delivery includes an <code className="bg-gray-100 px-1 rounded">X-TechForce-Signature</code> header.
-              Verify it with HMAC-SHA256 using your webhook secret.
+
+          {/* What are webhooks */}
+          <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4">
+            <h3 className="text-xs font-bold text-blue-900 flex items-center gap-2 mb-2">
+              <Webhook className="size-3.5 text-blue-600" /> What are Webhooks?
+            </h3>
+            <p className="text-[11px] text-blue-800 leading-relaxed mb-3">
+              Webhooks are <strong>real-time push notifications</strong>. Instead of your app asking TechForce "did anything change?" on a schedule (polling), TechForce instantly POSTs a JSON payload to your server when an event occurs — like a job being completed or an invoice being paid. This is faster, cheaper, and more reliable than polling.
             </p>
-            <div className="bg-gray-900 rounded-lg px-3 py-2.5">
-              <code className="text-xs text-green-400 whitespace-pre">{`const expected = "sha256=" + createHmac("sha256", secret)\n  .update(rawBody).digest("hex");\nconst ok = expected === req.headers["x-techforce-signature"];`}</code>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                <div className="text-[10px] font-semibold text-gray-700 mb-1">Common use cases</div>
+                <ul className="text-[11px] text-gray-500 space-y-0.5">
+                  <li>• Sync paid invoices to QuickBooks</li>
+                  <li>• Notify Slack when jobs complete</li>
+                  <li>• Trigger billing on recurring jobs</li>
+                  <li>• Update your CRM on customer changes</li>
+                </ul>
+              </div>
+              <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                <div className="text-[10px] font-semibold text-gray-700 mb-1">How to get started</div>
+                <ul className="text-[11px] text-gray-500 space-y-0.5">
+                  <li>1. Go to the Webhooks tab</li>
+                  <li>2. Enter your server's HTTPS URL</li>
+                  <li>3. Create a signing secret</li>
+                  <li>4. Select the events you need</li>
+                </ul>
+              </div>
             </div>
           </div>
 
+          {/* Payload format */}
           <div className="bg-white rounded-xl border p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-gray-700">Available Events ({WEBHOOK_EVENTS.length})</h3>
-            <div className="flex flex-wrap gap-1.5">
-              {WEBHOOK_EVENTS.map(e => (
-                <span key={e} className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[10px] font-mono">{e}</span>
-              ))}
+            <h3 className="text-xs font-semibold text-gray-700">Payload Format</h3>
+            <p className="text-[11px] text-gray-500 leading-relaxed">Every event uses the same envelope. The <code className="bg-gray-100 px-1 rounded font-mono">data</code> object contains the full record that changed.</p>
+            <div className="bg-gray-900 rounded-lg px-3 py-3">
+              <pre className="text-xs text-green-400 font-mono whitespace-pre overflow-x-auto">{`{
+  "event": "job.completed",
+  "timestamp": "2026-06-01T14:00:00.000Z",
+  "data": {
+    "id": "abc123",
+    "status": "completed",
+    "customerId": "cust_456",
+    "revenue": 425.00
+  }
+}`}</pre>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border p-4 space-y-2">
-            <h3 className="text-xs font-semibold text-gray-700">Payload Format</h3>
-            <div className="bg-gray-900 rounded-lg px-3 py-2.5">
-              <code className="text-xs text-green-400 whitespace-pre">{`{\n  "event": "job.completed",\n  "timestamp": "2026-05-31T14:00:00.000Z",\n  "data": { "id": "abc123", "status": "completed" }\n}`}</code>
+          {/* Signature verification */}
+          <div className="bg-white rounded-xl border p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-gray-700 flex items-center gap-2">
+              <Shield className="size-3.5 text-red-500" /> Signature Verification — Important
+            </h3>
+            <p className="text-[11px] text-gray-500 leading-relaxed">
+              Every delivery includes an <code className="bg-gray-100 px-1 rounded font-mono">X-TechForce-Signature</code> header containing an HMAC-SHA256 hash of the raw request body, signed with your webhook secret. <strong>Always verify this before processing</strong> — it proves the request genuinely came from TechForce and wasn't forged by an attacker.
+            </p>
+            <div className="bg-gray-900 rounded-lg px-3 py-3">
+              <pre className="text-xs text-green-400 font-mono whitespace-pre overflow-x-auto">{`// Node.js / Express
+const crypto = require('crypto');
+
+app.post('/webhooks/techforce', express.raw({ type: 'application/json' }), (req, res) => {
+  const sig      = req.headers['x-techforce-signature'];
+  const expected = 'sha256=' + crypto
+    .createHmac('sha256', process.env.WEBHOOK_SECRET)
+    .update(req.body)   // req.body must be the raw Buffer, not parsed JSON
+    .digest('hex');
+
+  // timingSafeEqual prevents timing attacks
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    return res.status(401).send('Invalid signature');
+  }
+
+  const event = JSON.parse(req.body);
+  // Handle event.event === 'job.completed', etc.
+  res.sendStatus(200); // Respond quickly — process async if needed
+});`}
+              </pre>
+            </div>
+            <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+              <AlertTriangle className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-amber-700 leading-relaxed">Respond with <code className="bg-amber-100 px-1 rounded">2xx</code> within 10 seconds or TechForce will retry with exponential back-off. Offload heavy work to a background queue so you can return 200 immediately.</p>
+            </div>
+          </div>
+
+          {/* Event groups */}
+          <div className="bg-white rounded-xl border p-4 space-y-4">
+            <h3 className="text-xs font-semibold text-gray-700">Available Events by Category</h3>
+            <div className="space-y-3">
+              {DOC_WEBHOOK_GROUPS.map(group => (
+                <div key={group.label}>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${group.color}`}>{group.label}</span>
+                    <span className="text-[11px] text-gray-400">{group.desc}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.events.map(e => (
+                      <code key={e} className="text-[11px] bg-gray-50 border border-gray-100 text-gray-600 px-2 py-1 rounded font-mono">{e}</code>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       )}
 
+      {/* ── EXAMPLES ── */}
       {section === "examples" && (
         <div className="space-y-4">
           {[
             {
-              label: "List all jobs",
-              code: `curl -H "Authorization: Bearer <api_key>" \\\n  "${API_BASE}/api/v1/jobs"`,
+              label: "1. Verify your key works",
+              note: "Always start here. The response shows key name, permissions, and call count.",
+              code: `curl -H "Authorization: Bearer YOUR_KEY" \\\n  "${API_BASE}/api/v1/me"`,
             },
             {
-              label: "Create a job",
-              code: `curl -X POST \\\n  -H "Authorization: Bearer <api_key>" \\\n  -H "Content-Type: application/json" \\\n  -d '{"customerId":"<id>","serviceType":"sprinkler_inspection"}' \\\n  "${API_BASE}/api/v1/jobs"`,
+              label: "2. List today's jobs",
+              note: "Filter by date to pull the schedule into an external dashboard or dispatch tool.",
+              code: `curl -H "Authorization: Bearer YOUR_KEY" \\\n  "${API_BASE}/api/v1/jobs?status=scheduled"`,
             },
             {
-              label: "Mark invoice as paid",
-              code: `curl -X PUT \\\n  -H "Authorization: Bearer <api_key>" \\\n  -H "Content-Type: application/json" \\\n  -d '{"status":"paid"}' \\\n  "${API_BASE}/api/v1/invoices/<id>"`,
+              label: "3. Create a customer",
+              note: "After creation the customer is immediately available for job scheduling.",
+              code: `curl -X POST \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"name":"Acme Corp","facilityType":"Office","address":"123 Main St","contactName":"Jane Doe","contactPhone":"555-1234"}' \\\n  "${API_BASE}/api/v1/customers"`,
             },
             {
-              label: "Submit time-off request",
-              code: `curl -X POST \\\n  -H "Authorization: Bearer <api_key>" \\\n  -H "Content-Type: application/json" \\\n  -d '{"employeeId":"<id>","startDate":"2026-07-01","endDate":"2026-07-05","type":"vacation"}' \\\n  "${API_BASE}/api/v1/time-off"`,
+              label: "4. Mark an invoice as paid",
+              note: "Fires an invoice.paid webhook to all subscribers — use this from your payment processor's callback.",
+              code: `curl -X PUT \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"status":"paid"}' \\\n  "${API_BASE}/api/v1/invoices/INVOICE_ID"`,
+            },
+            {
+              label: "5. Submit a time-off request",
+              note: "Triggers the time_off.submitted webhook and queues it for manager approval.",
+              code: `curl -X POST \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"employeeId":"EMP_ID","startDate":"2026-07-01","endDate":"2026-07-05","type":"vacation"}' \\\n  "${API_BASE}/api/v1/time-off"`,
+            },
+            {
+              label: "6. Pull analytics into a BI tool",
+              note: "Returns the full business snapshot — same data powering the Manager dashboard. Requires admin key.",
+              code: `curl -H "Authorization: Bearer ADMIN_KEY" \\\n  "${API_BASE}/api/v1/analytics"`,
             },
           ].map((ex, i) => (
             <div key={i} className="bg-white rounded-xl border overflow-hidden">
               <div className="px-4 py-2.5 border-b bg-gray-50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Code2 className="size-3.5 text-gray-400" />
-                  <span className="text-xs font-semibold text-gray-700">{ex.label}</span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Code2 className="size-3.5 text-gray-400" />
+                    <span className="text-xs font-semibold text-gray-700">{ex.label}</span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-0.5 ml-5">{ex.note}</p>
                 </div>
                 <button onClick={() => copy(ex.code.replace(/\\n/g, "\n"), `ex${i}`)}
-                  className="text-gray-400 hover:text-gray-700">
+                  className="text-gray-400 hover:text-gray-700 shrink-0 ml-4">
                   {copied === `ex${i}` ? <CheckCircle className="size-3.5 text-green-500" /> : <Copy className="size-3.5" />}
                 </button>
               </div>
               <div className="bg-gray-900 px-4 py-3">
-                <code className="text-xs text-green-400 whitespace-pre-wrap">{ex.code}</code>
+                <pre className="text-xs text-green-400 font-mono whitespace-pre-wrap">{ex.code}</pre>
               </div>
             </div>
           ))}
