@@ -212,8 +212,9 @@ export const listInvoices = query({
 });
 
 export const quickCreate = mutation({
-  args: { name: v.string(), address: v.optional(v.string()) },
-  handler: async (ctx, { name, address }) => {
+  args: { name: v.string(), address: v.optional(v.string()), organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, { name, address, organizationId }) => {
+    if (!organizationId) throw new Error("organizationId is required");
     const id = await ctx.db.insert("customers", {
       name,
       facilityType: "commercial",
@@ -222,6 +223,7 @@ export const quickCreate = mutation({
       contactPhone: "",
       inspectionFrequency: "annual",
       isActive: true,
+      organizationId,
     });
     if (address) {
       await ctx.db.insert("customerLocations", {
