@@ -163,6 +163,13 @@ export const saveDefaultLineItems = mutation({
   },
 });
 
+export const remove = mutation({
+  args: { id: v.id("invoices") },
+  handler: async (ctx, { id }) => {
+    await ctx.db.delete(id);
+  },
+});
+
 export const updateTemplate = mutation({
   args: {
     companyName: v.optional(v.string()),

@@ -110,7 +110,7 @@ function DmBubble({ msg, myName }: { msg: any; myName: string }) {
         "rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
         isMe
           ? "bg-red-600 text-white rounded-br-sm"
-          : "bg-white border text-gray-800 rounded-bl-sm",
+          : "bg-white border text-gray-800 rounded-bl-sm dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200",
       )}>
         <p style={{ whiteSpace: "pre-wrap" }}>{msg.content}</p>
         <div className={cn("flex items-center gap-1 mt-1 text-[10px]", isMe ? "justify-end text-red-200" : "text-gray-400")}>
@@ -132,7 +132,7 @@ function AiBubble({ role, content, ts }: { role: string; content: string; ts?: n
     <div className={cn("flex gap-3 max-w-[85%]", isUser ? "ml-auto flex-row-reverse" : "")}>
       <div className={cn(
         "flex-shrink-0 size-8 rounded-full flex items-center justify-center text-xs font-bold mt-1",
-        isUser ? "bg-red-600 text-white" : "bg-gray-100 border",
+        isUser ? "bg-red-600 text-white" : "bg-gray-100 border dark:bg-gray-800 dark:border-gray-700",
       )}>
         {isUser ? <User className="size-4" /> : <Bot className="size-4" />}
       </div>
@@ -140,7 +140,7 @@ function AiBubble({ role, content, ts }: { role: string; content: string; ts?: n
         "rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
         isUser
           ? "bg-red-600 text-white rounded-br-sm"
-          : "bg-gray-100 text-gray-800 rounded-bl-sm border",
+          : "bg-gray-100 text-gray-800 rounded-bl-sm border dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700",
       )}>
         <p style={{ whiteSpace: "pre-wrap" }}>{content}</p>
         {ts && <p className={cn("text-[10px] mt-1 opacity-60", isUser ? "text-right" : "")}>{formatTime(ts)}</p>}
@@ -172,14 +172,14 @@ function ComposePanel({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-4 border-b flex items-center gap-2">
-        <button onClick={onClose} className="p-1 rounded hover:bg-gray-100">
+      <div className="p-4 border-b dark:border-gray-800 flex items-center gap-2">
+        <button onClick={onClose} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800">
           <ArrowLeft className="size-4" />
         </button>
         <span className="font-semibold text-sm">New Message</span>
       </div>
-      <div className="p-3 border-b">
-        <div className="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2">
+      <div className="p-3 border-b dark:border-gray-800">
+        <div className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2">
           <Search className="size-3.5 text-gray-400" />
           <input
             autoFocus
@@ -198,7 +198,7 @@ function ComposePanel({
           <button
             key={r.name}
             onClick={() => onSelect(r)}
-            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left"
+            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-left"
           >
             <Avatar name={r.name} role={r.role} />
             <div>
@@ -227,8 +227,8 @@ function ThreadList({
   onNew: () => void;
 }) {
   return (
-    <div className="flex flex-col h-full border-r bg-gray-50/50">
-      <div className="p-3 border-b">
+    <div className="flex flex-col h-full border-r bg-gray-50/50 dark:border-gray-800 dark:bg-gray-900/50">
+      <div className="p-3 border-b dark:border-gray-800">
         <button
           onClick={onNew}
           className="w-full flex items-center gap-2 text-sm font-medium rounded-lg px-3 py-2 bg-red-600 text-white hover:bg-red-700"
@@ -251,8 +251,8 @@ function ThreadList({
               key={t.threadId}
               onClick={() => onSelect(t.threadId, { name: otherName, role: otherRole })}
               className={cn(
-                "w-full text-left px-3 py-3 flex items-center gap-3 hover:bg-gray-100 transition-colors",
-                activeThreadId === t.threadId ? "bg-red-50 border-r-2 border-red-600" : "",
+                "w-full text-left px-3 py-3 flex items-center gap-3 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors",
+                activeThreadId === t.threadId ? "bg-red-50 dark:bg-red-900/20 border-r-2 border-red-600" : "",
               )}
             >
               <Avatar name={otherName} role={otherRole} />
@@ -261,7 +261,7 @@ function ThreadList({
                   <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{otherName}</p>
                   <p className="text-[10px] text-gray-400 shrink-0">{formatDate(t._creationTime)}</p>
                 </div>
-                <p className={cn("text-xs truncate", isUnread ? "text-gray-800 font-medium" : "text-gray-500")}>
+                <p className={cn("text-xs truncate", isUnread ? "text-gray-800 dark:text-gray-200 font-medium" : "text-gray-500 dark:text-gray-400")}>
                   {t.fromName === myName ? "You: " : ""}{t.content}
                 </p>
               </div>
@@ -289,8 +289,8 @@ function AiConversationList({
   onNew: () => void;
 }) {
   return (
-    <div className="flex flex-col h-full border-r bg-gray-50/50">
-      <div className="p-3 border-b">
+    <div className="flex flex-col h-full border-r bg-gray-50/50 dark:border-gray-800 dark:bg-gray-900/50">
+      <div className="p-3 border-b dark:border-gray-800">
         <button
           onClick={onNew}
           className="w-full flex items-center gap-2 text-sm font-medium rounded-lg px-3 py-2 bg-red-600 text-white hover:bg-red-700"
@@ -307,8 +307,8 @@ function AiConversationList({
             key={conv._id}
             onClick={() => onSelect(conv._id)}
             className={cn(
-              "w-full text-left px-3 py-2.5 text-sm flex items-center gap-2 hover:bg-gray-100 transition-colors",
-              activeId === conv._id ? "bg-red-50 border-r-2 border-red-600 font-medium" : "",
+              "w-full text-left px-3 py-2.5 text-sm flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors",
+              activeId === conv._id ? "bg-red-50 dark:bg-red-900/20 border-r-2 border-red-600 font-medium" : "",
             )}
           >
             <MessageSquare className="size-3.5 text-gray-400 shrink-0" />
@@ -458,14 +458,14 @@ export function MessagingPage() {
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] -m-6 overflow-hidden">
       {/* Top tab bar */}
-      <div className="flex border-b bg-white shrink-0">
+      <div className="flex border-b dark:border-gray-800 bg-white dark:bg-gray-950 shrink-0">
         <button
           onClick={() => setMainTab("direct")}
           className={cn(
             "flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors",
             mainTab === "direct"
               ? "text-red-600 border-b-2 border-red-600"
-              : "text-gray-500 hover:text-gray-800",
+              : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200",
           )}
         >
           <MessageSquare className="size-4" /> Messages
@@ -476,7 +476,7 @@ export function MessagingPage() {
             "flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors",
             mainTab === "ai"
               ? "text-red-600 border-b-2 border-red-600"
-              : "text-gray-500 hover:text-gray-800",
+              : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200",
           )}
         >
           <Sparkles className="size-4" /> AI Assistant
@@ -530,7 +530,7 @@ export function MessagingPage() {
             ) : (
               <>
                 {/* Thread header */}
-                <div className="px-4 py-3 border-b bg-white flex items-center gap-3">
+                <div className="px-4 py-3 border-b dark:border-gray-800 bg-white dark:bg-gray-950 flex items-center gap-3">
                   <Avatar name={activeOther.name} role={activeOther.role} />
                   <div>
                     <p className="font-semibold text-sm">{activeOther.name}</p>
@@ -539,7 +539,7 @@ export function MessagingPage() {
                 </div>
 
                 {/* Messages */}
-                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-gray-50/30">
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-gray-50/30 dark:bg-gray-900/30">
                   {threadMessages.length === 0 && (
                     <div className="flex items-center justify-center h-full">
                       <p className="text-sm text-gray-400">
@@ -554,7 +554,7 @@ export function MessagingPage() {
                 </div>
 
                 {/* Input */}
-                <div className="px-4 py-3 border-t bg-white">
+                <div className="px-4 py-3 border-t dark:border-gray-800 bg-white dark:bg-gray-950">
                   <div className="flex gap-2 items-end">
                     <textarea
                       rows={1}
@@ -567,7 +567,7 @@ export function MessagingPage() {
                       onKeyDown={handleDmKey}
                       disabled={dmSending}
                       placeholder={`Message ${activeOther.name}…`}
-                      className="flex-1 resize-none rounded-xl border bg-gray-50 px-4 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500/50 disabled:opacity-50 max-h-[120px] overflow-y-auto"
+                      className="flex-1 resize-none rounded-xl border dark:border-gray-800 bg-gray-50 dark:bg-gray-900 px-4 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500/50 disabled:opacity-50 max-h-[120px] overflow-y-auto"
                     />
                     <button
                       onClick={handleSendDm}
@@ -602,8 +602,8 @@ export function MessagingPage() {
 
           {/* AI chat area */}
           <div className="flex-1 flex flex-col min-w-0">
-            <div className="px-5 py-3 border-b bg-white flex items-center gap-3">
-              <div className="size-8 rounded-full bg-red-50 flex items-center justify-center">
+            <div className="px-5 py-3 border-b dark:border-gray-800 bg-white dark:bg-gray-950 flex items-center gap-3">
+              <div className="size-8 rounded-full bg-red-50 dark:bg-red-900/30 flex items-center justify-center">
                 <Sparkles className="size-4 text-red-500" />
               </div>
               <div>
@@ -668,7 +668,7 @@ export function MessagingPage() {
                           } catch { toast.error("AI error"); }
                           finally { setAiSending(false); }
                         }}
-                        className="text-left text-xs rounded-lg border bg-gray-50 hover:bg-gray-100 px-3 py-2 transition-colors leading-relaxed"
+                        className="text-left text-xs rounded-lg border dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 px-3 py-2 transition-colors leading-relaxed"
                       >
                         {prompt}
                       </button>
@@ -689,10 +689,10 @@ export function MessagingPage() {
 
               {aiSending && (
                 <div className="flex gap-3 max-w-[85%]">
-                  <div className="size-8 rounded-full bg-gray-100 border flex items-center justify-center shrink-0 mt-1">
+                  <div className="size-8 rounded-full bg-gray-100 dark:bg-gray-800 border dark:border-gray-700 flex items-center justify-center shrink-0 mt-1">
                     <Bot className="size-4" />
                   </div>
-                  <div className="bg-gray-100 border rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-2">
+                  <div className="bg-gray-100 dark:bg-gray-800 border dark:border-gray-700 rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-2">
                     <Loader2 className="size-4 animate-spin text-gray-400" />
                     <span className="text-xs text-gray-400">Thinking…</span>
                   </div>
@@ -702,7 +702,7 @@ export function MessagingPage() {
             </div>
 
             {activeConvId && (
-              <div className="px-5 py-3 border-t bg-white">
+              <div className="px-5 py-3 border-t dark:border-gray-800 bg-white dark:bg-gray-950">
                 <div className="flex gap-2 items-end">
                   <textarea
                     ref={aiInputRef}
@@ -716,7 +716,7 @@ export function MessagingPage() {
                     onKeyDown={handleAiKey}
                     disabled={aiSending}
                     placeholder="Ask TechForce AI anything… (Enter to send)"
-                    className="flex-1 resize-none rounded-xl border bg-gray-50 px-4 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500/50 disabled:opacity-50 max-h-[120px] overflow-y-auto"
+                    className="flex-1 resize-none rounded-xl border dark:border-gray-800 bg-gray-50 dark:bg-gray-900 px-4 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500/50 disabled:opacity-50 max-h-[120px] overflow-y-auto"
                   />
                   <button
                     onClick={handleSendAi}

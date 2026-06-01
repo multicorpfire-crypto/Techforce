@@ -438,6 +438,7 @@ function InvoiceListTab() {
   const jobs      = (useQuery(api.jobs.list, { organizationId: orgId })  ?? []) as any[];
   const updateInvoice = useMutation(api.invoices.update);
   const createInvoice = useMutation(api.invoices.create);
+  const deleteInvoice = useMutation(api.invoices.remove);
   const [editing,      setEditing]      = useState<ConvexInvoice | "new" | null>(null);
   const [viewingJob,   setViewingJob]   = useState<any>(null);
   const [invoicingJob, setInvoicingJob] = useState<any>(null);
@@ -468,6 +469,15 @@ function InvoiceListTab() {
     if (selectedIds.size > 0 && selectedIds.size >= filtered.length) setSelectedIds(new Set());
     else setSelectedIds(new Set(filtered.map(i => i._id)));
   };
+  async function bulkDelete() {
+    if (!confirm(`Delete ${selectedIds.size} invoice${selectedIds.size !== 1 ? "s" : ""}? This cannot be undone.`)) return;
+    setBulkSaving(true);
+    try {
+      await Promise.all([...selectedIds].map(id => deleteInvoice({ id: id as Id<"invoices"> })));
+      toast.success(`Deleted ${selectedIds.size} invoice${selectedIds.size !== 1 ? "s" : ""}`);
+      setSelectedIds(new Set());
+    } catch (e) { toast.error(String(e)); } finally { setBulkSaving(false); }
+  }
   async function bulkUpdateStatus(status: string) {
     setBulkSaving(true);
     try {
@@ -668,8 +678,12 @@ function InvoiceListTab() {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-sm font-medium disabled:opacity-50">
             <CheckCircle2 className="size-3.5" /> Mark Paid
           </button>
+          <button onClick={bulkDelete} disabled={bulkSaving}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-sm font-medium disabled:opacity-50">
+            🗑 Delete
+          </button>
           <button onClick={() => setSelectedIds(new Set())}
-            className="p-1.5 rounded-lg hover:bg-white dark:bg-gray-900/10 ml-1">
+            className="p-1.5 rounded-lg hover:bg-white/10 ml-1">
             <X className="size-4" />
           </button>
         </div>

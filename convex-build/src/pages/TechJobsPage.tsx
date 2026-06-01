@@ -54,11 +54,11 @@ function techStatusToConvex(s: TechStatus): string {
 
 function getStatusBg(status: TechStatus) {
   const map: Record<TechStatus, string> = {
-    pending:       "bg-gray-100 text-gray-700",
-    "en-route":    "bg-blue-100 text-blue-700",
-    "on-site":     "bg-amber-100 text-amber-700",
-    "in-progress": "bg-primary/10 text-primary",
-    completed:     "bg-emerald-100 text-emerald-700",
+    pending:       "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+    "en-route":    "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+    "on-site":     "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
+    "in-progress": "bg-primary/10 text-primary dark:bg-primary/20",
+    completed:     "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
   };
   return map[status];
 }
@@ -183,7 +183,7 @@ function JobCard({
         </div>
 
         {status !== "completed" && nextLabel && (
-          <div className="flex gap-2 mt-3 pt-3 border-t flex-wrap">
+          <div className="flex gap-2 mt-3 pt-3 border-t dark:border-gray-800 flex-wrap">
             <Button
               size="sm" className="flex-1 gap-1.5 h-8 min-w-24"
               onClick={e => { e.stopPropagation(); advanceStatus(job); }}
@@ -228,7 +228,7 @@ function JobCard({
         )}
 
         {status === "completed" && (
-          <div className="flex items-center gap-1.5 mt-3 pt-3 border-t text-xs text-emerald-600 font-medium">
+          <div className="flex items-center gap-1.5 mt-3 pt-3 border-t dark:border-gray-800 text-xs text-emerald-600 font-medium">
             <CheckCircle2 className="size-3.5" /> Completed
           </div>
         )}
@@ -247,10 +247,10 @@ function ReturnJobCard({
 }) {
   const isReturn = job.status === "return";
   return (
-    <div className={`bg-white border rounded-xl overflow-hidden border-l-4 ${isReturn ? "border-l-red-500" : "border-l-orange-400"}`}>
+    <div className={`bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl overflow-hidden border-l-4 ${isReturn ? "border-l-red-500" : "border-l-orange-400"}`}>
       <div className="flex flex-col sm:flex-row">
         <div
-          className="flex-1 p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+          className="flex-1 p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
           onClick={() => navigate(`/jobs/${job._id}`)}
         >
           <div className="flex items-start justify-between gap-3">
@@ -267,7 +267,7 @@ function ReturnJobCard({
                 )}
               </div>
               <h3 className="font-semibold text-base">{job.customerName}</h3>
-              <p className="text-sm text-gray-500 capitalize mt-0.5">{(job as any).serviceType?.replace(/_/g, " ")}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 capitalize mt-0.5">{(job as any).serviceType?.replace(/_/g, " ")}</p>
               <div className="flex flex-wrap gap-3 mt-2 text-xs text-gray-400">
                 {(job as any).customerAddress && (
                   <span className="flex items-center gap-1"><MapPin className="size-3" />{(job as any).customerAddress}</span>
@@ -280,8 +280,8 @@ function ReturnJobCard({
                 )}
               </div>
               {(job as any).returnReason && (
-                <div className="mt-2 text-xs text-gray-600 bg-red-50 border border-red-100 rounded-lg px-2.5 py-1.5">
-                  <span className="font-semibold text-red-700">Reason: </span>{(job as any).returnReason}
+                <div className="mt-2 text-xs text-gray-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/30 rounded-lg px-2.5 py-1.5">
+                  <span className="font-semibold text-red-700 dark:text-red-300">Reason: </span>{(job as any).returnReason}
                 </div>
               )}
             </div>
@@ -289,7 +289,7 @@ function ReturnJobCard({
           </div>
         </div>
         {canComplete && (
-          <div className="border-t sm:border-t-0 sm:border-l p-3 flex sm:flex-col gap-2 items-center justify-center bg-gray-50 sm:min-w-36">
+          <div className="border-t sm:border-t-0 sm:border-l dark:border-gray-800 p-3 flex sm:flex-col gap-2 items-center justify-center bg-gray-50 dark:bg-gray-800/50 sm:min-w-36">
             <button
               onClick={onComplete}
               disabled={completing}
@@ -316,10 +316,10 @@ function RescheduleJobCard({
 }) {
   const blocked = (job as any).requiresFollowUp && !(job as any).followUpConfirmed;
   return (
-    <div className={`bg-white border rounded-xl overflow-hidden ${blocked ? "border-red-200" : "border-purple-100"}`}>
+    <div className={`bg-white dark:bg-gray-900 border dark:border-gray-700 rounded-xl overflow-hidden ${blocked ? "border-red-200 dark:border-red-900/30" : "border-purple-100 dark:border-purple-900/30"}`}>
       <div className="flex flex-col sm:flex-row">
         <div
-          className="flex-1 p-4 cursor-pointer hover:bg-gray-50 transition-colors"
+          className="flex-1 p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
           onClick={() => navigate(`/jobs/${job._id}`)}
         >
           <div className="flex items-start justify-between gap-3">
@@ -339,7 +339,7 @@ function RescheduleJobCard({
                 )}
               </div>
               <h3 className="font-semibold text-base">{job.customerName}</h3>
-              <p className="text-sm text-gray-500 capitalize mt-0.5">{(job as any).serviceType?.replace(/_/g, " ")}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 capitalize mt-0.5">{(job as any).serviceType?.replace(/_/g, " ")}</p>
               <div className="flex flex-wrap gap-3 mt-2 text-xs text-gray-400">
                 {(job as any).customerAddress && (
                   <span className="flex items-center gap-1"><MapPin className="size-3" />{(job as any).customerAddress}</span>
@@ -352,8 +352,8 @@ function RescheduleJobCard({
                 )}
               </div>
               {(job as any).rescheduleReason && (
-                <div className="mt-2 text-xs text-gray-600 bg-purple-50 border border-purple-100 rounded-lg px-2.5 py-1.5">
-                  <span className="font-semibold text-purple-700">Reason: </span>{(job as any).rescheduleReason}
+                <div className="mt-2 text-xs text-gray-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-900/30 rounded-lg px-2.5 py-1.5">
+                  <span className="font-semibold text-purple-700 dark:text-purple-300">Reason: </span>{(job as any).rescheduleReason}
                 </div>
               )}
             </div>
@@ -361,7 +361,7 @@ function RescheduleJobCard({
           </div>
         </div>
         {canEdit && (
-          <div className="border-t sm:border-t-0 sm:border-l p-3 flex sm:flex-col gap-2 items-center justify-center bg-gray-50 sm:min-w-40">
+          <div className="border-t sm:border-t-0 sm:border-l dark:border-gray-800 p-3 flex sm:flex-col gap-2 items-center justify-center bg-gray-50 dark:bg-gray-800/50 sm:min-w-40">
             {blocked && isManager && (
               <button
                 onClick={onConfirmFollowup}
@@ -407,7 +407,7 @@ function TabSearchBar({ value, onChange, placeholder }: {
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder ?? "Search customer, address, or service type…"}
-        className="w-full pl-9 pr-9 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-background"
+        className="w-full pl-9 pr-9 py-2 border dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-background"
       />
       {value && (
         <button
@@ -938,7 +938,7 @@ export function TechJobsPage() {
                   className={`flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
                     returnType === "return"
                       ? "bg-red-600 text-white border-red-600"
-                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800 dark:hover:bg-gray-800"
                   }`}
                 >
                   Return Visit
@@ -948,7 +948,7 @@ export function TechJobsPage() {
                   className={`flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
                     returnType === "will_return"
                       ? "bg-orange-500 text-white border-orange-500"
-                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-800 dark:hover:bg-gray-800"
                   }`}
                 >
                   Will Return
@@ -1007,19 +1007,19 @@ export function TechJobsPage() {
             <div
               className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                 rescheduleFollowUp
-                  ? "bg-red-50 border-red-300"
-                  : "bg-gray-50 border-gray-200 hover:bg-gray-100"
+                  ? "bg-red-50 border-red-300 dark:bg-red-900/20 dark:border-red-900/30"
+                  : "bg-gray-50 border-gray-200 hover:bg-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700"
               }`}
               onClick={() => setRescheduleFollowUp(v => !v)}
             >
               <div className={`mt-0.5 size-4 rounded border-2 flex items-center justify-center shrink-0 ${
-                rescheduleFollowUp ? "bg-red-600 border-red-600" : "border-gray-300 bg-white"
+                rescheduleFollowUp ? "bg-red-600 border-red-600" : "border-gray-300 bg-white dark:border-gray-700 dark:bg-gray-950"
               }`}>
                 {rescheduleFollowUp && <Check className="size-2.5 text-white" />}
               </div>
               <div>
-                <p className="text-sm font-semibold text-gray-800">Requires manager follow-up before scheduling</p>
-                <p className="text-xs text-gray-500 mt-0.5">
+                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Requires manager follow-up before scheduling</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                   Manager must review and confirm this issue before the job can be added back to the schedule.
                 </p>
               </div>

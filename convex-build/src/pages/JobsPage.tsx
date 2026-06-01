@@ -239,7 +239,8 @@ export function JobsPage() {
   const customers  = (useQuery(api.customers.list,  { organizationId: orgId }) ?? []) as any[];
   const employees  = (useQuery(api.employees.list,  { organizationId: orgId }) ?? []) as any[];
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const updateJob = useMutation(api.jobs.update);
+  const updateJob  = useMutation(api.jobs.update);
+  const deleteJob  = useMutation(api.jobs.remove);
   const dynamicStatuses = (useQuery(api.jobStatuses.list) ?? []) as Array<{ key: string; label: string }>;
   const allStatusKeys = dynamicStatuses.length > 0 ? dynamicStatuses.map(s => s.key) : STATUSES;
   function getStatusLabel(key: string) { return dynamicStatuses.find(s => s.key === key)?.label ?? STATUS_LABELS[key] ?? key.replace(/_/g, " "); }
@@ -287,6 +288,13 @@ export function JobsPage() {
     const ids = Array.from(selectedIds);
     await Promise.all(ids.map(id => updateJob({ id: id as any, status })));
     toast.success(`Updated ${ids.length} job${ids.length !== 1 ? "s" : ""} → ${status.replace(/_/g, " ")}`);
+    setSelectedIds(new Set());
+  }
+  async function handleBatchDelete() {
+    if (!confirm(`Delete ${selectedIds.size} job${selectedIds.size !== 1 ? "s" : ""}? This cannot be undone.`)) return;
+    const ids = Array.from(selectedIds);
+    await Promise.all(ids.map(id => deleteJob({ id: id as any })));
+    toast.success(`Deleted ${ids.length} job${ids.length !== 1 ? "s" : ""}`);
     setSelectedIds(new Set());
   }
 
@@ -517,7 +525,7 @@ export function JobsPage() {
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl shadow-black/40 animate-in slide-in-from-bottom-4 duration-200">
           <span className="text-sm font-semibold mr-2 text-white/80">{selectedIds.size} selected</span>
           <button onClick={() => handleBatchStatus("completed")} className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
-            ✓ Mark Complete
+            ✓ Complete
           </button>
           <button onClick={() => handleBatchStatus("in_progress")} className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
             ↻ In Progress
@@ -525,8 +533,11 @@ export function JobsPage() {
           <button onClick={() => handleBatchStatus("pending")} className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
             ⏱ Pending
           </button>
+          <button onClick={handleBatchDelete} className="flex items-center gap-1.5 bg-red-700 hover:bg-red-800 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">
+            🗑 Delete
+          </button>
           <button onClick={() => setSelectedIds(new Set())} className="ml-1 text-white/50 hover:text-white/90 text-xs px-2">
-            ✕ Clear
+            ✕
           </button>
         </div>
       )}
