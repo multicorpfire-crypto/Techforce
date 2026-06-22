@@ -31,6 +31,7 @@ import type * as jobs from "../jobs.js";
 import type * as openJobs from "../openJobs.js";
 import type * as organizations from "../organizations.js";
 import type * as organizationsNode from "../organizationsNode.js";
+import type * as parentAccounts from "../parentAccounts.js";
 import type * as profitPulse from "../profitPulse.js";
 import type * as recurringSchedules from "../recurringSchedules.js";
 import type * as reportSchedules from "../reportSchedules.js";
@@ -76,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   openJobs: typeof openJobs;
   organizations: typeof organizations;
   organizationsNode: typeof organizationsNode;
+  parentAccounts: typeof parentAccounts;
   profitPulse: typeof profitPulse;
   recurringSchedules: typeof recurringSchedules;
   reportSchedules: typeof reportSchedules;

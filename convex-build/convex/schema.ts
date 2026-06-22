@@ -25,6 +25,17 @@ export default defineSchema({
     organizationId: v.optional(v.id("organizations")),
   }).index("by_org", ["organizationId"]),
 
+  parentAccounts: defineTable({
+    name:           v.string(),
+    contactName:    v.optional(v.string()),
+    contactPhone:   v.optional(v.string()),
+    contactEmail:   v.optional(v.string()),
+    website:        v.optional(v.string()),
+    industry:       v.optional(v.string()),
+    notes:          v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  }).index("by_org", ["organizationId"]),
+
   customers: defineTable({
     name: v.string(),
     facilityType: v.string(),
@@ -40,7 +51,9 @@ export default defineSchema({
     creditRating: v.optional(v.string()),
     notes: v.optional(v.string()),
     organizationId: v.optional(v.id("organizations")),
-  }).index("by_org", ["organizationId"]),
+    parentAccountId: v.optional(v.id("parentAccounts")),
+  }).index("by_org", ["organizationId"])
+    .index("by_parent", ["parentAccountId"]),
 
   customerLocations: defineTable({
     customerId: v.id("customers"),
