@@ -694,7 +694,7 @@ export const chat = action({
       }
 
       if (name === "list_appointments") {
-        const appts = await ctx.runQuery(api.appointments.list, {});
+        const appts = await ctx.runQuery(api.appointments.list, { ...(organizationId ? { organizationId } : {}) });
         return JSON.stringify((appts as any[]).slice(0, 20));
       }
 
@@ -710,11 +710,13 @@ export const chat = action({
           location: args.location ? String(args.location) : undefined,
           notes: args.notes ? String(args.notes) : undefined,
           createdBy: safeName,
+          ...(organizationId ? { organizationId } : {}),
         });
         return JSON.stringify({ success: true, appointmentId: id, message: `Appointment "${args.title}" created for ${args.date} at ${args.startTime}.` });
       }
 
       if (name === "create_job") {
+        if (!organizationId) return JSON.stringify({ error: "Cannot create jobs in demo mode. Please log in to an organization account." });
         const id = await ctx.runMutation(api.jobs.create, {
           customerId: args.customerId as Id<"customers">,
           locationName: args.locationName ? String(args.locationName) : undefined,
@@ -724,17 +726,20 @@ export const chat = action({
           priority: (args.priority as "low" | "medium" | "high") ?? "medium",
           revenue: isManager && typeof args.revenue === "number" ? args.revenue : 0,
           notes: args.notes ? String(args.notes) : undefined,
+          organizationId,
           ...(args.employeeId ? { employeeId: args.employeeId as Id<"employees"> } : {}),
         });
         return JSON.stringify({ success: true, jobId: id, message: `Job created for ${args.scheduledDate} at ${args.scheduledTime}.` });
       }
 
       if (name === "create_invoice") {
+        if (!organizationId) return JSON.stringify({ error: "Cannot create invoices in demo mode. Please log in to an organization account." });
         const id = await ctx.runMutation(api.invoices.create, {
           customerId: args.customerId as Id<"customers">,
           lineItems: [{ service: String(args.serviceType ?? ""), quantity: 1, rate: Number(args.totalAmount ?? 0), total: Number(args.totalAmount ?? 0) }],
           totalAmount: Number(args.totalAmount ?? 0),
           status: "draft",
+          organizationId,
         });
         return JSON.stringify({ success: true, invoiceId: id, message: `Invoice for $${args.totalAmount} created as draft.` });
       }
@@ -757,7 +762,7 @@ export const chat = action({
       }
 
       if (name === "list_time_off_requests") {
-        const requests = await ctx.runQuery(api.timeoff.list, {});
+        const requests = await ctx.runQuery(api.timeoff.list, { ...(organizationId ? { organizationId } : {}) });
         const status = typeof args.status === "string" ? args.status : undefined;
         const filtered = status ? (requests as any[]).filter((r: any) => r.status === status) : (requests as any[]);
         return JSON.stringify(
@@ -882,12 +887,14 @@ export const chat = action({
 
       if (name === "request_time_off") {
         if (!safeUserId) return JSON.stringify({ error: "Employee ID not available" });
+        if (!organizationId) return JSON.stringify({ error: "Cannot submit time-off requests in demo mode. Please log in to an organization account." });
         const id = await ctx.runMutation(api.timeoff.create, {
           employeeId: safeUserId as Id<"employees">,
           requestedDate: String(args.requestedDate ?? ""),
           endDate: args.endDate ? String(args.endDate) : undefined,
           type: String(args.type ?? "shop-day"),
           reason: args.reason ? String(args.reason) : undefined,
+          organizationId,
         });
         return JSON.stringify({
           success: true,
@@ -1181,12 +1188,14 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
         );
       }
       if (name === "create_invoice") {
+        if (!organizationId) return JSON.stringify({ error: "Cannot create invoices in demo mode. Please log in to an organization account." });
         const lineItems = Array.isArray(args.lineItems) ? args.lineItems as any[] : [{ service: String(args.serviceDescription ?? ""), quantity: 1, rate: Number(args.totalAmount ?? 0), total: Number(args.totalAmount ?? 0) }];
         const id = await ctx.runMutation(api.invoices.create, {
           customerId: args.customerId as Id<"customers">,
           lineItems,
           totalAmount: Number(args.totalAmount ?? 0),
           status: "draft",
+          organizationId,
         });
         return JSON.stringify({ success: true, invoiceId: id });
       }
@@ -1199,7 +1208,7 @@ Be concise and action-oriented. Always confirm before creating or modifying invo
         return JSON.stringify({ success: true });
       }
       if (name === "list_customers") {
-        const customers = await ctx.runQuery(api.customers.list, {});
+        const customers = await ctx.runQuery(api.customers.list, { ...(organizationId ? { organizationId } : {}) });
         return JSON.stringify((customers as any[]).filter((c: any) => c.isActive).map((c: any) => ({ id: c._id, name: c.name })));
       }
       return JSON.stringify({ error: "Unknown tool" });
