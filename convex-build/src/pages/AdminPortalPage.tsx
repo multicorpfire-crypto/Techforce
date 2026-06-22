@@ -1003,8 +1003,6 @@ function OrganizationsTab() {
     total: orgs.length,
     active: orgs.filter(o => o.status === "active").length,
     suspended: orgs.filter(o => o.status === "suspended").length,
-    mrr: orgs.filter(o => o.status === "active").reduce((sum, o) =>
-      sum + (o.plan === "enterprise" ? 299 : o.plan === "professional" ? 99 : 29), 0),
   };
 
   async function handleCreate() {
@@ -1020,11 +1018,10 @@ function OrganizationsTab() {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <StatCard icon={Building2}    label="Total Orgs"  value={totals.total}     color="blue"   />
         <StatCard icon={CheckCircle}  label="Active"       value={totals.active}    color="green"  />
         <StatCard icon={XCircle}      label="Suspended"    value={totals.suspended} color="red"    />
-        <StatCard icon={TrendingUp}   label="Est. MRR"     value={`$${totals.mrr.toLocaleString()}`} color="purple" />
       </div>
 
       <div className="flex justify-between items-center">
@@ -1070,7 +1067,7 @@ function OrganizationsTab() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
-                  {["Name", "Plan", "Status", "Members", "Est. MRR", "Created", ""].map(h => (
+                  {["Name", "Plan", "Status", "Members", "Created", ""].map(h => (
                     <th key={h} className="text-left px-4 py-3 text-gray-500 font-semibold">{h}</th>
                   ))}
                 </tr>
@@ -1088,9 +1085,6 @@ function OrganizationsTab() {
                         : <span className="text-red-500 font-medium capitalize">{org.status}</span>}
                     </td>
                     <td className="px-4 py-3 text-gray-500">{(org.memberCount ?? 0)}</td>
-                    <td className="px-4 py-3 text-gray-500 font-mono">
-                      ${org.plan === "enterprise" ? "299" : org.plan === "professional" ? "99" : "29"}
-                    </td>
                     <td className="px-4 py-3 text-gray-400">{new Date(org.createdAt).toLocaleDateString()}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
@@ -1151,11 +1145,8 @@ function SiteAnalyticsTab() {
   const planBreakdown = ["starter", "professional", "enterprise"].map(p => ({
     plan: p,
     count: orgs.filter(o => o.plan === p).length,
-    mrr: orgs.filter(o => o.plan === p && o.status === "active").length *
-      (p === "enterprise" ? 299 : p === "professional" ? 99 : 29),
   }));
 
-  const totalMrr = planBreakdown.reduce((s, p) => s + p.mrr, 0);
   const recentUsers = [...users].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, 10);
 
   const roleColor = (r: string) =>
@@ -1164,11 +1155,10 @@ function SiteAnalyticsTab() {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <StatCard icon={Users}     label="Total Users"  value={users.length}     color="blue"   />
         <StatCard icon={UserCheck} label="Active Users" value={users.filter(u => u.status === "active").length} color="green" />
         <StatCard icon={Building2} label="Orgs"         value={orgs.length}      color="purple" />
-        <StatCard icon={TrendingUp} label="Est. MRR"    value={`$${totalMrr.toLocaleString()}`} color="red" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1211,10 +1201,7 @@ function SiteAnalyticsTab() {
             {planBreakdown.map(p => (
               <div key={p.plan} className="flex items-center justify-between">
                 <span className="text-xs capitalize text-gray-600 dark:text-gray-300">{p.plan}</span>
-                <div className="text-right">
-                  <div className="text-xs font-semibold text-gray-800 dark:text-white">{p.count} org{p.count !== 1 ? "s" : ""}</div>
-                  <div className="text-[10px] text-gray-400">${p.mrr}/mo</div>
-                </div>
+                <div className="text-xs font-semibold text-gray-800 dark:text-white">{p.count} org{p.count !== 1 ? "s" : ""}</div>
               </div>
             ))}
           </div>
