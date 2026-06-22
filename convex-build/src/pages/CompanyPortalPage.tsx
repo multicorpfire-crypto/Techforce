@@ -812,7 +812,7 @@ function AuditLogTab({ orgId }: { orgId: Id<"organizations"> }) {
 }
 
 // ── Documentation Tab ─────────────────────────────────────────────────────────
-const API_BASE = "https://quixotic-partridge-824.convex.site";
+const API_BASE = "https://festive-buzzard-648.convex.site";
 
 const DOC_ENDPOINT_GROUPS = [
   {

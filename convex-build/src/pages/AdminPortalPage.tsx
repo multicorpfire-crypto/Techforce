@@ -836,7 +836,7 @@ function AuditLogTab() {
 
 // ── Developer Tab ─────────────────────────────────────────────────────────────
 function DeveloperTab() {
-  const BASE = "https://quixotic-partridge-824.convex.site";
+  const BASE = "https://festive-buzzard-648.convex.site";
   const ENDPOINTS = [
     { method: "GET",  path: "/api/v1/healthz",          auth: "None",  description: "Health check — no auth required" },
     { method: "GET",  path: "/api/v1",                  auth: "None",  description: "Full API reference as JSON" },

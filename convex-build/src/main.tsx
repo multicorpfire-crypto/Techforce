@@ -8,7 +8,7 @@ import "./index.css";
 
 const base = import.meta.env.BASE_URL ?? "/";
 const convex = new ConvexReactClient(
-  import.meta.env.VITE_CONVEX_URL ?? "https://quixotic-partridge-824.convex.cloud"
+  import.meta.env.VITE_CONVEX_URL ?? "https://festive-buzzard-648.convex.cloud"
 );
 
 // Register service worker — required for PWA install prompt to fire

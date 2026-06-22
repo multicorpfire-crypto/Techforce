@@ -1436,7 +1436,7 @@ http.route({
     const docs = {
       name:        "TechForce Pro External API",
       version:     "2.0.0",
-      baseUrl:     "https://quixotic-partridge-824.convex.site",
+      baseUrl:     "https://festive-buzzard-648.convex.site",
       authHeader:  "Authorization: Bearer <your_api_key>",
       description: "REST API for integrating external applications with TechForce Pro. All data is scoped to your organization — API keys can only access data belonging to your account.",
       endpoints: [
@@ -1534,7 +1534,7 @@ http.route({
 
 // ── Service Fusion Inbound Webhook ────────────────────────────────────────────
 // Receives events FROM Service Fusion and syncs them into TechForce Pro.
-// Configure SF to POST to: https://quixotic-partridge-824.convex.site/webhook/service-fusion
+// Configure SF to POST to: https://festive-buzzard-648.convex.site/webhook/service-fusion
 // SF signs payloads with HMAC-SHA256 in X-SF-Signature header (hex digest).
 
 http.route({

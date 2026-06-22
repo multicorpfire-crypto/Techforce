@@ -725,7 +725,7 @@ const ENDPOINT_GROUPS = [
 ];
 
 function ApiReferenceTab() {
-  const BASE = "https://quixotic-partridge-824.convex.site";
+  const BASE = "https://festive-buzzard-648.convex.site";
 
   const methodColor = (m: string) =>
     m === "GET"    ? "text-blue-600 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400"

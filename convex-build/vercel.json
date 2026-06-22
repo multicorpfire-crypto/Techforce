@@ -4,6 +4,6 @@
     { "src": "/(.*)", "dest": "/index.html" }
   ],
   "env": {
-    "VITE_CONVEX_URL": "https://quixotic-partridge-824.convex.cloud"
+    "VITE_CONVEX_URL": "https://festive-buzzard-648.convex.cloud"
   }
 }
